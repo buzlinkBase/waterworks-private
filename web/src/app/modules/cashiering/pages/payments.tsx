@@ -1,0 +1,63 @@
+import { useState } from "react";
+import { Card, DatePicker, Input, Select, Table, Tag } from "antd";
+import dayjs from "dayjs";
+import { Button } from "@onepunch/ui/components/button/button";
+import { PermissionGate } from "@onepunch/ui/components/permission-gate/permission-gate";
+import { PageHeader } from "@/shared/components/page-header";
+import { useCurrency } from "@/shared/hooks/use-currency";
+import { formatDate, formatMoney } from "@/shared/utils/format";
+import { openFile } from "@/shared/utils/open-file";
+import { ReverseModal } from "../components/reverse-modal";
+import { useChannels, usePayments } from "../hooks/use-cashiering-queries";
+import { cashieringApi } from "../services/cashiering.api";
+import type { Payment } from "../models/cashiering.model";
+
+export default function Payments() {
+  const currency = useCurrency();
+  const { data: channels } = useChannels();
+  const [search, setSearch] = useState("");
+  const [channelId, setChannelId] = useState<string | undefined>();
+  const [state, setState] = useState<"Posted" | "Reversed" | undefined>();
+  const [range, setRange] = useState<[dayjs.Dayjs | null, dayjs.Dayjs | null] | null>(null);
+  const [page, setPage] = useState(1);
+  const [reversing, setReversing] = useState<Payment | null>(null);
+  const { data, isLoading } = usePayments({
+    search: search || undefined, channelId, state, page, pageSize: 25,
+    from: range?.[0]?.format("YYYY-MM-DD"), to: range?.[1]?.format("YYYY-MM-DD"),
+  });
+
+  return (
+    <>
+      <PageHeader title="Payments" subtitle="Every official receipt. A cashier sees their own; a manager sees everyone's." />
+      <Card>
+        <div className="mb-4 flex flex-wrap gap-2">
+          <Input.Search allowClear className="w-64" placeholder="OR number, name or account" onSearch={(v) => { setSearch(v); setPage(1); }} />
+          <DatePicker.RangePicker onChange={(v) => { setRange(v); setPage(1); }} />
+          <Select allowClear placeholder="Any channel" className="w-40" value={channelId} onChange={(v) => { setChannelId(v); setPage(1); }} options={(channels ?? []).map((c) => ({ value: c.id, label: c.name }))} />
+          <Select allowClear placeholder="Any status" className="w-36" value={state} onChange={(v) => { setState(v); setPage(1); }} options={[{ value: "Posted", label: "Posted" }, { value: "Reversed", label: "Reversed" }]} />
+        </div>
+        <Table<Payment> rowKey="id" loading={isLoading} dataSource={data?.items ?? []} scroll={{ x: "max-content" }}
+          pagination={{ current: page, pageSize: 25, total: data?.total ?? 0, onChange: setPage, showSizeChanger: false, hideOnSinglePage: true }}
+          locale={{ emptyText: "No payments found." }}
+          columns={[
+            { title: "OR no.", dataIndex: "receiptNumber" },
+            { title: "Date", dataIndex: "transactionDate", render: formatDate },
+            { title: "Consumer", key: "c", render: (_, p) => `${p.consumerName} · ${p.accountNo}` },
+            { title: "Channel", key: "ch", render: (_, p) => (p.reference ? `${p.channelName} ${p.reference}` : p.channelName) },
+            { title: "Amount", dataIndex: "amount", align: "right", render: (v: number) => formatMoney(v, currency) },
+            { title: "Received by", dataIndex: "receivedBy" },
+            { title: "Status", dataIndex: "status", render: (v: Payment["status"], p) => (v === "Posted" ? <Tag color="green">Posted</Tag> : <Tag color="red" title={p.reversalReason ?? undefined}>Reversed</Tag>) },
+            {
+              title: "", key: "a", render: (_, p) => (
+                <span className="flex gap-2">
+                  <Button size="small" onClick={() => void openFile(cashieringApi.receiptUrl(p.id))}>Receipt</Button>
+                  {p.status === "Posted" && <PermissionGate permission="waterworks:Cashiering:Reverse"><Button size="small" danger onClick={() => setReversing(p)}>Reverse</Button></PermissionGate>}
+                </span>
+              ),
+            },
+          ]} />
+      </Card>
+      <ReverseModal payment={reversing} onClose={() => setReversing(null)} />
+    </>
+  );
+}

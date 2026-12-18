@@ -1,0 +1,159 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+using BuzlinkRepository;
+using WaterWorks.Domain.Entities;
+using WaterWorks.Domain.Setup;
+using WaterWorks.Infrastructure;
+
+namespace WaterWorks.Core.Setup;
+
+public interface ILocationSetupService
+{
+    /// <summary>The current location's setup status. A location nobody set up reads as not started.</summary>
+    Task<LocationStatus> GetStatusAsync(CancellationToken token);
+
+    /// <summary>
+    /// Sets up the current location: its profile, settings, classifications, number series and payment
+    /// channels. Safe to call again: it only adds what is missing, so it doubles as the retry after a
+    /// failure and as the catch-up when a release adds defaults. No database is created; the location's
+    /// rows go into the shared database under its TenantId.
+    /// </summary>
+    Task<LocationStatus> SetupAsync(CancellationToken token);
+}
+
+public sealed class LocationSetupService(
+    WaterWorksContext db,
+    ITenantProvider tenant,
+    TimeProvider clock,
+    ILogger<LocationSetupService> logger) : ILocationSetupService
+{
+    /// <summary>A run that has shown no sign of life for this long is taken over rather than waited for.</summary>
+    internal static readonly TimeSpan StaleAfter = TimeSpan.FromMinutes(5);
+
+    public async Task<LocationStatus> GetStatusAsync(CancellationToken token)
+    {
+        RequireTenant();
+        var profile = await db.LocationProfiles.AsNoTracking().FirstOrDefaultAsync(token);
+        return profile is null ? LocationStatus.NotStarted : ToStatus(profile);
+    }
+
+    public async Task<LocationStatus> SetupAsync(CancellationToken token)
+    {
+        var tenantId = RequireTenant();
+        var profile = await db.LocationProfiles.FirstOrDefaultAsync(token);
+        var now = clock.GetUtcNow().UtcDateTime;
+
+        if (profile is { SetupState: LocationSetupState.Completed } && profile.SeedVersion >= SeedDefaults.Version)
+            return ToStatus(profile);
+
+        if (profile is { SetupState: LocationSetupState.Running, SetupStartedAt: { } started } && now - started < StaleAfter)
+            return ToStatus(profile);
+
+        if (profile is null)
+        {
+            profile = new LocationProfile();
+            db.LocationProfiles.Add(profile);
+        }
+
+        profile.SetupState = LocationSetupState.Running;
+        profile.SetupStartedAt = now;
+        profile.SetupCompletedAt = null;
+        profile.SetupError = null;
+        profile.SetupStep = LocationSetupSteps.Profile;
+
+        try
+        {
+            await db.SaveChangesAsync(token);
+
+            foreach (var step in LocationSetupSteps.All)
+            {
+                profile.SetupStep = step;
+                await RunStepAsync(step, token);
+                profile.SetupStartedAt = clock.GetUtcNow().UtcDateTime; // sign of life, so a slow run isn't taken over
+                await db.SaveChangesAsync(token);
+            }
+
+            profile.SetupStep = LocationSetupSteps.Done;
+            profile.SetupState = LocationSetupState.Completed;
+            profile.SetupCompletedAt = clock.GetUtcNow().UtcDateTime;
+            profile.SeedVersion = SeedDefaults.Version;
+            await db.SaveChangesAsync(token);
+            logger.LogInformation("Water Works set up for location {TenantId}", tenantId);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogError(ex, "Water Works setup failed for location {TenantId} at step {Step}", tenantId, profile.SetupStep);
+            await RecordFailureAsync(ex, profile.SetupStep, token);
+        }
+
+        return await GetStatusAsync(token);
+    }
+
+    private Guid RequireTenant()
+    {
+        if (tenant.TenantId == Guid.Empty)
+            throw new InvalidOperationException("Water Works setup needs a location (tenant) on the request.");
+        return tenant.TenantId;
+    }
+
+    private async Task RecordFailureAsync(Exception ex, string? step, CancellationToken token)
+    {
+        // The failed save left the context in an unusable state: start the failure record from a clean one.
+        db.ChangeTracker.Clear();
+        var profile = await db.LocationProfiles.FirstOrDefaultAsync(token);
+        if (profile is null)
+        {
+            profile = new LocationProfile();
+            db.LocationProfiles.Add(profile);
+        }
+        profile.SetupState = LocationSetupState.Failed;
+        profile.SetupStep = step;
+        var message = ex.GetBaseException().Message;
+        profile.SetupError = message.Length > 900 ? message[..900] : message;
+        await db.SaveChangesAsync(token);
+    }
+
+    private Task RunStepAsync(string step, CancellationToken token) => step switch
+    {
+        LocationSetupSteps.Profile => Task.CompletedTask, // the profile row itself, saved above
+        LocationSetupSteps.Settings => SeedSettingsAsync(token),
+        LocationSetupSteps.Classifications => SeedClassificationsAsync(token),
+        LocationSetupSteps.NumberSeries => SeedNumberSeriesAsync(token),
+        LocationSetupSteps.PaymentChannels => SeedPaymentChannelsAsync(token),
+        _ => throw new InvalidOperationException($"Unknown setup step '{step}'."),
+    };
+
+    private async Task SeedSettingsAsync(CancellationToken token)
+    {
+        var have = await db.LocationSettings.Select(x => x.Key).ToListAsync(token);
+        foreach (var (key, value, description) in SeedDefaults.Settings.Where(s => !have.Contains(s.Key)))
+            db.LocationSettings.Add(new LocationSetting { Key = key, Value = value, Description = description });
+    }
+
+    private async Task SeedClassificationsAsync(CancellationToken token)
+    {
+        var have = await db.Classifications.Select(x => x.Code).ToListAsync(token);
+        var order = have.Count;
+        foreach (var (code, name) in SeedDefaults.Classifications.Where(c => !have.Contains(c.Code)))
+            db.Classifications.Add(new Classification { Code = code, Name = name, SortOrder = ++order });
+    }
+
+    private async Task SeedNumberSeriesAsync(CancellationToken token)
+    {
+        var have = await db.NumberSeries.Select(x => x.Code).ToListAsync(token);
+        foreach (var (code, name, prefix, padding) in SeedDefaults.NumberSeries.Where(s => !have.Contains(s.Code)))
+            db.NumberSeries.Add(new NumberSeries { Code = code, Name = name, Prefix = prefix, Padding = padding });
+    }
+
+    private async Task SeedPaymentChannelsAsync(CancellationToken token)
+    {
+        var have = await db.PaymentChannels.Select(x => x.Code).ToListAsync(token);
+        var order = have.Count;
+        foreach (var (code, name, isCash) in SeedDefaults.PaymentChannels.Where(c => !have.Contains(c.Code)))
+            db.PaymentChannels.Add(new PaymentChannel { Code = code, Name = name, IsCash = isCash, SortOrder = ++order });
+    }
+
+    private static LocationStatus ToStatus(LocationProfile p) => new(
+        p.SetupState.ToString(), p.SetupStep, p.SetupError, p.SetupStartedAt, p.SetupCompletedAt, p.SeedVersion,
+        LocationSetupSteps.All);
+}

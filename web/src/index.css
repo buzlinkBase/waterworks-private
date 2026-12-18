@@ -1,0 +1,7 @@
+@import "tailwindcss";
+
+/* The shared components' classes: Tailwind skips node_modules unless told. */
+@source "../node_modules/@onepunch/ui";
+
+/* The One Punch look every app shares (tokens, dark mode, layout classes). */
+@import "@onepunch/ui/styles/one-punch.css";

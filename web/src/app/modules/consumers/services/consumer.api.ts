@@ -1,0 +1,20 @@
+import httpClient from "@onepunch/core/http/http-client";
+import { API_PREFIX, buildApiUrl } from "@/core/http/api-url.util";
+import type {
+  AssignMeterRequest, CloseAccountRequest, ClosureDto, ClosurePreview, ConsumerActivity, ConsumerDetail, ConsumerPage, ConsumerQuery, ConsumerRequest, OpeningBalanceRequest,
+} from "../models/consumer.model";
+
+const ENDPOINT = buildApiUrl(API_PREFIX.waterworks ?? "", "consumers");
+
+export const consumerApi = {
+  search: (params: ConsumerQuery) => httpClient.getUnwrapped<ConsumerPage>(ENDPOINT, { params }),
+  get: (id: string) => httpClient.getUnwrapped<ConsumerDetail>(`${ENDPOINT}/${id}`),
+  create: (body: ConsumerRequest) => httpClient.postUnwrapped<ConsumerDetail>(ENDPOINT, body),
+  update: (id: string, body: ConsumerRequest) => httpClient.putUnwrapped<ConsumerDetail>(`${ENDPOINT}/${id}`, body),
+  openingBalance: (id: string, body: OpeningBalanceRequest) => httpClient.postUnwrapped<ConsumerDetail>(`${ENDPOINT}/${id}/opening-balance`, body),
+  closurePreview: (id: string) => httpClient.getUnwrapped<ClosurePreview>(`${ENDPOINT}/${id}/closure-preview`),
+  close: (id: string, body: CloseAccountRequest) => httpClient.postUnwrapped<ClosureDto>(`${ENDPOINT}/${id}/close`, body),
+  closure: (id: string) => httpClient.getUnwrapped<ClosureDto | null>(`${ENDPOINT}/${id}/closure`),
+  activity: (id: string) => httpClient.getUnwrapped<ConsumerActivity>(`${ENDPOINT}/${id}/activity`),
+  assignMeter: (id: string, body: AssignMeterRequest) => httpClient.postUnwrapped<ConsumerDetail>(`${ENDPOINT}/${id}/meter`, body),
+};

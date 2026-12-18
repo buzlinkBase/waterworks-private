@@ -1,5 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+    <PackageReference Include="QuestPDF" />
+    <PackageReference Include="ClosedXML" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\WaterWorks.Domain\WaterWorks.Domain.csproj" />
     <ProjectReference Include="..\WaterWorks.Infrastructure\WaterWorks.Infrastructure.csproj" />
   </ItemGroup>

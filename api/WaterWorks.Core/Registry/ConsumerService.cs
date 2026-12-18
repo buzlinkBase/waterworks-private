@@ -1,0 +1,179 @@
+using Microsoft.EntityFrameworkCore;
+using WaterWorks.Core.Common;
+using WaterWorks.Core.Numbering;
+using WaterWorks.Domain.Entities;
+using WaterWorks.Infrastructure;
+
+namespace WaterWorks.Core.Registry;
+
+public interface IConsumerService
+{
+    Task<PagedResult<ConsumerListItem>> SearchAsync(ConsumerQuery query, bool includeBalance, CancellationToken token);
+    Task<ConsumerDetail> GetAsync(Guid id, bool includeLedger, CancellationToken token);
+    Task<ConsumerDetail> CreateAsync(ConsumerRequest request, CancellationToken token);
+    Task<ConsumerDetail> UpdateAsync(Guid id, ConsumerRequest request, CancellationToken token);
+    Task<ConsumerDetail> AddOpeningBalanceAsync(Guid id, OpeningBalanceRequest request, CancellationToken token);
+}
+
+public sealed class ConsumerService(WaterWorksContext db, INumberSeriesService numbers) : IConsumerService
+{
+    private const int MaxPageSize = 100;
+    private const int LedgerLines = 200;
+
+    public async Task<PagedResult<ConsumerListItem>> SearchAsync(ConsumerQuery query, bool includeBalance, CancellationToken token)
+    {
+        var page = Math.Max(1, query.Page);
+        var size = Math.Clamp(query.PageSize, 1, MaxPageSize);
+        var q = db.Consumers.AsNoTracking().AsQueryable();
+
+        if (Text.Clean(query.Search) is { } search)
+            q = q.Where(c => c.Name.Contains(search) || c.AccountNo.Contains(search) || (c.Address != null && c.Address.Contains(search))
+                || db.MeterAssignments.Any(a => a.ConsumerId == c.Id && a.ToDate == null && a.Meter.MeterNo.Contains(search)));
+        if (query.BarangayId is { } b) q = q.Where(c => c.BarangayId == b);
+        if (query.ZoneId is { } z) q = q.Where(c => c.ZoneId == z);
+        if (query.RouteId is { } r) q = q.Where(c => c.RouteId == r);
+        if (query.ClassificationId is { } k) q = q.Where(c => c.ClassificationId == k);
+        if (query.State is { } s) q = q.Where(c => c.ConsumerState == s);
+
+        var total = await q.CountAsync(token);
+        var rows = await q.OrderBy(c => c.Route.Zone.Barangay.Name).ThenBy(c => c.Route.Zone.Name).ThenBy(c => c.Route.Name).ThenBy(c => c.Sequence).ThenBy(c => c.AccountNo)
+            .Skip((page - 1) * size).Take(size)
+            .Select(c => new
+            {
+                c.Id, c.AccountNo, c.Name, c.Address, c.Sequence, c.ConsumerState,
+                Classification = c.Classification.Name,
+                Barangay = c.Route.Zone.Barangay.Name, Zone = c.Route.Zone.Name, Route = c.Route.Name,
+            }).ToListAsync(token);
+
+        var ids = rows.Select(x => x.Id).ToList();
+        var meters = await db.MeterAssignments.AsNoTracking().Where(a => ids.Contains(a.ConsumerId) && a.ToDate == null)
+            .Select(a => new { a.ConsumerId, a.Meter.MeterNo }).ToListAsync(token);
+        var meterOf = meters.GroupBy(m => m.ConsumerId).ToDictionary(g => g.Key, g => g.First().MeterNo);
+        var balances = includeBalance ? await BalancesAsync(ids, token) : null;
+
+        var items = rows.Select(x => new ConsumerListItem(
+            x.Id, x.AccountNo, x.Name, x.Address, x.Classification, x.Barangay, x.Zone, x.Route, x.Sequence,
+            x.ConsumerState.ToString(), meterOf.GetValueOrDefault(x.Id),
+            balances is null ? null : balances.GetValueOrDefault(x.Id))).ToList();
+        return new PagedResult<ConsumerListItem>(items, total, page, size);
+    }
+
+    public async Task<ConsumerDetail> GetAsync(Guid id, bool includeLedger, CancellationToken token)
+    {
+        var c = await db.Consumers.AsNoTracking()
+            .Include(x => x.Classification).Include(x => x.Route).ThenInclude(r => r.Zone).ThenInclude(z => z.Barangay)
+            .FirstOrDefaultAsync(x => x.Id == id, token) ?? throw new NotFoundException("The consumer");
+
+        var meters = await db.MeterAssignments.AsNoTracking().Where(a => a.ConsumerId == id)
+            .OrderByDescending(a => a.FromDate)
+            .Select(a => new MeterHistoryItem(a.Id, a.MeterId, a.Meter.MeterNo, a.Meter.Brand == null ? null : a.Meter.Brand.Name, a.Meter.Size,
+                a.FromDate, a.ToDate, a.InitialReading, a.FinalReading)).ToListAsync(token);
+
+        decimal? balance = null;
+        IReadOnlyList<LedgerLine>? ledger = null;
+        if (includeLedger)
+        {
+            balance = (await BalancesAsync([id], token)).GetValueOrDefault(id);
+            ledger = await db.LedgerEntries.AsNoTracking().Where(l => l.ConsumerId == id)
+                .OrderByDescending(l => l.EntryDate).ThenByDescending(l => l.CreatedAt).Take(LedgerLines)
+                .Select(l => new LedgerLine(l.Id, l.EntryDate, l.Kind.ToString(), l.Description, l.Reference, l.Debit, l.Credit)).ToListAsync(token);
+        }
+
+        var route = c.Route; var zone = route.Zone;
+        return new ConsumerDetail(c.Id, c.AccountNo, c.Name, c.Address, c.ContactNo, c.Email, c.CareOf,
+            c.ClassificationId, c.Classification.Name, zone.BarangayId, zone.Barangay.Name, zone.Id, zone.Name, route.Id, route.Name,
+            c.Sequence, c.ConsumerState.ToString(), c.Latitude, c.Longitude, c.Notes, meters, balance, ledger, c.PenaltyExempt);
+    }
+
+    public async Task<ConsumerDetail> CreateAsync(ConsumerRequest request, CancellationToken token)
+    {
+        var consumer = new Consumer();
+        await ApplyAsync(consumer, request, isNew: true, token);
+        db.Consumers.Add(consumer);
+        await SaveAsync(token);
+        return await GetAsync(consumer.Id, includeLedger: true, token);
+    }
+
+    public async Task<ConsumerDetail> UpdateAsync(Guid id, ConsumerRequest request, CancellationToken token)
+    {
+        var consumer = await db.Consumers.FirstOrDefaultAsync(x => x.Id == id, token) ?? throw new NotFoundException("The consumer");
+        await ApplyAsync(consumer, request, isNew: false, token);
+        await SaveAsync(token);
+        return await GetAsync(id, includeLedger: true, token);
+    }
+
+    public async Task<ConsumerDetail> AddOpeningBalanceAsync(Guid id, OpeningBalanceRequest request, CancellationToken token)
+    {
+        if (request.Amount == 0) throw new RuleException("The opening balance can't be zero.");
+        if (decimal.Round(request.Amount, 2) != request.Amount) throw new RuleException("The opening balance can have at most two decimals.");
+        if (!await db.Consumers.AnyAsync(c => c.Id == id, token)) throw new NotFoundException("The consumer");
+
+        db.LedgerEntries.Add(new LedgerEntry
+        {
+            ConsumerId = id,
+            EntryDate = request.Date,
+            Kind = LedgerEntryKind.Opening,
+            Description = Text.Optional(request.Description, "Description", 300) ?? "Opening balance",
+            Debit = request.Amount > 0 ? request.Amount : 0,
+            Credit = request.Amount < 0 ? -request.Amount : 0,
+        });
+        await db.SaveChangesAsync(token);
+        return await GetAsync(id, includeLedger: true, token);
+    }
+
+    private async Task ApplyAsync(Consumer consumer, ConsumerRequest r, bool isNew, CancellationToken token)
+    {
+        var name = Text.Required(r.Name, "Name", 200);
+        var classification = await db.Classifications.FirstOrDefaultAsync(x => x.Id == r.ClassificationId, token) ?? throw new RuleException("Choose the classification.");
+        var route = await db.Routes.Include(x => x.Zone).FirstOrDefaultAsync(x => x.Id == r.RouteId, token) ?? throw new RuleException("Choose the route.");
+        if ((isNew || consumer.ClassificationId != classification.Id) && !classification.IsActive) throw new RuleException("This classification is inactive.");
+        if ((isNew || consumer.RouteId != route.Id) && !route.IsActive) throw new RuleException("This route is inactive.");
+        if (r.Latitude is < -90 or > 90) throw new RuleException("Latitude must be between -90 and 90.");
+        if (r.Longitude is < -180 or > 180) throw new RuleException("Longitude must be between -180 and 180.");
+        if (r.Sequence is < 0) throw new RuleException("The sequence can't be negative.");
+
+        var accountNo = Text.Optional(r.AccountNo, "Account number", 32);
+        if (accountNo is null)
+        {
+            if (!isNew) throw new RuleException("Account number is required.");
+            accountNo = await numbers.NextAsync(NumberSeriesCodes.Account, token);
+        }
+        if (await db.Consumers.AnyAsync(x => x.AccountNo == accountNo && x.Id != consumer.Id, token))
+            throw new RuleException($"Account number {accountNo} is already used.");
+
+        var routeChanged = isNew || consumer.RouteId != route.Id;
+        consumer.AccountNo = accountNo;
+        consumer.Name = name;
+        consumer.Address = Text.Optional(r.Address, "Address", 300);
+        consumer.ContactNo = Text.Optional(r.ContactNo, "Contact number", 50);
+        consumer.Email = Text.Optional(r.Email, "Email", 200);
+        consumer.CareOf = Text.Optional(r.CareOf, "Care of", 200);
+        consumer.Notes = Text.Optional(r.Notes, "Notes", 1000);
+        consumer.PenaltyExempt = r.PenaltyExempt;
+        consumer.ClassificationId = classification.Id;
+        consumer.RouteId = route.Id;
+        consumer.ZoneId = route.ZoneId;
+        consumer.BarangayId = route.Zone.BarangayId;
+        consumer.Latitude = r.Latitude;
+        consumer.Longitude = r.Longitude;
+        consumer.Sequence = r.Sequence is > 0
+            ? r.Sequence.Value
+            : routeChanged || consumer.Sequence == 0 ? await NextSequenceAsync(route.Id, token) : consumer.Sequence;
+    }
+
+    private async Task<int> NextSequenceAsync(Guid routeId, CancellationToken token) =>
+        (await db.Consumers.Where(c => c.RouteId == routeId).MaxAsync(c => (int?)c.Sequence, token) ?? 0) + 1;
+
+    private async Task SaveAsync(CancellationToken token)
+    {
+        try { await db.SaveChangesAsync(token); }
+        catch (DbUpdateConcurrencyException) { throw new RuleException(NumberSeriesService.ConcurrencyMessage); }
+    }
+
+    /// <summary>Balance = debits minus credits of the consumers' ledgers.</summary>
+    private async Task<Dictionary<Guid, decimal>> BalancesAsync(List<Guid> ids, CancellationToken token) =>
+        await db.LedgerEntries.AsNoTracking().Where(l => ids.Contains(l.ConsumerId))
+            .GroupBy(l => l.ConsumerId)
+            .Select(g => new { Id = g.Key, Balance = g.Sum(l => l.Debit) - g.Sum(l => l.Credit) })
+            .ToDictionaryAsync(x => x.Id, x => x.Balance, token);
+}

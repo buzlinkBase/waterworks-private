@@ -1,9 +1,10 @@
-import { defineConfig } from "vite";
+import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
+import tailwindcss from "@tailwindcss/vite";
 import path from "path";
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), tailwindcss()],
   resolve: {
     alias: { "@": path.resolve(import.meta.dirname, "./src") },
   },
@@ -13,4 +14,31 @@ export default defineConfig({
     strictPort: true,
   },
   preview: { port: 5175, strictPort: true },
+  // The @onepunch packages ship TypeScript that reads import.meta.env: transform them like app code.
+  optimizeDeps: {
+    exclude: ["@onepunch/core", "@onepunch/ui"],
+    // ...but their dependencies must still be pre-bundled: one reached only through them (e.g.
+    // react-markdown -> style-to-js, CommonJS) would otherwise reach the browser raw and fail.
+    // Same list as platform/apps/admin/vite.config.ts; keep in step with the packages' imports.
+    include: [
+      "@ant-design/icons",
+      "@microsoft/signalr",
+      "@tanstack/react-query",
+      "@tanstack/react-router",
+      "antd",
+      "axios",
+      "dayjs",
+      "dayjs/plugin/timezone",
+      "dayjs/plugin/utc",
+      "react-easy-crop",
+      "react-markdown",
+      "zustand",
+      "zustand/middleware",
+    ],
+  },
+  test: {
+    name: "waterworks-web",
+    environment: "jsdom",
+    css: false,
+  },
 });

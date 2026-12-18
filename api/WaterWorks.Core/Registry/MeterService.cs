@@ -1,0 +1,89 @@
+using Microsoft.EntityFrameworkCore;
+using WaterWorks.Core.Common;
+using WaterWorks.Domain.Entities;
+using WaterWorks.Infrastructure;
+
+namespace WaterWorks.Core.Registry;
+
+public interface IMeterService
+{
+    Task<PagedResult<MeterListItem>> SearchAsync(MeterQuery query, CancellationToken token);
+    Task<MeterListItem> SaveAsync(Guid? id, MeterRequest request, CancellationToken token);
+    Task AssignAsync(Guid consumerId, AssignMeterRequest request, CancellationToken token);
+    Task UnassignAsync(Guid assignmentId, UnassignMeterRequest request, CancellationToken token);
+}
+
+public sealed class MeterService(WaterWorksContext db) : IMeterService
+{
+    public async Task<PagedResult<MeterListItem>> SearchAsync(MeterQuery query, CancellationToken token)
+    {
+        var page = Math.Max(1, query.Page);
+        var size = Math.Clamp(query.PageSize, 1, 100);
+        var q = db.Meters.AsNoTracking().AsQueryable();
+        if (Text.Clean(query.Search) is { } search)
+            q = q.Where(m => m.MeterNo.Contains(search)
+                || db.MeterAssignments.Any(a => a.MeterId == m.Id && a.ToDate == null && (a.Consumer.Name.Contains(search) || a.Consumer.AccountNo.Contains(search))));
+        if (query.State is { } state) q = q.Where(m => m.MeterState == state);
+
+        var total = await q.CountAsync(token);
+        var rows = await q.OrderBy(m => m.MeterNo).Skip((page - 1) * size).Take(size)
+            .Select(m => new { m.Id, m.MeterNo, m.BrandId, Brand = m.Brand == null ? null : m.Brand.Name, m.Size, m.MeterState, m.Remarks }).ToListAsync(token);
+
+        var ids = rows.Select(r => r.Id).ToList();
+        var holders = (await db.MeterAssignments.AsNoTracking().Where(a => ids.Contains(a.MeterId) && a.ToDate == null)
+            .Select(a => new { a.MeterId, a.ConsumerId, a.Consumer.Name, a.Consumer.AccountNo }).ToListAsync(token))
+            .GroupBy(h => h.MeterId).ToDictionary(g => g.Key, g => g.First());
+
+        var items = rows.Select(r => holders.TryGetValue(r.Id, out var h)
+            ? new MeterListItem(r.Id, r.MeterNo, r.BrandId, r.Brand, r.Size, r.MeterState.ToString(), r.Remarks, h.ConsumerId, h.Name, h.AccountNo)
+            : new MeterListItem(r.Id, r.MeterNo, r.BrandId, r.Brand, r.Size, r.MeterState.ToString(), r.Remarks, null, null, null)).ToList();
+        return new PagedResult<MeterListItem>(items, total, page, size);
+    }
+
+    public async Task<MeterListItem> SaveAsync(Guid? id, MeterRequest request, CancellationToken token)
+    {
+        var meterNo = Text.Required(request.MeterNo, "Meter number", 50);
+        var row = id is null ? new Meter() : await db.Meters.FirstOrDefaultAsync(x => x.Id == id, token) ?? throw new NotFoundException("The meter");
+        if (await db.Meters.AnyAsync(x => x.MeterNo == meterNo && x.Id != row.Id, token)) throw new RuleException($"Meter number {meterNo} already exists.");
+        if (request.BrandId is { } brandId && !await db.MeterBrands.AnyAsync(b => b.Id == brandId, token)) throw new RuleException("Choose a meter brand from the list.");
+
+        row.MeterNo = meterNo;
+        row.BrandId = request.BrandId;
+        row.Size = Text.Optional(request.Size, "Size", 16);
+        row.Remarks = Text.Optional(request.Remarks, "Remarks", 500);
+        if (id is null) db.Meters.Add(row);
+        await db.SaveChangesAsync(token);
+        return (await SearchAsync(new MeterQuery(Search: meterNo, PageSize: 5), token)).Items.First(m => m.Id == row.Id);
+    }
+
+    public async Task AssignAsync(Guid consumerId, AssignMeterRequest request, CancellationToken token)
+    {
+        var consumer = await db.Consumers.FirstOrDefaultAsync(c => c.Id == consumerId, token) ?? throw new NotFoundException("The consumer");
+        var meter = await db.Meters.FirstOrDefaultAsync(m => m.Id == request.MeterId, token) ?? throw new RuleException("Choose the meter.");
+        if (consumer.ConsumerState == ConsumerStatus.Closed) throw new RuleException("This account is closed.");
+        if (meter.MeterState == MeterStatus.Defective) throw new RuleException("This meter is marked defective.");
+        if (request.InitialReading < 0) throw new RuleException("The initial reading can't be negative.");
+        if (await db.MeterAssignments.AnyAsync(a => a.MeterId == meter.Id && a.ToDate == null, token)) throw new RuleException($"Meter {meter.MeterNo} is already on another consumer.");
+        if (await db.MeterAssignments.AnyAsync(a => a.ConsumerId == consumerId && a.ToDate == null, token)) throw new RuleException("This consumer already has a meter. Remove it first.");
+
+        db.MeterAssignments.Add(new MeterAssignment
+        {
+            ConsumerId = consumerId, MeterId = meter.Id, FromDate = request.FromDate, InitialReading = request.InitialReading,
+        });
+        meter.MeterState = MeterStatus.Installed;
+        await db.SaveChangesAsync(token);
+    }
+
+    public async Task UnassignAsync(Guid assignmentId, UnassignMeterRequest request, CancellationToken token)
+    {
+        var assignment = await db.MeterAssignments.Include(a => a.Meter).FirstOrDefaultAsync(a => a.Id == assignmentId, token) ?? throw new NotFoundException("The meter assignment");
+        if (assignment.ToDate is not null) throw new RuleException("This meter was already removed.");
+        if (request.ToDate < assignment.FromDate) throw new RuleException("The removal date can't be before the installation date.");
+        if (request.FinalReading is { } final && final < assignment.InitialReading) throw new RuleException("The final reading can't be below the initial reading.");
+
+        assignment.ToDate = request.ToDate;
+        assignment.FinalReading = request.FinalReading;
+        assignment.Meter.MeterState = request.Defective ? MeterStatus.Defective : MeterStatus.Removed;
+        await db.SaveChangesAsync(token);
+    }
+}

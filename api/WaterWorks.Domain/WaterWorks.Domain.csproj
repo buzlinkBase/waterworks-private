@@ -1,2 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="BuzlinkRepository" />
+    <ProjectReference Include="$(TenantStoreDir)/Services/Shared/Onepunch.AuditEngine/Onepunch.AuditEngine.csproj" />
+  </ItemGroup>
 </Project>

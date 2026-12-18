@@ -3,5 +3,14 @@
     <TargetFramework>net9.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <!--
+      The shared platform libraries (Onepunch.Common.Lib / Common.Web / AuditEngine) come from TenantStore.
+      Production: a git submodule at api/tenantstore (as hrms-api does). Until the Water Works registration
+      is pushed to that repo, build against the local TenantStore checkout next to this repo. Override with
+      -p:TenantStoreDir=... or in Directory.Build.local.props (ignored by git).
+    -->
+    <TenantStoreDir Condition="'$(TenantStoreDir)' == '' And Exists('$(MSBuildThisFileDirectory)tenantstore/Services')">$(MSBuildThisFileDirectory)tenantstore</TenantStoreDir>
+    <TenantStoreDir Condition="'$(TenantStoreDir)' == ''">$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..', '..', '..', 'hris', 'api', 'tenant'))</TenantStoreDir>
   </PropertyGroup>
+  <Import Project="$(MSBuildThisFileDirectory)Directory.Build.local.props" Condition="Exists('$(MSBuildThisFileDirectory)Directory.Build.local.props')" />
 </Project>

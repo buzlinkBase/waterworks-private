@@ -1,0 +1,54 @@
+using Microsoft.Extensions.DependencyInjection;
+using WaterWorks.Core.Adjustments;
+using WaterWorks.Core.Applications;
+using WaterWorks.Core.Approvals;
+using WaterWorks.Core.Billing;
+using WaterWorks.Core.Disconnections;
+using WaterWorks.Core.Cashiering;
+using WaterWorks.Core.Discounts;
+using WaterWorks.Core.Import;
+using WaterWorks.Core.Numbering;
+using WaterWorks.Core.Penalties;
+using WaterWorks.Core.Periods;
+using WaterWorks.Core.Rates;
+using WaterWorks.Core.Readings;
+using WaterWorks.Core.Registry;
+using WaterWorks.Core.Setup;
+
+namespace WaterWorks.Core;
+
+public static class ServiceCollectionExtensions
+{
+    /// <summary>The Water Works application services. The database context is added by the host (see the API).</summary>
+    public static IServiceCollection AddWaterWorksCore(this IServiceCollection services)
+    {
+        services.AddSingleton(TimeProvider.System);
+        services.AddScoped<ILocationSetupService, LocationSetupService>();
+        services.AddScoped<INumberSeriesService, NumberSeriesService>();
+        services.AddScoped<IStructureService, StructureService>();
+        services.AddScoped<IMasterDataService, MasterDataService>();
+        services.AddScoped<IConsumerService, ConsumerService>();
+        services.AddScoped<IMeterService, MeterService>();
+        services.AddScoped<IAccountClosureService, AccountClosureService>();
+        services.AddScoped<ISetupChecklistService, SetupChecklistService>();
+        services.AddScoped<WaterWorks.Core.Disputes.IDisputeService, WaterWorks.Core.Disputes.DisputeService>();
+        services.AddScoped<WaterWorks.Core.Aging.IAgingService, WaterWorks.Core.Aging.AgingService>();
+        services.AddScoped<IConsumerActivityService, ConsumerActivityService>();
+        services.AddScoped<IConsumerImportService, ConsumerImportService>();
+        services.AddScoped<IRateService, RateService>();
+        services.AddScoped<IPeriodService, PeriodService>();
+        services.AddScoped<IReadingService, ReadingService>();
+        services.AddScoped<IBillRunService, BillRunService>();
+        services.AddScoped<IReceivablesService, ReceivablesService>();
+        services.AddScoped<ICashieringService, CashieringService>();
+        services.AddScoped<IBillSettingsService, BillSettingsService>();
+        services.AddScoped<IDiscountService, DiscountService>();
+        services.AddScoped<IPenaltyService, PenaltyService>();
+        services.AddScoped<IAdjustmentService, AdjustmentService>();
+        services.AddScoped<IApprovalService, ApprovalService>();
+        services.AddScoped<IApplicationService, ApplicationService>();
+        services.AddScoped<IDisconnectionService, DisconnectionService>();
+        services.AddScoped<WaterWorks.Core.Exports.IExportService, WaterWorks.Core.Exports.ExportService>();
+        return services;
+    }
+}

@@ -1,0 +1,66 @@
+using WaterWorks.Domain.Entities;
+
+namespace WaterWorks.Domain.Setup;
+
+/// <summary>
+/// What a new location starts with. All of it is data the location manager edits afterwards, so these
+/// are starting points, not rules. Bump <see cref="Version"/> when a release adds defaults.
+/// </summary>
+public static class SeedDefaults
+{
+    public const int Version = 3;
+
+    public static readonly IReadOnlyList<(string Code, string Name)> Classifications =
+    [
+        ("RES", "Residential"),
+        ("COM", "Commercial"),
+        ("GOV", "Government"),
+    ];
+
+    public static readonly IReadOnlyList<(string Code, string Name, string Prefix, int Padding)> NumberSeries =
+    [
+        (NumberSeriesCodes.Account, "Account number", string.Empty, 6),
+        (NumberSeriesCodes.OfficialReceipt, "Official receipt", string.Empty, 8),
+        (NumberSeriesCodes.Bill, "Bill number", "B-", 8),
+        (NumberSeriesCodes.CreditMemo, "Credit memo", "CM-", 6),
+        (NumberSeriesCodes.DebitMemo, "Debit memo", "DM-", 6),
+        (NumberSeriesCodes.ServiceApplication, "Service application", "SA-", 6),
+        (NumberSeriesCodes.WorkOrder, "Work order", "WO-", 6),
+    ];
+
+    public static readonly IReadOnlyList<(string Code, string Name, bool IsCash)> PaymentChannels =
+    [
+        ("CASH", "Cash", true),
+        ("CHECK", "Check", false),
+    ];
+
+    /// <summary>Key, value, what it does.</summary>
+    public static readonly IReadOnlyList<(string Key, string Value, string Description)> Settings =
+    [
+        (SettingKeys.PhotosEnabled, "false", "Reading photos on or off. Off until the location turns it on."),
+        (SettingKeys.AllocationOrder, "oldest-first", "How a payment is applied to open bills."),
+        (SettingKeys.EstimateMaxConsecutive, "3", "Most consecutive estimated bills for one consumer."),
+        (SettingKeys.DisconnectionMinAmount, "0", "A consumer is listed for disconnection only when the overdue amount is at least this. 0 = any overdue amount."),
+        (SettingKeys.ReconnectionFee, "0", "The fee charged when a disconnected consumer asks to be reconnected. 0 = none."),
+        (SettingKeys.SecondApprovalAmount, "0", "Credit and debit memos of this amount or more need a second approval. 0 = one approval is enough."),
+        (SettingKeys.ApprovalReminderHours, "48", "Hours a request may wait before it is shown as overdue in the approvals inbox."),
+        (SettingKeys.BackdatingMaxDays, "0", "How many days back a payment's transaction date may be set. 0 = today only."),
+    ];
+}
+
+public static class SettingKeys
+{
+    public const string PhotosEnabled = "photos.enabled";
+    public const string AllocationOrder = "payments.allocation-order";
+    public const string EstimateMaxConsecutive = "readings.estimate-max-consecutive";
+    public const string BackdatingMaxDays = "payments.backdating-max-days";
+    public const string DisconnectionMinAmount = "disconnection.min-amount";
+    public const string ReconnectionFee = "disconnection.reconnection-fee";
+    public const string DisputeHoldPenalty = "disputes.hold-penalty";
+    public const string DisputeHoldDisconnection = "disputes.hold-disconnection";
+    public const string AgingBuckets = "aging.buckets";
+    public const string DisconnectionNoticeDays = "disconnection.notice-days";
+    public const string DisconnectionNoDays = "disconnection.no-disconnect-days";
+    public const string SecondApprovalAmount = "approvals.second-approval-amount";
+    public const string ApprovalReminderHours = "approvals.reminder-hours";
+}

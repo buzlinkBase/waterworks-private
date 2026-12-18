@@ -1,0 +1,31 @@
+using Microsoft.AspNetCore.Mvc;
+using Onepunch.Common.Web.Authorization;
+using WaterWorks.Core.Common;
+using WaterWorks.Core.Registry;
+
+namespace WaterWorks.Api.Controllers;
+
+[Route("api/v1/meters")]
+[ApiController]
+public class MetersController(IMeterService meters) : ControllerBase
+{
+    [HttpGet, RequirePermission("waterworks:Meter:View")]
+    public async Task<ActionResult<PagedResult<MeterListItem>>> Search([FromQuery] MeterQuery query, CancellationToken token) =>
+        Ok(await meters.SearchAsync(query, token));
+
+    [HttpPost, RequirePermission("waterworks:Meter:Create")]
+    public async Task<ActionResult<MeterListItem>> Create(MeterRequest request, CancellationToken token) =>
+        Ok(await meters.SaveAsync(null, request, token));
+
+    [HttpPut("{id:guid}"), RequirePermission("waterworks:Meter:Edit")]
+    public async Task<ActionResult<MeterListItem>> Update(Guid id, MeterRequest request, CancellationToken token) =>
+        Ok(await meters.SaveAsync(id, request, token));
+
+    /// <summary>Takes a meter off a consumer (end of an assignment).</summary>
+    [HttpPost("assignments/{assignmentId:guid}/remove"), RequirePermission("waterworks:Meter:Edit")]
+    public async Task<IActionResult> Remove(Guid assignmentId, UnassignMeterRequest request, CancellationToken token)
+    {
+        await meters.UnassignAsync(assignmentId, request, token);
+        return NoContent();
+    }
+}

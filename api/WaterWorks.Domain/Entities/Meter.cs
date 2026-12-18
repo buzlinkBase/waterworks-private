@@ -1,0 +1,43 @@
+using Onepunch.AuditEngine;
+
+namespace WaterWorks.Domain.Entities;
+
+public enum MeterStatus
+{
+    InStock = 0,
+    Installed = 1,
+    Removed = 2,
+    Defective = 3,
+}
+
+[Audited]
+public class Meter : BaseEntity
+{
+    public string MeterNo { get; set; } = string.Empty;
+    public Guid? BrandId { get; set; }
+    public virtual MeterBrand? Brand { get; set; }
+
+    /// <summary>Rates can differ by meter size, e.g. "1/2 in".</summary>
+    public string? Size { get; set; }
+
+    public MeterStatus MeterState { get; set; } = MeterStatus.InStock;
+    public string? Remarks { get; set; }
+}
+
+/// <summary>
+/// A meter on a consumer from one date to another (open while <see cref="ToDate"/> is null). The initial
+/// reading is where the meter stood when it was connected, so the first bill has a "previous reading".
+/// A meter is on one consumer at a time, and a consumer has one meter at a time.
+/// </summary>
+[Audited]
+public class MeterAssignment : BaseEntity
+{
+    public Guid ConsumerId { get; set; }
+    public virtual Consumer Consumer { get; set; } = null!;
+    public Guid MeterId { get; set; }
+    public virtual Meter Meter { get; set; } = null!;
+    public DateOnly FromDate { get; set; }
+    public DateOnly? ToDate { get; set; }
+    public decimal InitialReading { get; set; }
+    public decimal? FinalReading { get; set; }
+}

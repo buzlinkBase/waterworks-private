@@ -1,0 +1,150 @@
+using WaterWorks.Core.Common;
+using WaterWorks.Core.Registry;
+using WaterWorks.Domain.Entities;
+using WaterWorks.Tests.TestSupport;
+
+namespace WaterWorks.Tests.Registry;
+
+public class ConsumerTests
+{
+    private static ConsumerQuery All => new();
+
+    [Fact]
+    public async Task ANewConsumer_GetsTheNextAccountNumber_AndTheNextSequenceOnItsRoute()
+    {
+        await using var l = await Location.CreateAsync();
+        var route = await l.AddRouteAsync();
+
+        var first = await l.AddConsumerAsync("Ana", route);
+        var second = await l.AddConsumerAsync("Ben", route);
+
+        first.AccountNo.Should().Be("000001");
+        second.AccountNo.Should().Be("000002");
+        (first.Sequence, second.Sequence).Should().Be((1, 2));
+        first.BarangayName.Should().Be("Poblacion");
+        first.ZoneName.Should().Be("Zone 1");
+        first.State.Should().Be("Active");
+    }
+
+    [Fact]
+    public async Task ATypedAccountNumber_IsKept_AndMustBeUnique()
+    {
+        await using var l = await Location.CreateAsync();
+        var route = await l.AddRouteAsync();
+
+        var created = await l.AddConsumerAsync("Ana", route, "OLD-0042");
+        created.AccountNo.Should().Be("OLD-0042");
+
+        var duplicate = () => l.AddConsumerAsync("Ben", route, "old-0042".ToUpperInvariant());
+        await duplicate.Should().ThrowAsync<RuleException>().WithMessage("*already used*");
+    }
+
+    [Fact]
+    public async Task AConsumer_NeedsAName_ARoute_AndAnActiveClassification()
+    {
+        await using var l = await Location.CreateAsync();
+        var route = await l.AddRouteAsync();
+        var classification = await l.ResidentialAsync();
+
+        var noName = () => l.Consumers.CreateAsync(new ConsumerRequest(null, " ", null, null, null, null, classification.Id, route.Id, null, null, null, null), default);
+        var noRoute = () => l.Consumers.CreateAsync(new ConsumerRequest(null, "Ana", null, null, null, null, classification.Id, Guid.NewGuid(), null, null, null, null), default);
+        var badLatitude = () => l.Consumers.CreateAsync(new ConsumerRequest(null, "Ana", null, null, null, null, classification.Id, route.Id, null, 95, null, null), default);
+
+        await noName.Should().ThrowAsync<RuleException>().WithMessage("Name is required.");
+        await noRoute.Should().ThrowAsync<RuleException>().WithMessage("Choose the route.");
+        await badLatitude.Should().ThrowAsync<RuleException>().WithMessage("*Latitude*");
+    }
+
+    [Fact]
+    public async Task MovingAConsumerToAnotherRoute_FollowsItsZoneAndBarangay()
+    {
+        await using var l = await Location.CreateAsync();
+        var a = await l.AddRouteAsync("Poblacion", "Zone 1", "Route A");
+        var b = await l.AddRouteAsync("San Jose", "Zone 9", "Route Z");
+        var consumer = await l.AddConsumerAsync("Ana", a);
+
+        var moved = await l.Consumers.UpdateAsync(consumer.Id, new ConsumerRequest(consumer.AccountNo, "Ana", "Purok 1", null, null, null, consumer.ClassificationId, b.Id, null, null, null, null), default);
+
+        (moved.BarangayName, moved.ZoneName, moved.RouteName).Should().Be(("San Jose", "Zone 9", "Route Z"));
+        moved.Sequence.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task Search_FindsByNameAccountAddressAndMeter_AndFiltersByPlace()
+    {
+        await using var l = await Location.CreateAsync();
+        var a = await l.AddRouteAsync("Poblacion", "Zone 1", "Route A");
+        var b = await l.AddRouteAsync("San Jose", "Zone 9", "Route Z");
+        var ana = await l.AddConsumerAsync("ana reyes", a);
+        await l.AddConsumerAsync("ben cruz", b);
+        var meter = await l.Meters.SaveAsync(null, new MeterRequest("M-100", null, "1/2", null), default);
+        await l.Meters.AssignAsync(ana.Id, new AssignMeterRequest(meter.Id, new DateOnly(2026, 1, 1), 10), default);
+
+        (await l.Consumers.SearchAsync(All with { Search = "reyes" }, false, default)).Items.Select(x => x.Name).Should().Equal("ana reyes");
+        (await l.Consumers.SearchAsync(All with { Search = ana.AccountNo }, false, default)).Total.Should().Be(1);
+        (await l.Consumers.SearchAsync(All with { Search = "M-100" }, false, default)).Items.Single().Name.Should().Be("ana reyes");
+        (await l.Consumers.SearchAsync(All with { RouteId = b.Id }, false, default)).Items.Single().Name.Should().Be("ben cruz");
+        (await l.Consumers.SearchAsync(All with { BarangayId = a.BarangayId }, false, default)).Total.Should().Be(1);
+        (await l.Consumers.SearchAsync(All, false, default)).Total.Should().Be(2);
+    }
+
+    [Fact]
+    public async Task TheList_IsPaged_InRouteOrder()
+    {
+        await using var l = await Location.CreateAsync();
+        var route = await l.AddRouteAsync();
+        for (var i = 1; i <= 5; i++) await l.AddConsumerAsync($"Consumer {i}", route);
+
+        var page2 = await l.Consumers.SearchAsync(All with { Page = 2, PageSize = 2 }, false, default);
+
+        page2.Total.Should().Be(5);
+        page2.Items.Select(x => x.Name).Should().Equal("Consumer 3", "Consumer 4");
+    }
+
+    [Fact]
+    public async Task TheBalance_IsTheLedgerSum_AndHiddenWhenTheCallerMayNotSeeIt()
+    {
+        await using var l = await Location.CreateAsync();
+        var route = await l.AddRouteAsync();
+        var consumer = await l.AddConsumerAsync("Ana", route);
+
+        var withDebt = await l.Consumers.AddOpeningBalanceAsync(consumer.Id, new OpeningBalanceRequest(new DateOnly(2026, 11, 30), 350.50m, null), default);
+        withDebt.Balance.Should().Be(350.50m);
+        withDebt.Ledger!.Single().Should().Match<LedgerLine>(x => x.Kind == "Opening" && x.Debit == 350.50m && x.Description == "Opening balance");
+
+        var afterCredit = await l.Consumers.AddOpeningBalanceAsync(consumer.Id, new OpeningBalanceRequest(new DateOnly(2026, 11, 30), -50m, "Advance payment"), default);
+        afterCredit.Balance.Should().Be(300.50m);
+
+        (await l.Consumers.SearchAsync(All, includeBalance: true, default)).Items.Single().Balance.Should().Be(300.50m);
+        (await l.Consumers.SearchAsync(All, includeBalance: false, default)).Items.Single().Balance.Should().BeNull();
+        var hidden = await l.Consumers.GetAsync(consumer.Id, includeLedger: false, default);
+        (hidden.Balance, hidden.Ledger).Should().Be((null, null));
+    }
+
+    [Fact]
+    public async Task AnOpeningBalance_CannotBeZeroOrHaveFractionsOfACentavo()
+    {
+        await using var l = await Location.CreateAsync();
+        var consumer = await l.AddConsumerAsync("Ana", await l.AddRouteAsync());
+
+        var zero = () => l.Consumers.AddOpeningBalanceAsync(consumer.Id, new OpeningBalanceRequest(new DateOnly(2026, 11, 30), 0, null), default);
+        var fraction = () => l.Consumers.AddOpeningBalanceAsync(consumer.Id, new OpeningBalanceRequest(new DateOnly(2026, 11, 30), 10.005m, null), default);
+
+        await zero.Should().ThrowAsync<RuleException>();
+        await fraction.Should().ThrowAsync<RuleException>().WithMessage("*two decimals*");
+    }
+
+    [Fact]
+    public async Task AConsumerOfAnotherLocation_IsNotFound()
+    {
+        var database = new TestDatabase();
+        await using var a = await Location.CreateAsync(database, Guid.Parse("aaaaaaaa-0000-0000-0000-00000000000a"));
+        await using var b = await Location.CreateAsync(database, Guid.Parse("bbbbbbbb-0000-0000-0000-00000000000b"));
+        var consumer = await a.AddConsumerAsync("Ana", await a.AddRouteAsync());
+
+        var read = () => b.Consumers.GetAsync(consumer.Id, true, default);
+
+        await read.Should().ThrowAsync<NotFoundException>();
+        (await b.Consumers.SearchAsync(All, true, default)).Total.Should().Be(0);
+    }
+}

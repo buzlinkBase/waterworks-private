@@ -1,0 +1,67 @@
+using Microsoft.AspNetCore.Mvc;
+using Onepunch.Common.Lib.Security;
+using Onepunch.Common.Web.Authorization;
+using WaterWorks.Core.Common;
+using WaterWorks.Core.Registry;
+
+namespace WaterWorks.Api.Controllers;
+
+/// <summary>
+/// Consumers of the current location. Balances and the ledger are money: they are returned only to a
+/// caller who holds <c>waterworks:Ledger:View</c>, so a meter reader sees a consumer without them.
+/// </summary>
+[Route("api/v1/consumers")]
+[ApiController]
+public class ConsumersController(IConsumerService consumers, IMeterService meters, IAccountClosureService closures, IConsumerActivityService activity) : ControllerBase
+{
+    private const string LedgerView = "waterworks:Ledger:View";
+
+    [HttpGet, RequirePermission("waterworks:Consumer:View")]
+    public async Task<ActionResult<PagedResult<ConsumerListItem>>> Search([FromQuery] ConsumerQuery query, CancellationToken token) =>
+        Ok(await consumers.SearchAsync(query, User.HasAnyPermission(LedgerView), token));
+
+    [HttpGet("{id:guid}"), RequirePermission("waterworks:Consumer:View")]
+    public async Task<ActionResult<ConsumerDetail>> Get(Guid id, CancellationToken token) =>
+        Ok(await consumers.GetAsync(id, User.HasAnyPermission(LedgerView), token));
+
+    [HttpPost, RequirePermission("waterworks:Consumer:Create")]
+    public async Task<ActionResult<ConsumerDetail>> Create(ConsumerRequest request, CancellationToken token) =>
+        Ok(Scrub(await consumers.CreateAsync(request, token)));
+
+    [HttpPut("{id:guid}"), RequirePermission("waterworks:Consumer:Edit")]
+    public async Task<ActionResult<ConsumerDetail>> Update(Guid id, ConsumerRequest request, CancellationToken token) =>
+        Ok(Scrub(await consumers.UpdateAsync(id, request, token)));
+
+    /// <summary>A single opening balance, entered by hand. The bulk load is the import.</summary>
+    [HttpPost("{id:guid}/opening-balance"), RequirePermission("waterworks:Data Import:Run")]
+    public async Task<ActionResult<ConsumerDetail>> OpeningBalance(Guid id, OpeningBalanceRequest request, CancellationToken token) =>
+        Ok(Scrub(await consumers.AddOpeningBalanceAsync(id, request, token)));
+
+    [HttpPost("{id:guid}/meter"), RequirePermission("waterworks:Meter:Edit")]
+    public async Task<ActionResult<ConsumerDetail>> AssignMeter(Guid id, AssignMeterRequest request, CancellationToken token)
+    {
+        await meters.AssignAsync(id, request, token);
+        return Ok(Scrub(await consumers.GetAsync(id, true, token)));
+    }
+
+    /// <summary>Payments, memos, discounts, applications and disconnection orders of the consumer; each list only for a caller who may see it.</summary>
+    [HttpGet("{id:guid}/activity"), RequirePermission("waterworks:Consumer:View")]
+    public async Task<ActionResult<ConsumerActivity>> Activity(Guid id, CancellationToken token) =>
+        Ok(await activity.GetAsync(id, new ActivityAccess(
+            User.HasAnyPermission("waterworks:Cashiering:View"), User.HasAnyPermission("waterworks:Adjustment:View"), User.HasAnyPermission("waterworks:Discount:View"),
+            User.HasAnyPermission("waterworks:Service Application:View"), User.HasAnyPermission("waterworks:Disconnection:View")), token));
+
+    /// <summary>What closing the account would do: the balance, the deposit held and applied, the refund, and what blocks it.</summary>
+    [HttpGet("{id:guid}/closure-preview"), RequirePermission("waterworks:Consumer:Close")]
+    public async Task<ActionResult<ClosurePreview>> ClosurePreview(Guid id, CancellationToken token) => Ok(await closures.PreviewAsync(id, token));
+
+    [HttpPost("{id:guid}/close"), RequirePermission("waterworks:Consumer:Close")]
+    public async Task<ActionResult<ClosureDto>> Close(Guid id, CloseAccountRequest request, CancellationToken token) => Ok(await closures.CloseAsync(id, request, token));
+
+    [HttpGet("{id:guid}/closure"), RequirePermission("waterworks:Consumer:View")]
+    public async Task<ActionResult<ClosureDto?>> Closure(Guid id, CancellationToken token) => Ok(await closures.GetAsync(id, token));
+
+    // Create and update return the full view; take the money out when the caller may not see it.
+    private ConsumerDetail Scrub(ConsumerDetail detail) =>
+        User.HasAnyPermission(LedgerView) ? detail : detail with { Balance = null, Ledger = null };
+}

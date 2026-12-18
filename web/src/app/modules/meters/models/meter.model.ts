@@ -1,0 +1,13 @@
+import type { PagedResult } from "@/shared/models/paged-result.model";
+
+export type MeterState = "InStock" | "Installed" | "Removed" | "Defective";
+
+export interface MeterListItem {
+  id: string; meterNo: string; brandId: string | null; brandName: string | null; size: string | null; state: MeterState; remarks: string | null;
+  consumerId: string | null; consumerName: string | null; consumerAccountNo: string | null;
+}
+
+export interface MeterRequest { meterNo: string; brandId: string | null; size: string | null; remarks: string | null }
+export interface RemoveMeterRequest { toDate: string; finalReading: number | null; defective: boolean }
+export interface MeterQuery { search?: string; state?: MeterState; page: number; pageSize: number }
+export type MeterPage = PagedResult<MeterListItem>;

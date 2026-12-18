@@ -1,0 +1,197 @@
+using Microsoft.EntityFrameworkCore;
+using WaterWorks.Core.Approvals;
+using WaterWorks.Core.Common;
+using WaterWorks.Core.Numbering;
+using WaterWorks.Core.Readings;
+using WaterWorks.Domain.Entities;
+using WaterWorks.Infrastructure;
+
+namespace WaterWorks.Core.Adjustments;
+
+public interface IAdjustmentService
+{
+    Task<PagedResult<AdjustmentDto>> SearchAsync(AdjustmentQuery query, CancellationToken token);
+    Task<AdjustmentDto> GetAsync(Guid id, CancellationToken token);
+    Task<IReadOnlyList<BillOption>> GetBillsAsync(Guid consumerId, CancellationToken token);
+    Task<AdjustmentDto> RequestAsync(AdjustmentRequest request, CancellationToken token);
+    /// <summary><paramref name="canApproveLarge"/>: the caller holds the permission for the second approval of a large memo.</summary>
+    Task<AdjustmentDto> ApproveAsync(Guid id, CancellationToken token, bool canApproveLarge = true);
+    Task<AdjustmentDto> RejectAsync(Guid id, AdjustmentDecision request, CancellationToken token);
+    Task<AdjustmentDto> CancelAsync(Guid id, CancellationToken token);
+}
+
+/// <summary>
+/// Credit and debit memos. A request needs a reason; approval (never by the requester) takes the next memo
+/// number and writes the ledger entry. The bill itself is never touched.
+/// </summary>
+public sealed class AdjustmentService(WaterWorksContext db, INumberSeriesService numbers, ICurrentUser user, TimeProvider clock) : IAdjustmentService
+{
+    private const int MaxPageSize = 100;
+    private const decimal MaxAmount = 100_000_000m;
+    private DateOnly Today => LocalClock.Today(clock);
+
+    public async Task<PagedResult<AdjustmentDto>> SearchAsync(AdjustmentQuery query, CancellationToken token)
+    {
+        var page = Math.Max(1, query.Page);
+        var size = Math.Clamp(query.PageSize, 1, MaxPageSize);
+        var q = db.Adjustments.AsNoTracking().Include(a => a.Consumer).Include(a => a.Bill).AsQueryable();
+        if (query.ConsumerId is { } c) q = q.Where(a => a.ConsumerId == c);
+        if (query.Status is { } s) q = q.Where(a => a.AdjustmentState == s);
+        if (query.Kind is { } k) q = q.Where(a => a.Kind == k);
+        if (Text.Clean(query.Search) is { } search)
+            q = q.Where(a => a.Consumer.Name.Contains(search) || a.Consumer.AccountNo.Contains(search) || (a.MemoNumber != null && a.MemoNumber.Contains(search)));
+
+        var total = await q.CountAsync(token);
+        var rows = await q.OrderByDescending(a => a.CreatedAt).Skip((page - 1) * size).Take(size).ToListAsync(token);
+        return new PagedResult<AdjustmentDto>(rows.Select(ToDto).ToList(), total, page, size);
+    }
+
+    public async Task<AdjustmentDto> GetAsync(Guid id, CancellationToken token) => ToDto(await LoadAsync(id, false, token));
+
+    public async Task<IReadOnlyList<BillOption>> GetBillsAsync(Guid consumerId, CancellationToken token)
+    {
+        var bills = await db.Bills.AsNoTracking().Include(b => b.BillingPeriod)
+            .Where(b => b.ConsumerId == consumerId && b.BillState != BillStatus.Draft).OrderByDescending(b => b.BillDate).Take(24).ToListAsync(token);
+        var ids = bills.Select(b => b.Id).ToList();
+        var credited = await CreditedAsync(ids, includePending: true, token);
+        return bills.Select(b => new BillOption(b.Id, b.BillNumber ?? "", b.BillingPeriod.Name, b.CurrentCharges, b.TotalDue, Math.Max(0, b.CurrentCharges - credited.GetValueOrDefault(b.Id)))).ToList();
+    }
+
+    public async Task<AdjustmentDto> RequestAsync(AdjustmentRequest request, CancellationToken token)
+    {
+        var userId = user.UserId ?? throw new RuleException("Sign in to request an adjustment.");
+        var consumer = await db.Consumers.AsNoTracking().FirstOrDefaultAsync(c => c.Id == request.ConsumerId, token) ?? throw new RuleException("Choose the consumer.");
+        var reason = Text.Required(request.Reason, "The reason", 500);
+        CheckAmount(request.Amount);
+
+        if (request.BillId is { } billId)
+        {
+            var bill = await db.Bills.AsNoTracking().FirstOrDefaultAsync(b => b.Id == billId && b.ConsumerId == consumer.Id, token) ?? throw new RuleException("That bill is not this consumer's.");
+            if (bill.BillState == BillStatus.Draft) throw new RuleException("That bill is still a draft. Correct a draft by making the bills again.");
+            if (request.Kind == MemoKind.Credit)
+            {
+                var left = bill.CurrentCharges - (await CreditedAsync([billId], includePending: true, token)).GetValueOrDefault(billId);
+                if (request.Amount > left)
+                    throw new RuleException($"Bill {bill.BillNumber} has only {left:N2} left to credit (charges {bill.CurrentCharges:N2}, less credits already approved or waiting).");
+            }
+        }
+
+        var rules = await ApprovalRules.ReadAsync(db, token);
+        var adjustment = new Adjustment
+        {
+            RequiresSecondApproval = rules.SecondApprovalAmount > 0 && request.Amount >= rules.SecondApprovalAmount,
+            Id = Guid.CreateVersion7(), ConsumerId = consumer.Id, BillId = request.BillId, Kind = request.Kind, Category = request.Category,
+            Amount = request.Amount, Reason = reason, RequestedByUserId = userId, RequestedBy = user.Name ?? "Unknown",
+        };
+        db.Adjustments.Add(adjustment);
+        await db.SaveChangesAsync(token);
+        return await GetAsync(adjustment.Id, token);
+    }
+
+    public async Task<AdjustmentDto> ApproveAsync(Guid id, CancellationToken token, bool canApproveLarge = true)
+    {
+        var a = await LoadAsync(id, true, token);
+        var userId = user.UserId ?? throw new RuleException("Sign in to approve an adjustment.");
+        if (a.AdjustmentState is not (AdjustmentStatus.Pending or AdjustmentStatus.PartlyApproved)) throw new RuleException("Only a pending request can be approved.");
+        if (a.RequestedByUserId == userId) throw new RuleException("You can't approve your own request. Ask someone else.");
+
+        // A large memo is approved twice, by two different people other than the requester.
+        if (a is { RequiresSecondApproval: true, AdjustmentState: AdjustmentStatus.Pending })
+        {
+            a.FirstApprovedByUserId = userId; a.FirstApprovedBy = user.Name ?? "Unknown"; a.FirstApprovedAt = clock.GetUtcNow().UtcDateTime;
+            a.AdjustmentState = AdjustmentStatus.PartlyApproved;
+            await db.SaveChangesAsync(token);
+            return ToDto(a);
+        }
+        if (a.AdjustmentState == AdjustmentStatus.PartlyApproved)
+        {
+            if (a.FirstApprovedByUserId == userId) throw new RuleException("A different person must give the second approval.");
+            if (!canApproveLarge) throw new RuleException("The second approval of a large memo needs the permission to approve large amounts.");
+        }
+
+        if (a is { Kind: MemoKind.Credit, BillId: { } billId })
+        {
+            var charges = a.Bill!.CurrentCharges;
+            var credited = (await CreditedAsync([billId], includePending: false, token)).GetValueOrDefault(billId);
+            if (credited + a.Amount > charges)
+                throw new RuleException($"Approving this would credit more than the bill's charges ({charges:N2}); {credited:N2} is already credited.");
+        }
+
+        a.MemoNumber = await numbers.NextAsync(a.Kind == MemoKind.Credit ? NumberSeriesCodes.CreditMemo : NumberSeriesCodes.DebitMemo, token);
+        a.AdjustmentState = AdjustmentStatus.Approved;
+        a.DecidedByUserId = userId; a.DecidedBy = user.Name ?? "Unknown"; a.DecidedAt = clock.GetUtcNow().UtcDateTime;
+        a.EntryDate = Today;
+
+        var entry = new LedgerEntry
+        {
+            Id = Guid.CreateVersion7(), ConsumerId = a.ConsumerId, EntryDate = Today, Kind = LedgerEntryKind.Adjustment,
+            Description = $"{(a.Kind == MemoKind.Credit ? "Credit" : "Debit")} memo · {Describe(a.Category)}", Reference = a.MemoNumber,
+            Debit = a.Kind == MemoKind.Debit ? a.Amount : 0m, Credit = a.Kind == MemoKind.Credit ? a.Amount : 0m,
+        };
+        db.LedgerEntries.Add(entry);
+        a.LedgerEntryId = entry.Id;
+
+        try { await db.SaveChangesAsync(token); }
+        catch (DbUpdateConcurrencyException) { throw new RuleException(NumberSeriesService.ConcurrencyMessage); }
+        return ToDto(a);
+    }
+
+    public async Task<AdjustmentDto> RejectAsync(Guid id, AdjustmentDecision request, CancellationToken token)
+    {
+        var a = await LoadAsync(id, true, token);
+        var userId = user.UserId ?? throw new RuleException("Sign in to decide an adjustment.");
+        if (a.AdjustmentState is not (AdjustmentStatus.Pending or AdjustmentStatus.PartlyApproved)) throw new RuleException("Only a pending request can be rejected.");
+        if (a.RequestedByUserId == userId) throw new RuleException("You can't reject your own request. Cancel it instead.");
+        a.DecisionReason = Text.Required(request.Reason, "The reason", 500);
+        a.AdjustmentState = AdjustmentStatus.Rejected;
+        a.DecidedByUserId = userId; a.DecidedBy = user.Name ?? "Unknown"; a.DecidedAt = clock.GetUtcNow().UtcDateTime;
+        await db.SaveChangesAsync(token);
+        return ToDto(a);
+    }
+
+    public async Task<AdjustmentDto> CancelAsync(Guid id, CancellationToken token)
+    {
+        var a = await LoadAsync(id, true, token);
+        if (a.AdjustmentState is not (AdjustmentStatus.Pending or AdjustmentStatus.PartlyApproved)) throw new RuleException("Only a pending request can be cancelled.");
+        if (a.RequestedByUserId != user.UserId) throw new RuleException("Only the person who asked can cancel the request.");
+        a.AdjustmentState = AdjustmentStatus.Cancelled;
+        await db.SaveChangesAsync(token);
+        return ToDto(a);
+    }
+
+    // ── Helpers ────────────────────────────────────────────────────────────────────────────────────
+
+    private async Task<Dictionary<Guid, decimal>> CreditedAsync(List<Guid> billIds, bool includePending, CancellationToken token) =>
+        (await db.Adjustments.AsNoTracking()
+            .Where(a => a.BillId != null && billIds.Contains(a.BillId.Value) && a.Kind == MemoKind.Credit
+                && (a.AdjustmentState == AdjustmentStatus.Approved || (includePending && (a.AdjustmentState == AdjustmentStatus.Pending || a.AdjustmentState == AdjustmentStatus.PartlyApproved))))
+            .Select(a => new { BillId = a.BillId!.Value, a.Amount }).ToListAsync(token))
+        .GroupBy(x => x.BillId).ToDictionary(g => g.Key, g => g.Sum(x => x.Amount));
+
+    private static void CheckAmount(decimal amount)
+    {
+        if (amount <= 0) throw new RuleException("Enter the amount.");
+        if (decimal.Round(amount, 2) != amount) throw new RuleException("The amount can have at most two decimals.");
+        if (amount >= MaxAmount) throw new RuleException("The amount is too large.");
+    }
+
+    private async Task<Adjustment> LoadAsync(Guid id, bool tracking, CancellationToken token)
+    {
+        var q = db.Adjustments.Include(a => a.Consumer).Include(a => a.Bill).AsQueryable();
+        if (!tracking) q = q.AsNoTracking();
+        return await q.FirstOrDefaultAsync(a => a.Id == id, token) ?? throw new NotFoundException("The adjustment");
+    }
+
+    private static string Describe(AdjustmentCategory c) => c switch
+    {
+        AdjustmentCategory.BillingError => "billing error",
+        AdjustmentCategory.PenaltyWaiver => "penalty waiver",
+        AdjustmentCategory.Dispute => "dispute",
+        AdjustmentCategory.Goodwill => "goodwill",
+        _ => "other",
+    };
+
+    private AdjustmentDto ToDto(Adjustment a) => new(
+        a.Id, a.ConsumerId, a.Consumer.AccountNo, a.Consumer.Name, a.BillId, a.Bill?.BillNumber, a.Kind.ToString(), a.Category.ToString(), a.Amount, a.Reason,
+        a.AdjustmentState.ToString(), a.MemoNumber, a.RequestedBy, a.CreatedAt, a.DecidedBy, a.DecidedAt, a.DecisionReason, a.EntryDate, a.RequestedByUserId == user.UserId, a.RequiresSecondApproval, a.FirstApprovedBy);
+}

@@ -1,0 +1,22 @@
+import type { PagedResult } from "@/shared/models/paged-result.model";
+
+export type ApplicationStatus = "Applied" | "Inspected" | "Approved" | "Installed" | "Completed" | "Rejected" | "Cancelled";
+
+export interface Fee { id: string; code: string; name: string; amount: number; isDeposit: boolean; classificationId: string | null; classificationName: string | null; isActive: boolean }
+export type FeeRequest = Omit<Fee, "id" | "classificationName">;
+
+export interface ApplicationFee { description: string; amount: number; isDeposit: boolean; paid: boolean }
+export interface Application {
+  id: string; applicationNumber: string; status: ApplicationStatus; applicantName: string; address: string | null; contactNo: string | null; email: string | null;
+  classificationId: string; classificationName: string; routeId: string; routeName: string; requestedMeterSize: string | null; notes: string | null;
+  requestedBy: string; requestedAt: string; isMine: boolean;
+  inspectedOn: string | null; inspectedBy: string | null; inspectionPassed: boolean | null; inspectionNotes: string | null; latitude: number | null; longitude: number | null;
+  decidedBy: string | null; decidedAt: string | null; decisionReason: string | null;
+  consumerId: string | null; accountNo: string | null; meterId: string | null; meterNo: string | null; installedOn: string | null; initialReading: number | null;
+  feesTotal: number; depositTotal: number; feesOpen: number; feesPaid: boolean; fees: ApplicationFee[];
+}
+export type ApplicationPage = PagedResult<Application>;
+export interface ApplicationQuery { search?: string; status?: string; page: number; pageSize: number }
+export interface ApplyRequest { applicantName: string; address: string | null; contactNo: string | null; email: string | null; classificationId: string; routeId: string; requestedMeterSize: string | null; notes: string | null }
+export interface InspectRequest { passed: boolean; notes: string; inspectedOn: string | null; latitude: number | null; longitude: number | null }
+export interface InstallRequest { meterId: string; installedOn: string | null; initialReading: number }

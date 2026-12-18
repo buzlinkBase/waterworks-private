@@ -1,0 +1,26 @@
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { adjustmentApi } from "../services/adjustment.api";
+import type { AdjustmentQuery, AdjustmentRequest } from "../models/adjustment.model";
+
+const KEY = ["waterworks", "adjustments"] as const;
+
+export const useAdjustments = (query: AdjustmentQuery) =>
+  useQuery({ queryKey: [...KEY, "list", query], queryFn: () => adjustmentApi.search(query), placeholderData: keepPreviousData });
+export const useBillOptions = (consumerId: string | null) =>
+  useQuery({ queryKey: [...KEY, "bills", consumerId], queryFn: () => adjustmentApi.bills(consumerId!), enabled: !!consumerId });
+
+function useAdjustmentMutation<TVars, TResult>(run: (vars: TVars) => Promise<TResult>) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: run,
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: KEY });
+      void queryClient.invalidateQueries({ queryKey: ["waterworks", "consumers"] }); // an approval moves a balance
+    },
+  });
+}
+
+export const useRequestAdjustment = () => useAdjustmentMutation((body: AdjustmentRequest) => adjustmentApi.request(body));
+export const useApproveAdjustment = () => useAdjustmentMutation((id: string) => adjustmentApi.approve(id));
+export const useRejectAdjustment = () => useAdjustmentMutation((v: { id: string; reason: string }) => adjustmentApi.reject(v.id, v.reason));
+export const useCancelAdjustment = () => useAdjustmentMutation((id: string) => adjustmentApi.cancel(id));

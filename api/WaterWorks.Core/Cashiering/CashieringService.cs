@@ -1,0 +1,293 @@
+using Microsoft.EntityFrameworkCore;
+using WaterWorks.Core.Billing;
+using WaterWorks.Core.Common;
+using WaterWorks.Core.Numbering;
+using WaterWorks.Core.Readings;
+using WaterWorks.Domain.Entities;
+using WaterWorks.Domain.Setup;
+using WaterWorks.Infrastructure;
+
+namespace WaterWorks.Core.Cashiering;
+
+public interface ICashieringService
+{
+    Task<IReadOnlyList<ChannelDto>> GetChannelsAsync(CancellationToken token);
+
+    Task<SessionDto?> GetMySessionAsync(CancellationToken token);
+    Task<SessionDto> OpenSessionAsync(OpenSessionRequest request, CancellationToken token);
+    Task<SessionDto> CloseSessionAsync(CloseSessionRequest request, CancellationToken token);
+    Task<IReadOnlyList<SessionDto>> ListSessionsAsync(bool allCashiers, DateOnly? from, DateOnly? to, CancellationToken token);
+
+    Task<IReadOnlyList<ConsumerHit>> LookupAsync(string? search, CancellationToken token);
+    Task<DueDto> GetDueAsync(Guid consumerId, CancellationToken token);
+
+    /// <summary><paramref name="canBackdate"/>: the caller holds the permission to date a payment before today.</summary>
+    Task<PaymentDto> ReceiveAsync(ReceivePaymentRequest request, CancellationToken token, bool canBackdate = true);
+    Task<PaymentDto> ReverseAsync(Guid paymentId, ReversePaymentRequest request, CancellationToken token);
+    Task<PaymentDto> GetPaymentAsync(Guid paymentId, CancellationToken token);
+    Task<PagedResult<PaymentDto>> SearchPaymentsAsync(PaymentQuery query, bool allCashiers, CancellationToken token);
+    Task<CollectionReport> GetCollectionsAsync(DateOnly from, DateOnly to, CancellationToken token);
+}
+
+public sealed class CashieringService(
+    WaterWorksContext db, INumberSeriesService numbers, IReceivablesService receivables, ICurrentUser user, TimeProvider clock) : ICashieringService
+{
+    private const decimal MaxAmount = 100_000_000m;
+    private DateOnly Today => LocalClock.Today(clock);
+
+    public async Task<IReadOnlyList<ChannelDto>> GetChannelsAsync(CancellationToken token) =>
+        await db.PaymentChannels.AsNoTracking().Where(c => c.IsActive).OrderBy(c => c.SortOrder).ThenBy(c => c.Name)
+            .Select(c => new ChannelDto(c.Id, c.Code, c.Name, c.IsCash)).ToListAsync(token);
+
+    // ── Sessions ───────────────────────────────────────────────────────────────────────────────────
+
+    public async Task<SessionDto?> GetMySessionAsync(CancellationToken token)
+    {
+        var session = await OpenSessionOfCallerAsync(token);
+        return session is null ? null : await ToDtoAsync(session, token);
+    }
+
+    public async Task<SessionDto> OpenSessionAsync(OpenSessionRequest request, CancellationToken token)
+    {
+        var userId = user.UserId ?? throw new RuleException("Sign in to open a cash session.");
+        if (await OpenSessionOfCallerAsync(token) is not null) throw new RuleException("You already have an open session. Close it before opening another.");
+        if (request.OpeningFloat < 0 || decimal.Round(request.OpeningFloat, 2) != request.OpeningFloat) throw new RuleException("The opening cash must be an amount of 0 or more, with at most two decimals.");
+
+        var session = new CashSession
+        {
+            Id = Guid.CreateVersion7(), CashierUserId = userId, CashierName = user.Name ?? "Cashier", BusinessDate = Today,
+            OpenedAt = clock.GetUtcNow().UtcDateTime, OpeningFloat = request.OpeningFloat,
+        };
+        db.CashSessions.Add(session);
+        await db.SaveChangesAsync(token);
+        return await ToDtoAsync(session, token);
+    }
+
+    public async Task<SessionDto> CloseSessionAsync(CloseSessionRequest request, CancellationToken token)
+    {
+        var session = await OpenSessionOfCallerAsync(token) ?? throw new RuleException("You have no open session to close.");
+        if (request.CountedCash < 0 || decimal.Round(request.CountedCash, 2) != request.CountedCash) throw new RuleException("The counted cash must be an amount of 0 or more, with at most two decimals.");
+
+        var totals = await ToDtoAsync(session, token);
+        var variance = request.CountedCash - totals.ExpectedCash;
+        var notes = Text.Optional(request.Notes, "The note", 500);
+        if (variance != 0 && notes is null) throw new RuleException($"The count differs from what is expected by {Math.Abs(variance):N2}. Write what happened in the note.");
+
+        session.SessionState = CashSessionStatus.Closed;
+        session.ClosedAt = clock.GetUtcNow().UtcDateTime;
+        session.ExpectedCash = totals.ExpectedCash;
+        session.CountedCash = request.CountedCash;
+        session.Variance = variance;
+        session.Notes = notes;
+        await db.SaveChangesAsync(token);
+        return await ToDtoAsync(session, token);
+    }
+
+    public async Task<IReadOnlyList<SessionDto>> ListSessionsAsync(bool allCashiers, DateOnly? from, DateOnly? to, CancellationToken token)
+    {
+        var q = db.CashSessions.AsNoTracking().AsQueryable();
+        if (!allCashiers) q = q.Where(s => s.CashierUserId == user.UserId);
+        if (from is { } f) q = q.Where(s => s.BusinessDate >= f);
+        if (to is { } t) q = q.Where(s => s.BusinessDate <= t);
+        var sessions = await q.OrderByDescending(s => s.OpenedAt).Take(200).ToListAsync(token);
+        var result = new List<SessionDto>();
+        foreach (var session in sessions) result.Add(await ToDtoAsync(session, token));
+        return result;
+    }
+
+    private async Task<CashSession?> OpenSessionOfCallerAsync(CancellationToken token)
+    {
+        var userId = user.UserId;
+        return userId is null ? null : await db.CashSessions.FirstOrDefaultAsync(s => s.CashierUserId == userId && s.SessionState == CashSessionStatus.Open, token);
+    }
+
+    private async Task<SessionDto> ToDtoAsync(CashSession s, CancellationToken token)
+    {
+        var received = await db.Payments.AsNoTracking().Where(p => p.CashSessionId == s.Id)
+            .Select(p => new { p.Amount, p.PaymentState, p.ChannelId, ChannelName = p.Channel.Name, p.Channel.IsCash }).ToListAsync(token);
+        var refunded = await db.Payments.AsNoTracking().Where(p => p.ReversedInSessionId == s.Id && p.Channel.IsCash).SumAsync(p => (decimal?)p.Amount, token) ?? 0m;
+
+        // The cash that came in during the session, less what was handed back for payments reversed in it.
+        var cash = received.Where(p => p.IsCash).Sum(p => p.Amount);
+        var channels = received.Where(p => p.PaymentState == PaymentStatus.Posted).GroupBy(p => new { p.ChannelId, p.ChannelName, p.IsCash })
+            .Select(g => new ChannelTotal(g.Key.ChannelId, g.Key.ChannelName, g.Key.IsCash, g.Count(), g.Sum(p => p.Amount))).OrderByDescending(c => c.Amount).ToList();
+        return new SessionDto(s.Id, s.CashierUserId, s.CashierName, s.BusinessDate, s.OpenedAt, s.ClosedAt, s.SessionState.ToString(), s.OpeningFloat,
+            received.Count(p => p.PaymentState == PaymentStatus.Posted), cash, refunded, s.OpeningFloat + cash - refunded,
+            s.CountedCash, s.Variance, s.Notes, channels);
+    }
+
+    // ── At the counter ─────────────────────────────────────────────────────────────────────────────
+
+    public async Task<IReadOnlyList<ConsumerHit>> LookupAsync(string? search, CancellationToken token)
+    {
+        var text = Text.Clean(search);
+        if (text is null || text.Length < 2) return [];
+        var consumers = await db.Consumers.AsNoTracking()
+            .Where(c => c.Name.Contains(text) || c.AccountNo.Contains(text) || db.MeterAssignments.Any(a => a.ConsumerId == c.Id && a.ToDate == null && a.Meter.MeterNo.Contains(text)))
+            .OrderBy(c => c.AccountNo).Take(10).ToListAsync(token);
+        var ids = consumers.Select(c => c.Id).ToList();
+        var meters = (await db.MeterAssignments.AsNoTracking().Where(a => ids.Contains(a.ConsumerId) && a.ToDate == null).Select(a => new { a.ConsumerId, a.Meter.MeterNo }).ToListAsync(token))
+            .GroupBy(m => m.ConsumerId).ToDictionary(g => g.Key, g => g.First().MeterNo);
+        var balances = await db.LedgerEntries.AsNoTracking().Where(l => ids.Contains(l.ConsumerId)).GroupBy(l => l.ConsumerId)
+            .Select(g => new { Id = g.Key, Balance = g.Sum(l => l.Debit) - g.Sum(l => l.Credit) }).ToDictionaryAsync(x => x.Id, x => x.Balance, token);
+        return consumers.Select(c => new ConsumerHit(c.Id, c.AccountNo, c.Name, c.Address, c.ConsumerState.ToString(), meters.GetValueOrDefault(c.Id), balances.GetValueOrDefault(c.Id))).ToList();
+    }
+
+    public async Task<DueDto> GetDueAsync(Guid consumerId, CancellationToken token)
+    {
+        var consumer = await db.Consumers.AsNoTracking().FirstOrDefaultAsync(c => c.Id == consumerId, token) ?? throw new NotFoundException("The consumer");
+        var due = await receivables.GetDueAsync(consumerId, token);
+        return new DueDto(consumer.Id, consumer.AccountNo, consumer.Name, consumer.Address, consumer.ConsumerState.ToString(), due.Balance, due.AdvanceCredit,
+            due.OpenItems.Select(i => new OpenItemDto(i.LedgerEntryId, i.Date, i.Description, i.Reference, i.Charged, i.Open)).ToList());
+    }
+
+    public async Task<PaymentDto> ReceiveAsync(ReceivePaymentRequest request, CancellationToken token, bool canBackdate = true)
+    {
+        var key = Text.Optional(request.IdempotencyKey, "The key", 100) ?? throw new RuleException("The payment has no key. Reload the page and try again.");
+
+        // The same attempt again: answer as the first time, take nothing.
+        if (await db.Payments.Include(p => p.Allocations).Include(p => p.Consumer).Include(p => p.Channel).FirstOrDefaultAsync(p => p.IdempotencyKey == key, token) is { } earlier)
+        {
+            if (earlier.ConsumerId != request.ConsumerId || earlier.Amount != request.Amount)
+                throw new RuleException("This key was used for a different payment. Reload the page and try again.");
+            return ToDto(earlier, balanceAfter: (await receivables.GetDueAsync(earlier.ConsumerId, token)).Balance, repeated: true);
+        }
+
+        var session = await OpenSessionOfCallerAsync(token) ?? throw new RuleException("Open your cash session before receiving payments.");
+        var consumer = await db.Consumers.AsNoTracking().FirstOrDefaultAsync(c => c.Id == request.ConsumerId, token) ?? throw new RuleException("Choose the consumer.");
+        var channel = await db.PaymentChannels.AsNoTracking().FirstOrDefaultAsync(c => c.Id == request.ChannelId && c.IsActive, token) ?? throw new RuleException("Choose how the payment is made.");
+
+        if (request.Amount <= 0) throw new RuleException("Enter the amount received.");
+        if (decimal.Round(request.Amount, 2) != request.Amount) throw new RuleException("The amount can have at most two decimals.");
+        if (request.Amount > MaxAmount) throw new RuleException("That amount is too large. Check it.");
+        var reference = Text.Optional(request.Reference, "The reference", 100);
+        if (!channel.IsCash && reference is null) throw new RuleException($"Enter the {channel.Name.ToLowerInvariant()} number or reference.");
+
+        var date = await CheckDateAsync(request.TransactionDate, canBackdate, token);
+
+        // Set against the oldest unpaid items; whatever is left is held as credit for the next bills.
+        var due = await receivables.GetDueAsync(consumer.Id, token);
+        var (applied, advance) = Receivables.Apply(due.OpenItems, request.Amount);
+
+        var receipt = await numbers.NextAsync(NumberSeriesCodes.OfficialReceipt, token);
+        var ledgerId = Guid.CreateVersion7();
+        var payment = new Payment
+        {
+            Id = Guid.CreateVersion7(), ConsumerId = consumer.Id, CashSessionId = session.Id, ChannelId = channel.Id, TransactionDate = date,
+            Amount = request.Amount, AdvanceAmount = advance, ReceiptNumber = receipt, Reference = reference,
+            PayorName = Text.Optional(request.PayorName, "The payor", 200), IdempotencyKey = key, ReceivedBy = session.CashierName, LedgerEntryId = ledgerId,
+        };
+        db.Payments.Add(payment);
+        db.LedgerEntries.Add(new LedgerEntry
+        {
+            Id = ledgerId, ConsumerId = consumer.Id, EntryDate = date, Kind = LedgerEntryKind.Payment, Credit = request.Amount,
+            Description = $"Payment · OR {receipt}", Reference = receipt,
+        });
+        db.PaymentAllocations.AddRange(applied.Select(a => new PaymentAllocation
+        {
+            Id = Guid.CreateVersion7(), PaymentId = payment.Id, LedgerEntryId = a.Item.LedgerEntryId, Amount = a.Amount,
+            Description = a.Item.Reference is { } r ? $"{a.Item.Description} ({r})" : a.Item.Description,
+        }));
+
+        try { await db.SaveChangesAsync(token); }
+        catch (DbUpdateConcurrencyException) { throw new RuleException(NumberSeriesService.ConcurrencyMessage); }
+        catch (DbUpdateException)
+        {
+            // The same key saved by a request that got there first: return what it stored.
+            db.ChangeTracker.Clear();
+            if (await db.Payments.AnyAsync(p => p.IdempotencyKey == key, token)) return await ReceiveAsync(request, token, canBackdate);
+            throw;
+        }
+        return await GetPaymentAsync(payment.Id, token);
+    }
+
+    /// <summary>Today unless the location allows backdating (a setting, in days); never a future date.</summary>
+    private async Task<DateOnly> CheckDateAsync(DateOnly? requested, bool canBackdate, CancellationToken token)
+    {
+        var today = Today;
+        if (requested is null || requested == today) return today;
+        if (requested > today) throw new RuleException("A payment can't be dated in the future.");
+        if (!canBackdate) throw new RuleException("Dating a payment before today needs the permission to backdate payments.");
+        // A month that was closed stays closed: money can no longer be dated into it.
+        var month = requested.Value;
+        if (await db.BillingPeriods.AsNoTracking().AnyAsync(p => p.IsLocked && p.Year == month.Year && p.Month == month.Month, token))
+            throw new RuleException($"{new DateOnly(month.Year, month.Month, 1):MMMM yyyy} is locked, so a payment can't be dated in it.");
+
+        var raw = await db.LocationSettings.AsNoTracking().Where(s => s.Key == SettingKeys.BackdatingMaxDays).Select(s => s.Value).FirstOrDefaultAsync(token);
+        var maxDays = int.TryParse(raw, out var parsed) ? Math.Max(0, parsed) : 0;
+        if (today.DayNumber - requested.Value.DayNumber > maxDays)
+            throw new RuleException(maxDays == 0
+                ? "Payments are dated today. This location does not allow an earlier date."
+                : $"A payment can be dated at most {maxDays} day{(maxDays == 1 ? "" : "s")} back.");
+        return requested.Value;
+    }
+
+    public async Task<PaymentDto> ReverseAsync(Guid paymentId, ReversePaymentRequest request, CancellationToken token)
+    {
+        var reason = Text.Required(request.Reason, "The reason", 500);
+        var session = await OpenSessionOfCallerAsync(token) ?? throw new RuleException("Open your cash session first: a refund comes out of your drawer.");
+        var payment = await db.Payments.Include(p => p.Consumer).FirstOrDefaultAsync(p => p.Id == paymentId, token) ?? throw new NotFoundException("The payment");
+        if (payment.PaymentState == PaymentStatus.Reversed) throw new RuleException($"OR {payment.ReceiptNumber} was already reversed.");
+
+        // The opposite entry, linked to the original: together they drop out of what is owed and what was paid.
+        db.LedgerEntries.Add(new LedgerEntry
+        {
+            ConsumerId = payment.ConsumerId, EntryDate = Today, Kind = LedgerEntryKind.Reversal, Debit = payment.Amount,
+            Description = $"Reversal of OR {payment.ReceiptNumber}: {reason}", Reference = payment.ReceiptNumber, ReversesEntryId = payment.LedgerEntryId,
+        });
+        payment.PaymentState = PaymentStatus.Reversed;
+        payment.ReversedAt = clock.GetUtcNow().UtcDateTime;
+        payment.ReversedBy = user.UserId;
+        payment.ReversedInSessionId = session.Id;
+        payment.ReversalReason = reason;
+        await db.SaveChangesAsync(token);
+        return await GetPaymentAsync(paymentId, token);
+    }
+
+    // ── Reading back ───────────────────────────────────────────────────────────────────────────────
+
+    public async Task<PaymentDto> GetPaymentAsync(Guid paymentId, CancellationToken token)
+    {
+        var payment = await db.Payments.AsNoTracking().Include(p => p.Allocations).Include(p => p.Consumer).Include(p => p.Channel)
+            .FirstOrDefaultAsync(p => p.Id == paymentId, token) ?? throw new NotFoundException("The payment");
+        return ToDto(payment, (await receivables.GetDueAsync(payment.ConsumerId, token)).Balance, repeated: false);
+    }
+
+    public async Task<PagedResult<PaymentDto>> SearchPaymentsAsync(PaymentQuery query, bool allCashiers, CancellationToken token)
+    {
+        var page = Math.Max(1, query.Page);
+        var size = Math.Clamp(query.PageSize, 1, 100);
+        var q = db.Payments.AsNoTracking().AsQueryable();
+        if (!allCashiers) q = q.Where(p => p.CashSession.CashierUserId == user.UserId);
+        if (query.From is { } from) q = q.Where(p => p.TransactionDate >= from);
+        if (query.To is { } to) q = q.Where(p => p.TransactionDate <= to);
+        if (query.SessionId is { } session) q = q.Where(p => p.CashSessionId == session);
+        if (query.ChannelId is { } channel) q = q.Where(p => p.ChannelId == channel);
+        if (query.State is { } state) q = q.Where(p => p.PaymentState == state);
+        if (Text.Clean(query.Search) is { } search)
+            q = q.Where(p => p.Consumer.Name.Contains(search) || p.Consumer.AccountNo.Contains(search) || p.ReceiptNumber.Contains(search));
+
+        var total = await q.CountAsync(token);
+        var rows = await q.Include(p => p.Consumer).Include(p => p.Channel).Include(p => p.Allocations)
+            .OrderByDescending(p => p.TransactionDate).ThenByDescending(p => p.CreatedAt).Skip((page - 1) * size).Take(size).ToListAsync(token);
+        return new PagedResult<PaymentDto>(rows.Select(p => ToDto(p, null, false)).ToList(), total, page, size);
+    }
+
+    public async Task<CollectionReport> GetCollectionsAsync(DateOnly from, DateOnly to, CancellationToken token)
+    {
+        if (to < from) throw new RuleException("The last day can't be before the first.");
+        if (to.DayNumber - from.DayNumber > 366) throw new RuleException("Choose at most a year.");
+        var rows = await db.Payments.AsNoTracking().Where(p => p.PaymentState == PaymentStatus.Posted && p.TransactionDate >= from && p.TransactionDate <= to)
+            .GroupBy(p => new { p.TransactionDate, ChannelName = p.Channel.Name, p.CashSession.CashierName })
+            .Select(g => new { g.Key.TransactionDate, g.Key.ChannelName, g.Key.CashierName, N = g.Count(), Amount = g.Sum(p => p.Amount) }).ToListAsync(token);
+        var ordered = rows.OrderBy(r => r.TransactionDate).ThenBy(r => r.ChannelName).ThenBy(r => r.CashierName)
+            .Select(r => new CollectionRow(r.TransactionDate, r.ChannelName, r.CashierName, r.N, r.Amount)).ToList();
+        var byChannel = ordered.GroupBy(r => r.ChannelName).Select(g => new ChannelTotalLite(g.Key, g.Sum(r => r.Count), g.Sum(r => r.Amount))).OrderByDescending(c => c.Amount).ToList();
+        return new CollectionReport(from, to, ordered.Sum(r => r.Count), ordered.Sum(r => r.Amount), byChannel, ordered);
+    }
+
+    private static PaymentDto ToDto(Payment p, decimal? balanceAfter, bool repeated) =>
+        new(p.Id, p.ReceiptNumber, p.ConsumerId, p.Consumer.AccountNo, p.Consumer.Name, p.Channel.Name, p.Channel.IsCash, p.TransactionDate, p.Amount, p.AdvanceAmount,
+            p.Reference, p.PayorName, p.PaymentState.ToString(), p.ReceivedBy, p.CreatedAt,
+            p.Allocations.Select(a => new AllocationDto(a.Description, a.Amount)).ToList(), balanceAfter, p.ReversedAt, p.ReversalReason, repeated);
+}

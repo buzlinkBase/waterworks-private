@@ -1,0 +1,17 @@
+using Onepunch.AuditEngine;
+
+namespace WaterWorks.Domain.Entities;
+
+/// <summary>How money arrives: cash, check, and later gateway channels. Data, so a location can add its own.</summary>
+[Audited]
+public class PaymentChannel : BaseEntity
+{
+    public string Code { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>Counted in the cash session's expected amount.</summary>
+    public bool IsCash { get; set; }
+
+    public int SortOrder { get; set; }
+    public bool IsActive { get; set; } = true;
+}

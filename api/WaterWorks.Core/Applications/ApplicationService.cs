@@ -1,0 +1,244 @@
+using Microsoft.EntityFrameworkCore;
+using WaterWorks.Core.Billing;
+using WaterWorks.Core.Common;
+using WaterWorks.Core.Numbering;
+using WaterWorks.Core.Readings;
+using WaterWorks.Core.Registry;
+using WaterWorks.Domain.Entities;
+using WaterWorks.Infrastructure;
+
+namespace WaterWorks.Core.Applications;
+
+public interface IApplicationService
+{
+    Task<IReadOnlyList<FeeDto>> GetFeesAsync(CancellationToken token);
+    Task<FeeDto> SaveFeeAsync(Guid? id, FeeRequest request, CancellationToken token);
+
+    Task<PagedResult<ApplicationDto>> SearchAsync(ApplicationQuery query, CancellationToken token);
+    Task<ApplicationDto> GetAsync(Guid id, CancellationToken token);
+    Task<ApplicationDto> ApplyAsync(ApplyRequest request, CancellationToken token);
+    Task<ApplicationDto> CancelAsync(Guid id, CancellationToken token);
+    Task<ApplicationDto> InspectAsync(Guid id, InspectRequest request, CancellationToken token);
+    Task<ApplicationDto> ApproveAsync(Guid id, CancellationToken token);
+    Task<ApplicationDto> RejectAsync(Guid id, DecisionRequest request, CancellationToken token);
+    Task<ApplicationDto> InstallAsync(Guid id, InstallRequest request, CancellationToken token);
+    Task<ApplicationDto> ActivateAsync(Guid id, CancellationToken token);
+}
+
+/// <summary>
+/// New connections. Approval creates the account (as an applicant) and charges the fees on its ledger, so they are
+/// paid at the cashier like any other charge; the meter can be installed only once they are paid; activation makes
+/// the account billable from the next period.
+/// </summary>
+public sealed class ApplicationService(
+    WaterWorksContext db, INumberSeriesService numbers, IConsumerService consumers, IMeterService meters, IReceivablesService receivables,
+    ICurrentUser user, TimeProvider clock) : IApplicationService
+{
+    private const int MaxPageSize = 100;
+    private DateOnly Today => LocalClock.Today(clock);
+
+    // ── Fee schedule ───────────────────────────────────────────────────────────────────────────────
+
+    public async Task<IReadOnlyList<FeeDto>> GetFeesAsync(CancellationToken token) =>
+        await db.ConnectionFees.AsNoTracking().OrderByDescending(f => f.IsActive).ThenBy(f => f.SortOrder).ThenBy(f => f.Name)
+            .Select(f => new FeeDto(f.Id, f.Code, f.Name, f.Amount, f.IsDeposit, f.ClassificationId, f.Classification == null ? null : f.Classification.Name, f.IsActive)).ToListAsync(token);
+
+    public async Task<FeeDto> SaveFeeAsync(Guid? id, FeeRequest request, CancellationToken token)
+    {
+        var code = Text.Code(request.Code, "The code");
+        var name = Text.Required(request.Name, "The name", 100);
+        if (request.Amount <= 0 || decimal.Round(request.Amount, 2) != request.Amount) throw new RuleException("The amount must be more than 0, with at most two decimals.");
+        if (request.ClassificationId is { } cid && !await db.Classifications.AnyAsync(c => c.Id == cid, token)) throw new RuleException("Choose a classification from the list.");
+
+        ConnectionFee fee;
+        if (id is null) { fee = new ConnectionFee { SortOrder = await db.ConnectionFees.CountAsync(token) + 1 }; db.ConnectionFees.Add(fee); }
+        else fee = await db.ConnectionFees.FirstOrDefaultAsync(f => f.Id == id, token) ?? throw new NotFoundException("The fee");
+        if (await db.ConnectionFees.AnyAsync(f => f.Code == code && f.Id != fee.Id, token)) throw new RuleException($"There is already a fee with the code {code}.");
+
+        fee.Code = code; fee.Name = name; fee.Amount = request.Amount; fee.IsDeposit = request.IsDeposit; fee.ClassificationId = request.ClassificationId; fee.IsActive = request.IsActive;
+        await db.SaveChangesAsync(token);
+        return (await GetFeesAsync(token)).Single(f => f.Id == fee.Id);
+    }
+
+    // ── Applications ───────────────────────────────────────────────────────────────────────────────
+
+    public async Task<PagedResult<ApplicationDto>> SearchAsync(ApplicationQuery query, CancellationToken token)
+    {
+        var page = Math.Max(1, query.Page);
+        var size = Math.Clamp(query.PageSize, 1, MaxPageSize);
+        var q = Query(tracking: false);
+        if (Text.Clean(query.Search) is { } search) q = q.Where(a => a.ApplicantName.Contains(search) || a.ApplicationNumber.Contains(search) || (a.Consumer != null && a.Consumer.AccountNo.Contains(search)));
+        if (query.Status is { Length: > 0 } status)
+        {
+            if (status == "Open") q = q.Where(a => a.ApplicationState != ApplicationStatus.Completed && a.ApplicationState != ApplicationStatus.Rejected && a.ApplicationState != ApplicationStatus.Cancelled);
+            else q = q.Where(a => a.ApplicationState == Enum.Parse<ApplicationStatus>(status));
+        }
+
+        var total = await q.CountAsync(token);
+        var rows = await q.OrderByDescending(a => a.CreatedAt).Skip((page - 1) * size).Take(size).ToListAsync(token);
+        var items = new List<ApplicationDto>();
+        foreach (var a in rows) items.Add(await ToDtoAsync(a, token));
+        return new PagedResult<ApplicationDto>(items, total, page, size);
+    }
+
+    public async Task<ApplicationDto> GetAsync(Guid id, CancellationToken token) => await ToDtoAsync(await LoadAsync(id, false, token), token);
+
+    public async Task<ApplicationDto> ApplyAsync(ApplyRequest request, CancellationToken token)
+    {
+        var userId = user.UserId ?? throw new RuleException("Sign in to take an application.");
+        var name = Text.Required(request.ApplicantName, "The applicant's name", 200);
+        var classification = await db.Classifications.AsNoTracking().FirstOrDefaultAsync(c => c.Id == request.ClassificationId, token) ?? throw new RuleException("Choose the classification.");
+        var route = await db.Routes.AsNoTracking().FirstOrDefaultAsync(r => r.Id == request.RouteId, token) ?? throw new RuleException("Choose the route.");
+        if (!classification.IsActive) throw new RuleException("This classification is inactive.");
+        if (!route.IsActive) throw new RuleException("This route is inactive.");
+
+        var app = new ServiceApplication
+        {
+            Id = Guid.CreateVersion7(), ApplicationNumber = await numbers.NextAsync(NumberSeriesCodes.ServiceApplication, token),
+            ApplicantName = name, Address = Text.Optional(request.Address, "The address", 300), ContactNo = Text.Optional(request.ContactNo, "The contact number", 50),
+            Email = Text.Optional(request.Email, "The email", 200), ClassificationId = classification.Id, RouteId = route.Id,
+            RequestedMeterSize = Text.Optional(request.RequestedMeterSize, "The meter size", 32), Notes = Text.Optional(request.Notes, "The note", 1000),
+            RequestedByUserId = userId, RequestedBy = user.Name ?? "Unknown",
+        };
+        var fees = await db.ConnectionFees.AsNoTracking().Where(f => f.IsActive && (f.ClassificationId == null || f.ClassificationId == classification.Id)).OrderBy(f => f.SortOrder).ToListAsync(token);
+        db.ServiceApplications.Add(app);
+        db.ServiceApplicationFees.AddRange(fees.Select(f => new ServiceApplicationFee { Id = Guid.CreateVersion7(), ApplicationId = app.Id, Description = f.Name, Amount = f.Amount, IsDeposit = f.IsDeposit }));
+
+        try { await db.SaveChangesAsync(token); }
+        catch (DbUpdateConcurrencyException) { throw new RuleException(NumberSeriesService.ConcurrencyMessage); }
+        return await GetAsync(app.Id, token);
+    }
+
+    public async Task<ApplicationDto> CancelAsync(Guid id, CancellationToken token)
+    {
+        var a = await LoadAsync(id, true, token);
+        if (a.ApplicationState is not (ApplicationStatus.Applied or ApplicationStatus.Inspected)) throw new RuleException("Only an application that is not approved yet can be cancelled.");
+        a.ApplicationState = ApplicationStatus.Cancelled;
+        await db.SaveChangesAsync(token);
+        return await ToDtoAsync(a, token);
+    }
+
+    public async Task<ApplicationDto> InspectAsync(Guid id, InspectRequest request, CancellationToken token)
+    {
+        var a = await LoadAsync(id, true, token);
+        if (a.ApplicationState != ApplicationStatus.Applied) throw new RuleException("Only an application waiting for inspection can be inspected.");
+        var notes = Text.Required(request.Notes, "The inspection note", 1000);
+        if (request.Latitude is < -90 or > 90) throw new RuleException("Latitude must be between -90 and 90.");
+        if (request.Longitude is < -180 or > 180) throw new RuleException("Longitude must be between -180 and 180.");
+        var on = request.InspectedOn ?? Today;
+        if (on > Today) throw new RuleException("The inspection can't be dated in the future.");
+
+        a.InspectedOn = on; a.InspectedBy = user.Name ?? "Unknown"; a.InspectionPassed = request.Passed; a.InspectionNotes = notes;
+        a.Latitude = request.Latitude; a.Longitude = request.Longitude;
+        if (request.Passed) a.ApplicationState = ApplicationStatus.Inspected;
+        else { a.ApplicationState = ApplicationStatus.Rejected; a.DecisionReason = $"Failed inspection: {notes}"; a.DecidedBy = a.InspectedBy; a.DecidedAt = clock.GetUtcNow().UtcDateTime; }
+        await db.SaveChangesAsync(token);
+        return await ToDtoAsync(a, token);
+    }
+
+    public async Task<ApplicationDto> ApproveAsync(Guid id, CancellationToken token)
+    {
+        var a = await LoadAsync(id, true, token);
+        var userId = user.UserId ?? throw new RuleException("Sign in to approve an application.");
+        if (a.ApplicationState != ApplicationStatus.Inspected) throw new RuleException("An application can be approved after it passed inspection.");
+        if (a.RequestedByUserId == userId) throw new RuleException("You can't approve an application you took. Ask someone else.");
+
+        var consumer = await consumers.CreateAsync(new ConsumerRequest(null, a.ApplicantName, a.Address, a.ContactNo, a.Email, null, a.ClassificationId, a.RouteId, null, a.Latitude, a.Longitude, null), token);
+        db.ChangeTracker.Clear();
+        a = await LoadAsync(id, true, token);
+        var created = await db.Consumers.FirstAsync(c => c.Id == consumer.Id, token);
+        created.ConsumerState = ConsumerStatus.Applicant;
+
+        foreach (var fee in a.Fees.Where(f => f.Amount > 0))
+        {
+            var entry = new LedgerEntry
+            {
+                Id = Guid.CreateVersion7(), ConsumerId = created.Id, EntryDate = Today, Kind = LedgerEntryKind.Fee,
+                Description = fee.IsDeposit ? $"{fee.Description} (deposit)" : fee.Description, Reference = a.ApplicationNumber, Debit = fee.Amount,
+            };
+            db.LedgerEntries.Add(entry);
+            fee.LedgerEntryId = entry.Id;
+        }
+        a.ConsumerId = created.Id;
+        a.ApplicationState = ApplicationStatus.Approved;
+        a.DecidedBy = user.Name ?? "Unknown"; a.DecidedAt = clock.GetUtcNow().UtcDateTime;
+        await db.SaveChangesAsync(token);
+        return await ToDtoAsync(a, token);
+    }
+
+    public async Task<ApplicationDto> RejectAsync(Guid id, DecisionRequest request, CancellationToken token)
+    {
+        var a = await LoadAsync(id, true, token);
+        if (a.ApplicationState is not (ApplicationStatus.Applied or ApplicationStatus.Inspected)) throw new RuleException("Only an application that is not approved yet can be rejected.");
+        a.DecisionReason = Text.Required(request.Reason, "The reason", 500);
+        a.ApplicationState = ApplicationStatus.Rejected;
+        a.DecidedBy = user.Name ?? "Unknown"; a.DecidedAt = clock.GetUtcNow().UtcDateTime;
+        await db.SaveChangesAsync(token);
+        return await ToDtoAsync(a, token);
+    }
+
+    public async Task<ApplicationDto> InstallAsync(Guid id, InstallRequest request, CancellationToken token)
+    {
+        var a = await LoadAsync(id, true, token);
+        if (a.ApplicationState != ApplicationStatus.Approved) throw new RuleException("The meter can be installed once the application is approved.");
+        var (_, open, _) = await FeeStateAsync(a, token);
+        if (open > 0) throw new RuleException($"The fees are not paid yet ({open:N2} still open). The consumer pays at the cashier first.");
+        var on = request.InstalledOn ?? Today;
+        if (on > Today) throw new RuleException("The installation can't be dated in the future.");
+
+        await meters.AssignAsync(a.ConsumerId!.Value, new AssignMeterRequest(request.MeterId, on, request.InitialReading), token);
+        db.ChangeTracker.Clear();
+        a = await LoadAsync(id, true, token);
+        a.MeterId = request.MeterId; a.InstalledOn = on; a.InitialReading = request.InitialReading; a.InstalledBy = user.Name ?? "Unknown";
+        a.ApplicationState = ApplicationStatus.Installed;
+        await db.SaveChangesAsync(token);
+        return await ToDtoAsync(a, token);
+    }
+
+    public async Task<ApplicationDto> ActivateAsync(Guid id, CancellationToken token)
+    {
+        var a = await LoadAsync(id, true, token);
+        if (a.ApplicationState != ApplicationStatus.Installed) throw new RuleException("The connection is activated after the meter is installed.");
+        var consumer = await db.Consumers.FirstAsync(c => c.Id == a.ConsumerId, token);
+        consumer.ConsumerState = ConsumerStatus.Active;
+        a.ApplicationState = ApplicationStatus.Completed;
+        a.CompletedAt = clock.GetUtcNow().UtcDateTime;
+        await db.SaveChangesAsync(token);
+        return await ToDtoAsync(a, token);
+    }
+
+    // ── Helpers ────────────────────────────────────────────────────────────────────────────────────
+
+    private IQueryable<ServiceApplication> Query(bool tracking)
+    {
+        var q = db.ServiceApplications.Include(a => a.Classification).Include(a => a.Route).Include(a => a.Consumer).Include(a => a.Fees).AsQueryable();
+        return tracking ? q : q.AsNoTracking();
+    }
+
+    private async Task<ServiceApplication> LoadAsync(Guid id, bool tracking, CancellationToken token) =>
+        await Query(tracking).FirstOrDefaultAsync(a => a.Id == id, token) ?? throw new NotFoundException("The application");
+
+    /// <summary>The fees charged and which are still open on the ledger.</summary>
+    private async Task<(HashSet<Guid> OpenIds, decimal Open, bool Charged)> FeeStateAsync(ServiceApplication a, CancellationToken token)
+    {
+        var ids = a.Fees.Where(f => f.LedgerEntryId is not null).Select(f => f.LedgerEntryId!.Value).ToHashSet();
+        if (a.ConsumerId is null || ids.Count == 0) return ([], 0m, ids.Count > 0);
+        var due = await receivables.GetDueAsync(a.ConsumerId.Value, token);
+        var open = due.OpenItems.Where(i => ids.Contains(i.LedgerEntryId)).ToList();
+        return (open.Select(i => i.LedgerEntryId).ToHashSet(), open.Sum(i => i.Open), true);
+    }
+
+    private async Task<ApplicationDto> ToDtoAsync(ServiceApplication a, CancellationToken token)
+    {
+        var (openIds, open, _) = await FeeStateAsync(a, token);
+        var charged = a.ConsumerId is not null;
+        var fees = a.Fees.OrderBy(f => f.CreatedAt).Select(f => new ApplicationFeeDto(f.Description, f.Amount, f.IsDeposit, charged && f.LedgerEntryId is { } l && !openIds.Contains(l))).ToList();
+        var meterNo = a.MeterId is { } mid ? await db.Meters.AsNoTracking().Where(m => m.Id == mid).Select(m => m.MeterNo).FirstOrDefaultAsync(token) : null;
+        return new ApplicationDto(
+            a.Id, a.ApplicationNumber, a.ApplicationState.ToString(), a.ApplicantName, a.Address, a.ContactNo, a.Email, a.ClassificationId, a.Classification.Name,
+            a.RouteId, a.Route.Name, a.RequestedMeterSize, a.Notes, a.RequestedBy, a.CreatedAt, a.RequestedByUserId == user.UserId,
+            a.InspectedOn, a.InspectedBy, a.InspectionPassed, a.InspectionNotes, a.Latitude, a.Longitude, a.DecidedBy, a.DecidedAt, a.DecisionReason,
+            a.ConsumerId, a.Consumer?.AccountNo, a.MeterId, meterNo, a.InstalledOn, a.InitialReading,
+            a.Fees.Sum(f => f.Amount), a.Fees.Where(f => f.IsDeposit).Sum(f => f.Amount), open, charged && open == 0, fees);
+    }
+}

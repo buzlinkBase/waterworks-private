@@ -1,7 +1,22 @@
-<Project Sdk="Microsoft.NET.Sdk.Web">
+﻿<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <UserSecretsId>6b525b09-2ece-468f-a0ef-1e6c7d01728d</UserSecretsId>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
+    <PackageReference Include="System.IdentityModel.Tokens.Jwt" />
+    <PackageReference Include="Microsoft.IdentityModel.JsonWebTokens" />
+    <PackageReference Include="Microsoft.IdentityModel.Protocols.OpenIdConnect" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+  </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\WaterWorks.Core\WaterWorks.Core.csproj" />
     <ProjectReference Include="..\WaterWorks.Domain\WaterWorks.Domain.csproj" />
     <ProjectReference Include="..\WaterWorks.Infrastructure\WaterWorks.Infrastructure.csproj" />
+    <ProjectReference Include="$(TenantStoreDir)/Services/Shared/Onepunch.Common.Web/Onepunch.Common.Web.csproj" />
+    <ProjectReference Include="$(TenantStoreDir)/Services/Shared/Onepunch.AuditEngine.AspNetCore/Onepunch.AuditEngine.AspNetCore.csproj" />
   </ItemGroup>
 </Project>
