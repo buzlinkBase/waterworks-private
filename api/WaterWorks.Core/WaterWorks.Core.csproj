@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\WaterWorks.Domain\WaterWorks.Domain.csproj" />
+    <ProjectReference Include="..\WaterWorks.Infrastructure\WaterWorks.Infrastructure.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,7 @@
+<Solution>
+  <Project Path="WaterWorks.Api/WaterWorks.Api.csproj" />
+  <Project Path="WaterWorks.Core/WaterWorks.Core.csproj" />
+  <Project Path="WaterWorks.Domain/WaterWorks.Domain.csproj" />
+  <Project Path="WaterWorks.Infrastructure/WaterWorks.Infrastructure.csproj" />
+  <Project Path="WaterWorks.Tests/WaterWorks.Tests.csproj" />
+</Solution>
