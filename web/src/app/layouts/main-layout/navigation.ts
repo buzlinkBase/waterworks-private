@@ -4,6 +4,7 @@ import {
   AuditOutlined,
   WarningOutlined,
   HourglassOutlined,
+  BarChartOutlined,
   BankOutlined,
   CheckSquareOutlined,
   PercentageOutlined,
@@ -83,6 +84,7 @@ export const WATERWORKS_NAV: NavGroup[] = [
       { label: "Bill disputes", path: "/disputes", icon: createElement(WarningOutlined), permission: ["waterworks:Dispute:View"] },
       { label: "Aging", path: "/aging", icon: createElement(HourglassOutlined), permission: ["waterworks:Ledger:View"] },
       { label: "Billing periods", path: "/periods", icon: createElement(CalendarOutlined), permission: ["waterworks:Billing Schedule:View"] },
+      { label: "Surcharges", path: "/surcharges", icon: createElement(DollarOutlined), permission: ["waterworks:Rates:View"] },
       { label: "Rates", path: "/rates", icon: createElement(DollarOutlined), permission: ["waterworks:Rates:View"] },
     ],
   },
@@ -94,6 +96,13 @@ export const WATERWORKS_NAV: NavGroup[] = [
       { label: "Payments", path: "/cashiering/payments", icon: createElement(CreditCardOutlined), permission: ["waterworks:Cashiering:View"] },
       { label: "Cash sessions", path: "/cashiering/sessions", icon: createElement(WalletOutlined), permission: ["waterworks:Cashiering:View"] },
       { label: "Collections", path: "/cashiering/collections", icon: createElement(FileTextOutlined), permission: ["waterworks:Cashiering:Export"] },
+    ],
+  },
+  {
+    label: "Reports",
+    icon: createElement(BarChartOutlined),
+    items: [
+      { label: "Reports", path: "/reports", icon: createElement(BarChartOutlined), permission: ["waterworks:Water Reports:View"] },
     ],
   },
   {

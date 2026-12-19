@@ -48,5 +48,8 @@ public class Consumer : BaseEntity
     /// <summary>Never charged late-payment penalties (a flag the location sets).</summary>
     public bool PenaltyExempt { get; set; }
 
+    /// <summary>A consumer without a meter pays this fixed amount every month instead of a metered water charge. Null: metered.</summary>
+    public decimal? FlatRateAmount { get; set; }
+
     public virtual ICollection<MeterAssignment> MeterAssignments { get; set; } = [];
 }

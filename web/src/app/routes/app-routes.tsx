@@ -31,6 +31,8 @@ const BillRun = lazy(() => import("@/app/modules/billing/pages/bill-run"));
 const BillLayout = lazy(() => import("@/app/modules/billing/pages/bill-layout"));
 const DiscountsPage = lazy(() => import("@/app/modules/discounts/pages/discounts"));
 const PenaltyRulePage = lazy(() => import("@/app/modules/penalties/pages/penalty-rule"));
+const ReportsPage = lazy(() => import("@/app/modules/reports/reports"));
+const SurchargesPage = lazy(() => import("@/app/modules/surcharges/surcharges"));
 const DisputesPage = lazy(() => import("@/app/modules/disputes/disputes"));
 const AgingPage = lazy(() => import("@/app/modules/aging/aging"));
 const AdjustmentsPage = lazy(() => import("@/app/modules/adjustments/pages/adjustments"));
@@ -117,6 +119,8 @@ const billRunRoute = page("billing/runs/$id", BillRun, "waterworks:Bill Run:View
 const billLayoutRoute = page("billing/layout", BillLayout, "waterworks:Location Settings:View");
 const discountsRoute = page("discounts", DiscountsPage, "waterworks:Discount:View");
 const penaltiesRoute = page("penalties", PenaltyRulePage, "waterworks:Location Settings:View");
+const reportsRoute = page("reports", ReportsPage, "waterworks:Water Reports:View");
+const surchargesRoute = page("surcharges", SurchargesPage, "waterworks:Rates:View");
 const disputesRoute = page("disputes", DisputesPage, "waterworks:Dispute:View");
 const agingRoute = page("aging", AgingPage, "waterworks:Ledger:View");
 const adjustmentsRoute = page("adjustments", AdjustmentsPage, "waterworks:Adjustment:View");
@@ -180,7 +184,7 @@ const routeTree = rootRoute.addChildren([
     metersRoute, importRoute,
     ratesRoute, rateNewRoute, rateDetailRoute, periodsRoute, periodDetailRoute, readingEntryRoute, readingReviewRoute,
     billingCycleRoute, billRunsRoute, billRunRoute, billLayoutRoute,
-    disconnectionsRoute, applicationsRoute, approvalInboxRoute, approvalRulesRoute, adjustmentsRoute, disputesRoute, agingRoute, discountsRoute, penaltiesRoute, counterRoute, paymentsRoute, sessionsRoute, collectionsRoute,
+    disconnectionsRoute, applicationsRoute, approvalInboxRoute, approvalRulesRoute, adjustmentsRoute, disputesRoute, agingRoute, surchargesRoute, reportsRoute, discountsRoute, penaltiesRoute, counterRoute, paymentsRoute, sessionsRoute, collectionsRoute,
   ]),
 ]);
 

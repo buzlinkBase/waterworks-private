@@ -22,12 +22,12 @@ export interface ConsumerDetail {
   classificationId: string; classificationName: string;
   barangayId: string; barangayName: string; zoneId: string; zoneName: string; routeId: string; routeName: string;
   sequence: number; state: ConsumerState; latitude: number | null; longitude: number | null; notes: string | null;
-  meters: MeterHistoryItem[]; balance: number | null; ledger: LedgerLine[] | null; penaltyExempt: boolean;
+  meters: MeterHistoryItem[]; balance: number | null; ledger: LedgerLine[] | null; penaltyExempt: boolean; flatRateAmount: number | null;
 }
 
 export interface ConsumerRequest {
   accountNo: string | null; name: string; address: string | null; contactNo: string | null; email: string | null; careOf: string | null;
-  classificationId: string; routeId: string; sequence: number | null; latitude: number | null; longitude: number | null; notes: string | null; penaltyExempt: boolean;
+  classificationId: string; routeId: string; sequence: number | null; latitude: number | null; longitude: number | null; notes: string | null; penaltyExempt: boolean; flatRateAmount?: number | null;
 }
 
 export interface ConsumerQuery {

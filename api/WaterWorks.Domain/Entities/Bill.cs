@@ -24,6 +24,9 @@ public enum BillLineKind
 
     /// <summary>A late-payment penalty on an overdue earlier bill. It is a charge of this bill.</summary>
     Penalty = 3,
+
+    /// <summary>A fixed add-on charge (garbage, sewer, maintenance). It is a charge of this bill.</summary>
+    Surcharge = 4,
 }
 
 /// <summary>How wide a bill run reaches.</summary>
@@ -77,7 +80,8 @@ public class Bill : BaseEntity, IDisableSoftDelete
     public virtual Consumer Consumer { get; set; } = null!;
     public Guid BillingPeriodId { get; set; }
     public virtual BillingPeriod BillingPeriod { get; set; } = null!;
-    public Guid ReadingId { get; set; }
+    /// <summary>The reading the bill is made from. Null for a flat-rate bill, which has no reading.</summary>
+    public Guid? ReadingId { get; set; }
 
     /// <summary>Taken from the bill series when the bill is posted.</summary>
     public string? BillNumber { get; set; }
@@ -99,7 +103,8 @@ public class Bill : BaseEntity, IDisableSoftDelete
     public decimal Consumption { get; set; }
     public DateOnly? ReadOn { get; set; }
 
-    public Guid RateSetId { get; set; }
+    /// <summary>Null for a flat-rate bill.</summary>
+    public Guid? RateSetId { get; set; }
     public string RateSetName { get; set; } = string.Empty;
 
     public DateOnly BillDate { get; set; }

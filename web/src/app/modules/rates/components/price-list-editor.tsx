@@ -1,6 +1,7 @@
-import { Button, Card, Form, Input, InputNumber, Select, Table, Typography } from "antd";
-import { DeleteOutlined, PlusOutlined } from "@ant-design/icons";
-import { Controller, useFieldArray, useWatch, type Control, type UseFormTrigger } from "react-hook-form";
+import { useState } from "react";
+import { Button, Card, Form, Input, InputNumber, Select, Table, Tag, Typography } from "antd";
+import { DeleteOutlined, DownOutlined, PlusOutlined, RightOutlined } from "@ant-design/icons";
+import { Controller, useFieldArray, useFormState, useWatch, type Control, type UseFormTrigger } from "react-hook-form";
 import type { ClassificationDto } from "@/app/modules/master-data/models/master-data.model";
 import type { RateFormValues } from "../utils/rate-form";
 
@@ -19,14 +20,35 @@ export function PriceListEditor({ control, trigger, index, classifications, read
   const { fields, insert, remove } = useFieldArray({ control, name: `lists.${index}.tiers` });
   const tiers = useWatch({ control, name: `lists.${index}.tiers` });
   const last = fields.length - 1;
+  const [open, setOpen] = useState(true);
+  const { errors } = useFormState({ control, name: `lists.${index}` });
+  const hasErrors = !!errors.lists?.[index];
+  const classificationId = useWatch({ control, name: `lists.${index}.classificationId` });
+  const meterSize = useWatch({ control, name: `lists.${index}.meterSize` });
+  const classification = classifications.find((c) => c.id === classificationId)?.name;
+  const first = tiers?.[0];
+  const summary = `${classification ?? "No classification"} · ${meterSize || "any meter size"} · ${fields.length} tier${fields.length === 1 ? "" : "s"}${first ? ` · first up to ${first.upTo ?? "no limit"} m³ at ${first.rate}` : ""}`;
+  const FORM_ITEM = { marginBottom: 0 };
 
   return (
     <Card
       size="small" className="mb-4"
+      styles={{ body: { padding: open ? 16 : 0, display: open ? undefined : "none" } }}
       title={
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-3 py-1">
+          <Button
+            type="text" size="small" aria-expanded={open} aria-label={open ? "Collapse this list" : "Expand this list"}
+            icon={open ? <DownOutlined /> : <RightOutlined />} onClick={() => setOpen((v) => !v)}
+          />
+          {!open && (
+            <button type="button" className="cursor-pointer border-0 bg-transparent p-0 text-left" onClick={() => setOpen(true)}>
+              <Typography.Text strong>{summary}</Typography.Text>
+            </button>
+          )}
+          {hasErrors && <Tag color="error" className="m-0">Needs attention</Tag>}
+          <div className={open ? "flex flex-wrap items-center gap-3" : "hidden"}>
           <Controller control={control} name={`lists.${index}.classificationId`} render={({ field, fieldState }) => (
-            <Form.Item className="m-0" validateStatus={fieldState.error ? "error" : undefined} help={fieldState.error?.message}>
+            <Form.Item style={FORM_ITEM} validateStatus={fieldState.error ? "error" : undefined} help={fieldState.error?.message}>
               <Select
                 {...field} value={field.value || undefined} disabled={readOnly} placeholder="Classification" className="w-48"
                 options={classifications.map((c) => ({ value: c.id, label: c.name }))}
@@ -34,27 +56,34 @@ export function PriceListEditor({ control, trigger, index, classifications, read
             </Form.Item>
           )} />
           <Controller control={control} name={`lists.${index}.meterSize`} render={({ field, fieldState }) => (
-            <Form.Item className="m-0" validateStatus={fieldState.error ? "error" : undefined} help={fieldState.error?.message}>
+            <Form.Item style={FORM_ITEM} validateStatus={fieldState.error ? "error" : undefined} help={fieldState.error?.message}>
               <Input
                 value={field.value ?? ""} onChange={(e) => field.onChange(e.target.value || null)} disabled={readOnly}
                 placeholder="Any meter size" maxLength={16} className="w-40"
               />
             </Form.Item>
           )} />
+          </div>
         </div>
       }
       extra={!readOnly && canRemove && <Button type="text" danger icon={<DeleteOutlined />} onClick={onRemove}>Remove list</Button>}
     >
       <Table
-        size="small" pagination={false} rowKey="id" dataSource={fields}
+        size="small" pagination={false} rowKey="id" dataSource={fields} tableLayout="fixed"
         columns={[
           {
-            title: "Consumption up to (m³)", width: 220,
+            title: "Consumption up to (m³)", width: "34%",
             render: (_, __, i) => i === last
-              ? <Typography.Text type="secondary">No limit (and above)</Typography.Text>
+              ? (
+                <Typography.Text type="secondary">
+                  {last > 0 && tiers?.[last - 1]?.upTo != null
+                    ? <>Above <strong>{Number(tiers[last - 1].upTo).toLocaleString(undefined, { maximumFractionDigits: 3 })}</strong> m³ (no limit)</>
+                    : "No limit (and above)"}
+                </Typography.Text>
+              )
               : (
                 <Controller control={control} name={`lists.${index}.tiers.${i}.upTo`} render={({ field, fieldState }) => (
-                  <Form.Item className="m-0" validateStatus={fieldState.error ? "error" : undefined} help={fieldState.error?.message}>
+                  <Form.Item style={FORM_ITEM} validateStatus={fieldState.error ? "error" : undefined} help={fieldState.error?.message}>
                     <InputNumber
                       className="w-full" min={0} precision={3} disabled={readOnly} value={field.value}
                       onChange={(v) => { field.onChange(v); void trigger(`lists.${index}.tiers`); }}
@@ -64,27 +93,27 @@ export function PriceListEditor({ control, trigger, index, classifications, read
               ),
           },
           {
-            title: "Rate per m³", width: 170,
+            title: "Rate per m³", width: "26%",
             render: (_, __, i) => (
               <Controller control={control} name={`lists.${index}.tiers.${i}.rate`} render={({ field, fieldState }) => (
-                <Form.Item className="m-0" validateStatus={fieldState.error ? "error" : undefined} help={fieldState.error?.message}>
+                <Form.Item style={FORM_ITEM} validateStatus={fieldState.error ? "error" : undefined} help={fieldState.error?.message}>
                   <InputNumber className="w-full" min={0} precision={4} disabled={readOnly} value={field.value} onChange={(v) => field.onChange(v ?? 0)} />
                 </Form.Item>
               )} />
             ),
           },
           {
-            title: "Fixed charge", width: 170,
+            title: "Fixed charge", width: "26%",
             render: (_, __, i) => (
               <Controller control={control} name={`lists.${index}.tiers.${i}.fixedAmount`} render={({ field, fieldState }) => (
-                <Form.Item className="m-0" validateStatus={fieldState.error ? "error" : undefined} help={fieldState.error?.message}>
+                <Form.Item style={FORM_ITEM} validateStatus={fieldState.error ? "error" : undefined} help={fieldState.error?.message}>
                   <InputNumber className="w-full" min={0} precision={2} disabled={readOnly} value={field.value} onChange={(v) => field.onChange(v ?? 0)} />
                 </Form.Item>
               )} />
             ),
           },
           {
-            title: "", width: 60,
+            title: "", width: "14%", align: "center" as const,
             render: (_, __, i) => !readOnly && i > 0 && i < last && (
               <Button type="text" danger icon={<DeleteOutlined />} aria-label="Remove tier" onClick={() => remove(i)} />
             ),

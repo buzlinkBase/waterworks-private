@@ -69,6 +69,7 @@ public sealed class BillRunService(WaterWorksContext db, INumberSeriesService nu
             .ToDictionary(b => b.ConsumerId);
         var balances = await BalancesAsync(ids, token);
         var discounts = await DiscountBook.LoadAsync(db, ids, token);
+        var surcharges = await Surcharges.SurchargeBook.LoadAsync(db, token);
         var penalties = await PenaltyBook.LoadAsync(db, ids, schedules.Count == 0 ? DateOnly.MinValue : schedules.Values.Max(s => s.BillDate), token);
 
         // Last time's exceptions are replaced by this time's.
@@ -79,6 +80,25 @@ public sealed class BillRunService(WaterWorksContext db, INumberSeriesService nu
         {
             existing.TryGetValue(c.Id, out var bill);
             if (bill is { BillState: not BillStatus.Draft }) continue; // already posted: final, and not a problem of this run
+
+            if (c.FlatRateAmount is > 0)
+            {
+                if (!schedules.TryGetValue(c.ZoneId, out var flatSchedule))
+                {
+                    if (bill is not null) RemoveDraft(bill);
+                    db.BillExceptions.Add(new BillException { BillRunId = run.Id, ConsumerId = c.Id, AccountNo = c.AccountNo, ConsumerName = c.Name, RouteName = c.Route.Name,
+                        Kind = BillExceptionKind.NoSchedule, Message = $"Zone {c.Route.Zone.Name} has no schedule for this period." });
+                    continue;
+                }
+                var flatPrevious = balances.GetValueOrDefault(c.Id);
+                var flat = BillCalculator.Compute(new BillInput(0, RateMethod.WholeUsageBracket, [], flatPrevious, discounts.For(c.Id, flatSchedule.BillDate),
+                    c.PenaltyExempt ? null : penalties.For(c.Id, flatSchedule.BillDate), c.FlatRateAmount, surcharges.For(c.ClassificationId)));
+                if (bill is null) { bill = new Bill { Id = Guid.CreateVersion7(), ConsumerId = c.Id, BillingPeriodId = period.Id }; db.Bills.Add(bill); }
+                else db.BillLines.RemoveRange(bill.Lines);
+                FillFlat(bill, run.Id, c, flatSchedule, flat, Warnings(null, flatPrevious, discounts.EndsSoon(c.Id, flatSchedule.BillDate), flat.Lines.Any(l => l.Kind == BillLineKind.Penalty)));
+                db.BillLines.AddRange(LinesOf(bill.Id, flat));
+                continue;
+            }
 
             var diagnosis = Diagnose(c, readings, schedules, assignments);
             var problem = diagnosis.Problem;
@@ -106,7 +126,7 @@ public sealed class BillRunService(WaterWorksContext db, INumberSeriesService nu
             var reading = diagnosis.Reading!;
             var previousBalance = balances.GetValueOrDefault(c.Id);
             var computation = BillCalculator.Compute(new BillInput(reading.Consumption!.Value, rate!.Method, rate.Tiers, previousBalance, discounts.For(c.Id, diagnosis.Schedule!.BillDate),
-                c.PenaltyExempt ? null : penalties.For(c.Id, diagnosis.Schedule!.BillDate)));
+                c.PenaltyExempt ? null : penalties.For(c.Id, diagnosis.Schedule!.BillDate), null, surcharges.For(c.ClassificationId)));
             if (bill is null) { bill = new Bill { Id = Guid.CreateVersion7(), ConsumerId = c.Id, BillingPeriodId = period.Id }; db.Bills.Add(bill); }
             else db.BillLines.RemoveRange(bill.Lines);
 
@@ -143,11 +163,11 @@ public sealed class BillRunService(WaterWorksContext db, INumberSeriesService nu
         };
     }
 
-    private static string? Warnings(Reading reading, decimal previousBalance, bool discountEndsSoon, bool hasPenalty)
+    private static string? Warnings(Reading? reading, decimal previousBalance, bool discountEndsSoon, bool hasPenalty)
     {
         var warnings = new List<string>();
-        if (reading.Flags.HasFlag(ReadingFlags.Zero)) warnings.Add("No use");
-        if (reading.Flags.HasFlag(ReadingFlags.HighConsumption)) warnings.Add("High use");
+        if (reading?.Flags.HasFlag(ReadingFlags.Zero) == true) warnings.Add("No use");
+        if (reading?.Flags.HasFlag(ReadingFlags.HighConsumption) == true) warnings.Add("High use");
         if (previousBalance < 0) warnings.Add("Credit balance");
         if (discountEndsSoon) warnings.Add("Discount ends soon");
         if (hasPenalty) warnings.Add("Has penalty");
@@ -163,6 +183,20 @@ public sealed class BillRunService(WaterWorksContext db, INumberSeriesService nu
         bill.RouteName = c.Route.Name; bill.ZoneName = c.Route.Zone.Name; bill.BarangayName = c.Route.Zone.Barangay.Name; bill.MeterNo = assignment.Meter.MeterNo;
         bill.PreviousReading = reading.PreviousReading; bill.CurrentReading = reading.CurrentReading!.Value; bill.Consumption = reading.Consumption!.Value; bill.ReadOn = reading.ReadOn;
         bill.RateSetId = rate.RateSetId; bill.RateSetName = rate.RateSetName;
+        bill.BillDate = schedule.BillDate; bill.DueDate = schedule.DueDate; bill.PenaltyDate = schedule.PenaltyDate; bill.DisconnectionDate = schedule.DisconnectionDate;
+        bill.CurrentCharges = computation.CurrentCharges; bill.PreviousBalance = computation.PreviousBalance; bill.TotalDue = computation.TotalDue;
+        bill.Warnings = warnings;
+    }
+
+    private static void FillFlat(Bill bill, Guid runId, Consumer c, ReadingSchedule schedule, BillComputation computation, string? warnings)
+    {
+        bill.BillRunId = runId;
+        bill.ReadingId = null;
+        bill.BillState = BillStatus.Draft;
+        bill.AccountNo = c.AccountNo; bill.ConsumerName = c.Name; bill.Address = c.Address; bill.Classification = c.Classification.Name;
+        bill.RouteName = c.Route.Name; bill.ZoneName = c.Route.Zone.Name; bill.BarangayName = c.Route.Zone.Barangay.Name; bill.MeterNo = null;
+        bill.PreviousReading = 0; bill.CurrentReading = 0; bill.Consumption = 0; bill.ReadOn = null;
+        bill.RateSetId = null; bill.RateSetName = "Flat rate";
         bill.BillDate = schedule.BillDate; bill.DueDate = schedule.DueDate; bill.PenaltyDate = schedule.PenaltyDate; bill.DisconnectionDate = schedule.DisconnectionDate;
         bill.CurrentCharges = computation.CurrentCharges; bill.PreviousBalance = computation.PreviousBalance; bill.TotalDue = computation.TotalDue;
         bill.Warnings = warnings;
@@ -234,7 +268,7 @@ public sealed class BillRunService(WaterWorksContext db, INumberSeriesService nu
         }
 
         // From now on the rates these bills used can't be edited: the bills have to stay explainable.
-        var rateSetIds = drafts.Select(b => b.RateSetId).Distinct().ToList();
+        var rateSetIds = drafts.Where(b => b.RateSetId != null).Select(b => b.RateSetId!.Value).Distinct().ToList();
         foreach (var set in await db.RateSets.Where(r => rateSetIds.Contains(r.Id) && r.LockedAt == null).ToListAsync(token)) set.LockedAt = now;
 
         try { await db.SaveChangesAsync(token); }
@@ -248,7 +282,7 @@ public sealed class BillRunService(WaterWorksContext db, INumberSeriesService nu
     /// </summary>
     private async Task EnsureNotStaleAsync(List<Bill> drafts, CancellationToken token)
     {
-        var readingIds = drafts.Select(b => b.ReadingId).ToList();
+        var readingIds = drafts.Where(b => b.ReadingId != null).Select(b => b.ReadingId!.Value).ToList();
         var consumerIds = drafts.Select(b => b.ConsumerId).ToList();
         var readings = await db.Readings.AsNoTracking().Where(r => readingIds.Contains(r.Id)).ToDictionaryAsync(r => r.Id, token);
         var sizes = (await db.MeterAssignments.AsNoTracking().Where(a => consumerIds.Contains(a.ConsumerId) && a.ToDate == null)
@@ -257,16 +291,26 @@ public sealed class BillRunService(WaterWorksContext db, INumberSeriesService nu
         var discounts = await DiscountBook.LoadAsync(db, consumerIds, token);
         var books = new Dictionary<DateOnly, RateBook>();
         var stale = 0;
+        var surchargeBook = await Surcharges.SurchargeBook.LoadAsync(db, token);
         foreach (var bill in drafts)
         {
-            if (!readings.TryGetValue(bill.ReadingId, out var r) || r.ReadingState != ReadingStatus.Approved
+            if (bill.ReadingId is null)
+            {
+                var flatNow = bill.Consumer.FlatRateAmount;
+                var expected = flatNow is > 0
+                    ? BillCalculator.Compute(new BillInput(0, RateMethod.WholeUsageBracket, [], 0, discounts.For(bill.ConsumerId, bill.BillDate), null, flatNow, surchargeBook.For(bill.Consumer.ClassificationId))).CurrentCharges
+                    : -1m;
+                if (expected != bill.CurrentCharges - bill.Lines.Where(l => l.Kind == BillLineKind.Penalty).Sum(l => l.Amount)) stale++;
+                continue;
+            }
+            if (!readings.TryGetValue(bill.ReadingId.Value, out var r) || r.ReadingState != ReadingStatus.Approved
                 || r.CurrentReading != bill.CurrentReading || r.PreviousReading != bill.PreviousReading) { stale++; continue; }
 
             if (!books.TryGetValue(bill.BillDate, out var book)) books[bill.BillDate] = book = await RateBook.LoadAsync(db, bill.BillDate, token);
             var c = bill.Consumer;
             var rate = book.TryResolve(new RatingKey(c.Id, c.ClassificationId, c.RouteId, c.ZoneId, c.BarangayId, sizes.GetValueOrDefault(c.Id)));
             if (rate is null || rate.RateSetId != bill.RateSetId
-                || BillCalculator.Compute(new BillInput(bill.Consumption, rate.Method, rate.Tiers, 0, discounts.For(c.Id, bill.BillDate))).CurrentCharges != bill.CurrentCharges - bill.Lines.Where(l => l.Kind == BillLineKind.Penalty).Sum(l => l.Amount)) stale++;
+                || BillCalculator.Compute(new BillInput(bill.Consumption, rate.Method, rate.Tiers, 0, discounts.For(c.Id, bill.BillDate), null, null, surchargeBook.For(c.ClassificationId))).CurrentCharges != bill.CurrentCharges - bill.Lines.Where(l => l.Kind == BillLineKind.Penalty).Sum(l => l.Amount)) stale++;
         }
         if (stale > 0)
             throw new RuleException($"{stale} bill{(stale == 1 ? " is" : "s are")} out of date: a reading or a rate changed after the proof list was made. Generate the bills again, check them, then post.");

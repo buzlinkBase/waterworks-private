@@ -31,11 +31,11 @@ public sealed record ConsumerDetail(
     Guid ClassificationId, string ClassificationName,
     Guid BarangayId, string BarangayName, Guid ZoneId, string ZoneName, Guid RouteId, string RouteName,
     int Sequence, string State, decimal? Latitude, decimal? Longitude, string? Notes,
-    IReadOnlyList<MeterHistoryItem> Meters, decimal? Balance, IReadOnlyList<LedgerLine>? Ledger, bool PenaltyExempt = false);
+    IReadOnlyList<MeterHistoryItem> Meters, decimal? Balance, IReadOnlyList<LedgerLine>? Ledger, bool PenaltyExempt = false, decimal? FlatRateAmount = null);
 
 public sealed record ConsumerRequest(
     string? AccountNo, string? Name, string? Address, string? ContactNo, string? Email, string? CareOf,
-    Guid ClassificationId, Guid RouteId, int? Sequence, decimal? Latitude, decimal? Longitude, string? Notes, bool PenaltyExempt = false);
+    Guid ClassificationId, Guid RouteId, int? Sequence, decimal? Latitude, decimal? Longitude, string? Notes, bool PenaltyExempt = false, decimal? FlatRateAmount = null);
 
 /// <summary>Positive: the consumer owes it. Negative: the consumer is in credit.</summary>
 public sealed record OpeningBalanceRequest(DateOnly Date, decimal Amount, string? Description);

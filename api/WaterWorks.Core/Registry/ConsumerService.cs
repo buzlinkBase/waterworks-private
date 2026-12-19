@@ -82,7 +82,7 @@ public sealed class ConsumerService(WaterWorksContext db, INumberSeriesService n
         var route = c.Route; var zone = route.Zone;
         return new ConsumerDetail(c.Id, c.AccountNo, c.Name, c.Address, c.ContactNo, c.Email, c.CareOf,
             c.ClassificationId, c.Classification.Name, zone.BarangayId, zone.Barangay.Name, zone.Id, zone.Name, route.Id, route.Name,
-            c.Sequence, c.ConsumerState.ToString(), c.Latitude, c.Longitude, c.Notes, meters, balance, ledger, c.PenaltyExempt);
+            c.Sequence, c.ConsumerState.ToString(), c.Latitude, c.Longitude, c.Notes, meters, balance, ledger, c.PenaltyExempt, c.FlatRateAmount);
     }
 
     public async Task<ConsumerDetail> CreateAsync(ConsumerRequest request, CancellationToken token)
@@ -150,6 +150,8 @@ public sealed class ConsumerService(WaterWorksContext db, INumberSeriesService n
         consumer.CareOf = Text.Optional(r.CareOf, "Care of", 200);
         consumer.Notes = Text.Optional(r.Notes, "Notes", 1000);
         consumer.PenaltyExempt = r.PenaltyExempt;
+        if (r.FlatRateAmount is { } flat && (flat <= 0 || decimal.Round(flat, 2) != flat)) throw new RuleException("The flat rate must be more than 0, with at most two decimals. Leave it empty for a metered consumer.");
+        consumer.FlatRateAmount = r.FlatRateAmount;
         consumer.ClassificationId = classification.Id;
         consumer.RouteId = route.Id;
         consumer.ZoneId = route.ZoneId;

@@ -49,6 +49,7 @@ public class WaterWorksContext : DbContext, ICurrentTenantContext
     public DbSet<ConnectionFee> ConnectionFees => Set<ConnectionFee>();
     public DbSet<AccountClosure> AccountClosures => Set<AccountClosure>();
     public DbSet<BillDispute> BillDisputes => Set<BillDispute>();
+    public DbSet<Surcharge> Surcharges => Set<Surcharge>();
     public DbSet<ServiceApplication> ServiceApplications => Set<ServiceApplication>();
     public DbSet<ServiceApplicationFee> ServiceApplicationFees => Set<ServiceApplicationFee>();
     public DbSet<Adjustment> Adjustments => Set<Adjustment>();

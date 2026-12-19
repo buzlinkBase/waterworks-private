@@ -27,17 +27,18 @@ const schema = z.object({
   longitude: z.number().min(-180, "Between -180 and 180").max(180, "Between -180 and 180").nullable().optional(),
   notes: optionalText(1000),
   penaltyExempt: z.boolean(),
+  flatRateAmount: z.number().positive("More than 0").nullable().optional(),
 });
 type FormValues = z.infer<typeof schema>;
 
 const BLANK: FormValues = {
   accountNo: null, name: "", classificationId: "", routeId: "", sequence: null,
-  address: null, contactNo: null, email: null, careOf: null, latitude: null, longitude: null, notes: null, penaltyExempt: false,
+  address: null, contactNo: null, email: null, careOf: null, latitude: null, longitude: null, notes: null, penaltyExempt: false, flatRateAmount: null,
 };
 
 const valuesOf = (c: ConsumerDetail): FormValues => ({
   accountNo: c.accountNo, name: c.name, classificationId: c.classificationId, routeId: c.routeId, sequence: c.sequence,
-  address: c.address, contactNo: c.contactNo, email: c.email, careOf: c.careOf, latitude: c.latitude, longitude: c.longitude, notes: c.notes, penaltyExempt: c.penaltyExempt,
+  address: c.address, contactNo: c.contactNo, email: c.email, careOf: c.careOf, latitude: c.latitude, longitude: c.longitude, notes: c.notes, penaltyExempt: c.penaltyExempt, flatRateAmount: c.flatRateAmount,
 });
 
 export default function ConsumerForm() {
@@ -87,6 +88,7 @@ function ConsumerFormBody({ consumer }: { consumer: ConsumerDetail | undefined }
       longitude: values.longitude ?? null,
       notes: values.notes || null,
       penaltyExempt: values.penaltyExempt,
+      flatRateAmount: values.flatRateAmount ?? null,
     });
     await navigate({ to: "/consumers/$id", params: { id: result.id } });
   });
@@ -150,6 +152,7 @@ function ConsumerFormBody({ consumer }: { consumer: ConsumerDetail | undefined }
             <Col xs={24} md={6}><NumberField control={control} name="latitude" label="Latitude" min={-90} max={90} precision={6} step={0.0001} /></Col>
             <Col xs={24} md={6}><NumberField control={control} name="longitude" label="Longitude" min={-180} max={180} precision={6} step={0.0001} /></Col>
             <Col xs={24} md={12}><SwitchField control={control} name="penaltyExempt" label="Late-payment penalty" checkedLabel="Exempt" uncheckedLabel="Charged" hint="Exempt consumers are never charged a penalty." /></Col>
+            <Col xs={24} md={12}><NumberField control={control} name="flatRateAmount" label="Flat rate per month" min={0} precision={2} step={10} hint="For a consumer without a meter. Leave empty for a metered consumer: they are billed from readings." /></Col>
             <Col xs={24} md={12}><TextAreaField control={control} name="notes" label="Notes" rows={2} maxLength={1000} /></Col>
           </Row>
 

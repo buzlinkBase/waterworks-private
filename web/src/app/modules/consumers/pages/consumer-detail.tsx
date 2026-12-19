@@ -82,6 +82,7 @@ export default function ConsumerDetail() {
               <Descriptions.Item label="Location">
                 {consumer.latitude !== null && consumer.longitude !== null ? `${consumer.latitude}, ${consumer.longitude}` : "—"}
               </Descriptions.Item>
+              {consumer.flatRateAmount !== null && <Descriptions.Item label="Billing">Flat rate {formatMoney(consumer.flatRateAmount, currency)} a month, no meter reading</Descriptions.Item>}
               {consumer.penaltyExempt && <Descriptions.Item label="Penalty">Exempt from late-payment penalties</Descriptions.Item>}
               {consumer.notes && <Descriptions.Item label="Notes" span={2}>{consumer.notes}</Descriptions.Item>}
             </Descriptions>

@@ -23,7 +23,7 @@ export interface BillListItem {
   currentCharges: number; previousBalance: number; totalDue: number; state: BillState; warnings: string[];
 }
 
-export interface BillLine { kind: "Water" | "PreviousBalance" | "Discount" | "Penalty"; description: string; quantity: number; rate: number; amount: number }
+export interface BillLine { kind: "Water" | "PreviousBalance" | "Discount" | "Penalty" | "Surcharge"; description: string; quantity: number; rate: number; amount: number }
 
 export interface BillDetail {
   id: string; billNumber: string | null; state: BillState; periodName: string; consumerId: string; accountNo: string; consumerName: string; address: string | null;

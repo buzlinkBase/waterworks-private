@@ -2,7 +2,10 @@ using WaterWorks.Domain.Entities;
 
 namespace WaterWorks.Core.Billing;
 
-public sealed record BillInput(decimal Consumption, RateMethod Method, IReadOnlyList<TariffTier> Tiers, decimal PreviousBalance, IReadOnlyList<DiscountInput>? Discounts = null, IReadOnlyList<PenaltyInput>? Penalties = null);
+public sealed record BillInput(decimal Consumption, RateMethod Method, IReadOnlyList<TariffTier> Tiers, decimal PreviousBalance, IReadOnlyList<DiscountInput>? Discounts = null, IReadOnlyList<PenaltyInput>? Penalties = null,
+    decimal? FlatAmount = null, IReadOnlyList<SurchargeInput>? Surcharges = null);
+
+public sealed record SurchargeInput(string Name, decimal Amount);
 
 public sealed record ComputedLine(BillLineKind Kind, string Description, decimal Quantity, decimal Rate, decimal Amount, Guid? SourceLedgerEntryId = null);
 
@@ -27,8 +30,23 @@ public sealed class WaterChargeStep : IBillStep
 {
     public void Apply(BillContext context)
     {
+        if (context.Input.FlatAmount is { } flat)
+        {
+            context.Lines.Add(new ComputedLine(BillLineKind.Water, "Flat rate", 1, flat, flat));
+            return;
+        }
         var result = TariffCalculator.Compute(context.Input.Method, context.Input.Tiers, context.Input.Consumption);
         context.Lines.AddRange(result.Lines.Select(l => new ComputedLine(BillLineKind.Water, l.Description, l.Quantity, l.Rate, l.Amount)));
+    }
+}
+
+/// <summary>Fixed add-on charges (garbage, sewer, maintenance), one line each.</summary>
+public sealed class SurchargeStep : IBillStep
+{
+    public void Apply(BillContext context)
+    {
+        foreach (var s in context.Input.Surcharges ?? [])
+            context.Lines.Add(new ComputedLine(BillLineKind.Surcharge, s.Name, 1, s.Amount, s.Amount));
     }
 }
 
@@ -50,7 +68,7 @@ public sealed class PreviousBalanceStep : IBillStep
 /// </summary>
 public static class BillCalculator
 {
-    public static readonly IReadOnlyList<IBillStep> DefaultSteps = [new WaterChargeStep(), new DiscountStep(), new PenaltyStep(), new PreviousBalanceStep()];
+    public static readonly IReadOnlyList<IBillStep> DefaultSteps = [new WaterChargeStep(), new DiscountStep(), new PenaltyStep(), new SurchargeStep(), new PreviousBalanceStep()];
 
     public static BillComputation Compute(BillInput input, IReadOnlyList<IBillStep>? steps = null)
     {

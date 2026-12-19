@@ -331,3 +331,19 @@ The user asked that open rule questions become **location settings with the usua
 - 341 API tests pass; web typecheck and build pass.
 
 Still needing a decision or a provider: notifications, payment gateway, mobile reading, flat-rate and surcharges (rate values), change requests, flags, merge, attachments, delegation, meter replacement, audit-log screen. Next in line to turn into settings-with-defaults: flat-rate billing, surcharges, delegation.
+
+## 29. Gap closure, slice 4 — surcharges and flat-rate billing
+
+- **Surcharges** (M4.15/16): `Surcharge` entity (migration `SurchargesAndFlatRate`), `SurchargeService`, `SurchargeStep` (new `BillLineKind.Surcharge`), page `/surcharges` under Billing. A fixed amount added to every bill, for every consumer or one classification, active or off. None by default: a location with none bills the water charge alone. Follows the Rates permissions. The post-time stale check recomputes with the current surcharges, so a changed surcharge makes drafts "out of date" like a changed rate.
+- **Flat-rate billing** (M4.17): `Consumer.FlatRateAmount` (field on the consumer form). Such a consumer is billed that amount monthly with no reading and no meter: one "Flat rate" water line (discounts and penalties still apply); `Bill.ReadingId` and `RateSetId` are now nullable; rate set name "Flat rate". The zone still needs a schedule for the period.
+- **Delegation not built**: approval permissions come from the Tenant API's roles, so a date-ranged hand-over belongs in tenant RBAC (temporary role assignment), not in Water Works.
+- Bug fixed on the way: `SurchargeService` added a new row to the context before validating, so a rejected duplicate was saved by the next call; it now validates first.
+- 345 API tests pass; web typecheck, build and 54 tests pass.
+
+## 30. Phase 14 — operational reports (M9.1) — as built
+
+- `ReportService` with one generic result (title, columns, rows, totals) so one page and one Excel export serve every report: **reading progress** by zone (metered consumers, entered, approved, rejected, could not read, not read yet, % done), **unread meters** with the reason, **bill summary** by zone (bills, drafts, posted, consumption, charges, total due), **collections** by day and channel (collected and reversed), **credit and debit memos** by type and status, **disconnected consumers** (order, date, days off, status, balance). Flat-rate consumers are left out of reading reports (they have no meter).
+- Endpoints `GET reports` (catalog), `GET reports/{key}?periodId&from&to`, `GET reports/{key}/xlsx`. Permissions `Water Reports:View` and `Water Reports:Export`, which the catalog already had and nothing used. Page `/reports` with a Reports menu group.
+- Dates default to the current month; at most a year; a period report asks for a period.
+- 349 API tests pass; web typecheck and build pass.
+- Left for later reports: dashboard (`Dashboard:View`), map, ageing is its own page (slice 3).
