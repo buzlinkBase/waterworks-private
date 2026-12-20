@@ -53,7 +53,7 @@ jobs:
           key: ${{ secrets.DIGITALOCEAN_SSH_PRIVATE_KEY }}
           script: |
             set -e
-            cd waterworks-api/
+            cd waterworks/
             echo "Updating images..."
             docker compose pull
 
