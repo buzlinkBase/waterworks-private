@@ -79,6 +79,8 @@ public static class ServiceRegistrations
             .AllowAnyMethod()
             .AllowAnyHeader()));
 
+        services.AddWaterWorksSwagger();
+
         AddAuth(builder);
     }
 

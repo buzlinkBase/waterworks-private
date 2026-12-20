@@ -11,7 +11,7 @@ docs/  the plan
 ## Run locally
 1. Infra (MySQL 3315, Redis, RabbitMQ) and the platform APIs (Auth, Tenant, Notification) must be running, as for HRIS.
 2. API settings: copy `api/WaterWorks.Api/appsettings.Development.example.json` to `appsettings.Development.json` and fill in the passwords (it is git-ignored). Create the database once: `CREATE DATABASE waterworks;`
-3. API: `dotnet run --project api/WaterWorks.Api` (http://localhost:5085, `/health`). In Development it applies migrations on start.
+3. API: `dotnet run --project api/WaterWorks.Api` (http://localhost:5085, `/health`, API docs at `/swagger`). In Development it applies migrations on start.
 4. Web: `cd web && cp .env.example .env && pnpm install && pnpm dev` (http://localhost:5175). Sign-in, company choice, users and roles are the Admin app's pages (5174).
 5. Switch the product on for an account: in the console, override `waterworks.core` = true (or put the account on a plan that includes it).
 

@@ -27,6 +27,8 @@ forwarded.KnownProxies.Clear();
 app.UseForwardedHeaders(forwarded);
 
 app.UseExceptionHandler();
+// Before authentication: the API docs page itself needs no sign-in (its calls still do).
+app.UseWaterWorksSwagger();
 app.UseRouting();
 app.UseCors(ServiceRegistrations.CorsPolicy);
 app.UseAuthentication();
