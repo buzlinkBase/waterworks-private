@@ -3,6 +3,7 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
+  "packageManager": "pnpm@12.28.0",
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
@@ -15,8 +16,8 @@
     "@ant-design/icons": "^6.3.2",
     "@hookform/resolvers": "^5.4.0",
     "@microsoft/signalr": "^10.0.0",
-    "@onepunch/core": "file:../../../platform/packages/core",
-    "@onepunch/ui": "file:../../../platform/packages/ui",
+    "@onepunch/core": "github:buzlinkBase/onepunch-product-shell#main&path:/packages/core",
+    "@onepunch/ui": "github:buzlinkBase/onepunch-product-shell#main&path:/packages/ui",
     "@tanstack/react-query": "^5.101.2",
     "@tanstack/react-router": "^1.170.17",
     "antd": "^6.3.6",
