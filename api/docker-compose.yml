@@ -1,0 +1,21 @@
+# The server's copy: put this file and a .env (see .env.example) in ~/waterworks-api/ on the Droplet.
+# The deploy workflow only pulls the image and restarts it there.
+services:
+  waterworks-api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: waterworks-service
+    image: jhoncee2018/waterworks-api:latest
+    restart: always
+    ports:
+      - "8090:8080"
+    networks:
+      - hrmsnet
+    env_file:
+      - .env
+
+networks:
+  hrmsnet:
+    external: true
+    name: root_hrmsnet

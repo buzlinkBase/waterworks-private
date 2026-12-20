@@ -20,6 +20,15 @@ docs/  the plan
 - Web: `cd web && pnpm typecheck && pnpm test:run && pnpm build`
 - New migration: `cd api/WaterWorks.Infrastructure && dotnet ef migrations add <Name> --output-dir Migrations`
 
+## Deployment
+API: a push to `main` that touches `api/` runs `.github/workflows/deploy.yml`, which builds `jhoncee2018/waterworks-api`, pushes it to Docker Hub and restarts it on the Droplet (as hrms-api does). It can also be run by hand from the Actions tab. The web app is deployed by Vercel.
+
+One-time setup:
+1. Repository secrets: `GH_PAT` (must read TenantStore and the platform repo), `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN`, `DIGITALOCEAN_DROPLET_IP`, `DIGITALOCEAN_DROPLET_USERNAME`, `DIGITALOCEAN_SSH_PRIVATE_KEY`.
+2. On the Droplet: `~/waterworks-api/` with `api/docker-compose.yml` and a `.env` filled in from `api/.env.example`.
+3. MySQL: a `waterworks` database and a user with rights on it.
+4. An HTTPS reverse proxy to port 8090 (Vercel pages cannot call a plain http API), and that address as the web app's API URL in Vercel.
+
 ## Platform libraries
-The API builds against the TenantStore shared libraries. In production they come from a git submodule at `api/tenantstore` (as in hrms-api). Until the Water Works registration is pushed to that repo, `api/Directory.Build.props` falls back to the local checkout at `../../../hris/api/tenant`; override with `-p:TenantStoreDir=...` or `api/Directory.Build.local.props`.
+The API builds against the TenantStore shared libraries, from the git submodule at `api/tenantstore` (as in hrms-api): run `git submodule update --init` after cloning. Without it, `api/Directory.Build.props` falls back to the local checkout at `../../../hris/api/tenant`; override with `-p:TenantStoreDir=...` or `api/Directory.Build.local.props`.
 The web app links the platform packages with `file:../../../platform/packages/*`.

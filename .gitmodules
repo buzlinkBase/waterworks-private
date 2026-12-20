@@ -1,3 +1,7 @@
 [submodule "platform"]
 	path = platform
 	url = https://github.com/buzlinkBase/onepunch-product-shell.git
+[submodule "api/tenantstore"]
+	path = api/tenantstore
+	url = https://github.com/buzlinkBase/TenantStore.git
+	branch = main

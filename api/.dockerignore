@@ -1,0 +1,12 @@
+**/bin/
+**/obj/
+**/.vs/
+**/.git
+**/*.user
+**/node_modules/
+**/.env
+**/appsettings.Development.json
+**/*.local.json
+Directory.Build.local.props
+WaterWorks.Tests/
+docker-compose.yml
