@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Button, Table } from "antd";
+import { Button } from "antd";
 import { PlusOutlined } from "@ant-design/icons";
 import { z } from "zod";
 import { PermissionGate } from "@onepunch/ui/components/permission-gate/permission-gate";
@@ -8,6 +8,7 @@ import { EditModal } from "@/shared/components/edit-modal";
 import { NumberField, SwitchField, TextField } from "@/shared/components/form-fields";
 import { useClassifications, useSaveClassification } from "../hooks/use-master-data-queries";
 import type { ClassificationDto } from "../models/master-data.model";
+import { FitTable } from "@/shared/components/fit-table";
 
 const schema = z.object({
   code: z.string().trim().min(1, "Code is required").max(16, "At most 16 characters"),
@@ -32,7 +33,7 @@ export function ClassificationTab() {
           <Button type="primary" icon={<PlusOutlined />} onClick={() => setEditing("new")}>Add classification</Button>
         </PermissionGate>
       </div>
-      <Table<ClassificationDto>
+      <FitTable<ClassificationDto>
         rowKey="id" size="middle" loading={isLoading} dataSource={data ?? []} pagination={false}
         columns={[
           { title: "Code", dataIndex: "code", width: 140 },

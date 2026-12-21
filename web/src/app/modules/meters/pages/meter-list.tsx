@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Button, Card, Input, Select, Table, Tag } from "antd";
+import { Button, Card, Input, Select, Tag } from "antd";
 import { PlusOutlined } from "@ant-design/icons";
 import { Link } from "@tanstack/react-router";
 import { z } from "zod";
@@ -10,6 +10,7 @@ import { SelectField, TextField } from "@/shared/components/form-fields";
 import { useMeterBrands } from "@/app/modules/master-data/hooks/use-master-data-queries";
 import { useMeters, useSaveMeter } from "../hooks/use-meter-queries";
 import type { MeterListItem, MeterQuery, MeterState } from "../models/meter.model";
+import { FitTable } from "@/shared/components/fit-table";
 
 const STATE_COLOR: Record<MeterState, string> = { InStock: "blue", Installed: "green", Removed: "default", Defective: "red" };
 const STATE_LABEL: Record<MeterState, string> = { InStock: "In stock", Installed: "Installed", Removed: "Removed", Defective: "Faulty" };
@@ -55,9 +56,8 @@ export default function MeterList() {
             onChange={(v: MeterState | undefined) => setQuery((q) => ({ ...q, state: v, page: 1 }))}
             options={(Object.keys(STATE_LABEL) as MeterState[]).map((s) => ({ value: s, label: STATE_LABEL[s] }))} />
         </div>
-        <Table<MeterListItem>
+        <FitTable<MeterListItem>
           rowKey="id" size="middle" loading={isLoading || isFetching} dataSource={data?.items ?? []}
-          scroll={{ x: "max-content" }}
           locale={{ emptyText: "No meters yet. Add the meters you have, or import consumers with their meter numbers." }}
           pagination={{
             current: data?.page ?? 1, pageSize: data?.pageSize ?? 25, total: data?.total ?? 0, showSizeChanger: false,

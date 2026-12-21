@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Card, Checkbox, Input, InputNumber, Modal, Select, Table, Tag, Typography } from "antd";
+import { Card, Checkbox, Input, InputNumber, Modal, Select, Tag, Typography } from "antd";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { PlusOutlined } from "@ant-design/icons";
 import httpClient from "@onepunch/core/http/http-client";
@@ -10,6 +10,7 @@ import { PageHeader } from "@/shared/components/page-header";
 import { useCurrency } from "@/shared/hooks/use-currency";
 import { formatMoney } from "@/shared/utils/format";
 import { useClassifications } from "@/app/modules/master-data/hooks/use-master-data-queries";
+import { FitTable } from "@/shared/components/fit-table";
 
 const ENDPOINT = buildApiUrl(API_PREFIX.waterworks ?? "", "surcharges");
 const KEY = ["waterworks", "surcharges"] as const;
@@ -38,7 +39,7 @@ export default function SurchargesPage() {
         actions={<PermissionGate permission="waterworks:Rates:Create"><Button type="primary" icon={<PlusOutlined />} onClick={() => setDraft({ name: "", amount: 0, classificationId: null, isActive: true })}>New surcharge</Button></PermissionGate>}
       />
       <Card>
-        <Table<Surcharge> rowKey="id" size="small" loading={isLoading} dataSource={data ?? []} pagination={false} locale={{ emptyText: "No surcharges. Bills carry the water charge alone." }}
+        <FitTable<Surcharge> rowKey="id" size="small" loading={isLoading} dataSource={data ?? []} pagination={false} locale={{ emptyText: "No surcharges. Bills carry the water charge alone." }}
           columns={[
             { title: "Name", dataIndex: "name" },
             { title: "Amount", dataIndex: "amount", align: "right", render: (v: number) => formatMoney(v, currency) },

@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Card, Input, Select, Table, Tag, Typography } from "antd";
+import { Card, Input, Select, Tag, Typography } from "antd";
 import { DownloadOutlined, PlusOutlined, UploadOutlined } from "@ant-design/icons";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Button } from "@onepunch/ui/components/button/button";
@@ -14,6 +14,7 @@ import { useBarangays, useRoutes, useZones } from "@/app/modules/structure/hooks
 import { STATE_COLOR, STATE_OPTIONS } from "../constants/label.const";
 import { useConsumers } from "../hooks/use-consumer-queries";
 import type { ConsumerListItem, ConsumerQuery, ConsumerState } from "../models/consumer.model";
+import { FitTable } from "@/shared/components/fit-table";
 
 const PAGE_SIZE = 25;
 
@@ -87,12 +88,11 @@ export default function ConsumerList() {
             options={STATE_OPTIONS}
           />
         </div>
-        <Table<ConsumerListItem>
+        <FitTable<ConsumerListItem>
           rowKey="id"
           size="middle"
           loading={isLoading || isFetching}
           dataSource={data?.items ?? []}
-          scroll={{ x: "max-content" }}
           locale={{
             emptyText: (
               <Typography.Text type="secondary">

@@ -1,11 +1,12 @@
 import { useState } from "react";
-import { Card, DatePicker, Statistic, Table } from "antd";
+import { Card, DatePicker, Statistic } from "antd";
 import dayjs from "dayjs";
 import { PageHeader } from "@/shared/components/page-header";
 import { useCurrency } from "@/shared/hooks/use-currency";
 import { formatDate, formatMoney } from "@/shared/utils/format";
 import { useCollections } from "../hooks/use-cashiering-queries";
 import type { CollectionReport } from "../models/cashiering.model";
+import { FitTable } from "@/shared/components/fit-table";
 
 export default function Collections() {
   const currency = useCurrency();
@@ -21,7 +22,7 @@ export default function Collections() {
         {data?.byChannel.map((c) => <Card size="small" key={c.channelName}><Statistic title={`${c.channelName} (${c.count})`} value={formatMoney(c.amount, currency)} /></Card>)}
       </div>
       <Card>
-        <Table<CollectionReport["rows"][number]> rowKey={(r) => `${r.date}|${r.channelName}|${r.cashierName}`} loading={isLoading} dataSource={data?.rows ?? []} pagination={{ pageSize: 31, hideOnSinglePage: true }}
+        <FitTable<CollectionReport["rows"][number]> rowKey={(r) => `${r.date}|${r.channelName}|${r.cashierName}`} loading={isLoading} dataSource={data?.rows ?? []} pagination={{ pageSize: 31, hideOnSinglePage: true }}
           locale={{ emptyText: "Nothing collected in these dates." }}
           columns={[
             { title: "Date", dataIndex: "date", render: formatDate },

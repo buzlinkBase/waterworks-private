@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Alert, Card, Checkbox, Col, Input, Popconfirm, Row, Select, Spin, Statistic, Table, Tabs, Tag, notification } from "antd";
+import { Alert, Card, Checkbox, Col, Input, Popconfirm, Row, Select, Spin, Statistic, Tabs, Tag, notification } from "antd";
 import { FileExcelOutlined, PrinterOutlined, ReloadOutlined } from "@ant-design/icons";
 import { Link, useParams } from "@tanstack/react-router";
 import { Button } from "@onepunch/ui/components/button/button";
@@ -13,6 +13,7 @@ import { EXCEPTION_LABEL, SCOPE_LABEL, STATUS_COLOR, WARNING_COLOR } from "../co
 import { useGenerate, usePost, useRelease, useRun, useRunBills, useRunExceptions } from "../hooks/use-billing-queries";
 import type { BillException, BillListItem, BillQuery, BillState } from "../models/billing.model";
 import { billingApi } from "../services/billing.api";
+import { FitTable } from "@/shared/components/fit-table";
 
 export default function BillRun() {
   const { id } = useParams({ strict: false }) as { id: string };
@@ -96,8 +97,8 @@ export default function BillRun() {
                       options={(["Draft", "Posted", "Released"] as const).map((s) => ({ value: s, label: s }))} />
                     <Checkbox checked={query.warningsOnly} onChange={(e) => change({ warningsOnly: e.target.checked })}>With a warning</Checkbox>
                   </div>
-                  <Table<BillListItem>
-                    rowKey="id" size="middle" loading={loadingBills || isFetching} dataSource={bills?.items ?? []} scroll={{ x: "max-content" }}
+                  <FitTable<BillListItem>
+                    rowKey="id" size="middle" loading={loadingBills || isFetching} dataSource={bills?.items ?? []}
                     locale={{ emptyText: "No bills. Approve readings, then make the bills again." }}
                     onRow={(b) => ({ onClick: () => setOpenBill(b.id), className: "cursor-pointer" })}
                     pagination={{
@@ -127,7 +128,7 @@ export default function BillRun() {
                 <>
                   <Alert className="mb-4" type={exceptions?.length ? "warning" : "success"} showIcon
                     message={exceptions?.length ? "These consumers were left out of the bills. Fix the cause, then make the bills again." : "Everyone in this run could be billed."} />
-                  <Table<BillException>
+                  <FitTable<BillException>
                     rowKey="consumerId" size="middle" dataSource={exceptions ?? []} pagination={{ pageSize: 25, hideOnSinglePage: true }}
                     columns={[
                       { title: "Account", dataIndex: "accountNo", width: 110 },

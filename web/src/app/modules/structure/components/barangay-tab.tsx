@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Button, Table } from "antd";
+import { Button } from "antd";
 import { PlusOutlined } from "@ant-design/icons";
 import { z } from "zod";
 import { PermissionGate } from "@onepunch/ui/components/permission-gate/permission-gate";
@@ -8,6 +8,7 @@ import { EditModal } from "@/shared/components/edit-modal";
 import { SwitchField, TextField } from "@/shared/components/form-fields";
 import { useBarangays, useSaveBarangay } from "../hooks/use-structure-queries";
 import type { BarangayDto } from "../models/structure.model";
+import { FitTable } from "@/shared/components/fit-table";
 
 const schema = z.object({
   code: z.string().trim().min(1, "Code is required").max(16, "At most 16 characters"),
@@ -30,7 +31,7 @@ export function BarangayTab() {
           <Button type="primary" icon={<PlusOutlined />} onClick={() => setEditing("new")}>Add barangay</Button>
         </PermissionGate>
       </div>
-      <Table<BarangayDto>
+      <FitTable<BarangayDto>
         rowKey="id"
         size="middle"
         loading={isLoading}

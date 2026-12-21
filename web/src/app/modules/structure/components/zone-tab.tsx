@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Button, Select, Table } from "antd";
+import { Button, Select } from "antd";
 import { PlusOutlined } from "@ant-design/icons";
 import { z } from "zod";
 import { PermissionGate } from "@onepunch/ui/components/permission-gate/permission-gate";
@@ -8,6 +8,7 @@ import { EditModal } from "@/shared/components/edit-modal";
 import { SelectField, SwitchField, TextField } from "@/shared/components/form-fields";
 import { useBarangays, useSaveZone, useZones } from "../hooks/use-structure-queries";
 import type { ZoneDto } from "../models/structure.model";
+import { FitTable } from "@/shared/components/fit-table";
 
 const schema = z.object({
   barangayId: z.string({ error: "Choose the barangay" }).min(1, "Choose the barangay"),
@@ -40,7 +41,7 @@ export function ZoneTab() {
           <Button type="primary" icon={<PlusOutlined />} onClick={() => setEditing("new")}>Add zone</Button>
         </PermissionGate>
       </div>
-      <Table<ZoneDto>
+      <FitTable<ZoneDto>
         rowKey="id" size="middle" loading={isLoading} dataSource={data ?? []} pagination={false}
         locale={{ emptyText: "No zones yet. Add a barangay first, then its zones." }}
         columns={[

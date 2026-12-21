@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Card, Input, Modal, Select, Table, Tag, Tooltip } from "antd";
+import { Card, Input, Modal, Select, Tag, Tooltip } from "antd";
 import { Button } from "@onepunch/ui/components/button/button";
 import { PermissionGate } from "@onepunch/ui/components/permission-gate/permission-gate";
 import { PageHeader } from "@/shared/components/page-header";
@@ -8,6 +8,7 @@ import { formatMoney } from "@/shared/utils/format";
 import { RequestModal } from "../components/request-modal";
 import { useAdjustments, useApproveAdjustment, useCancelAdjustment, useRejectAdjustment } from "../hooks/use-adjustment-queries";
 import { CATEGORY_LABEL, type Adjustment, type AdjustmentStatus, type MemoKind } from "../models/adjustment.model";
+import { FitTable } from "@/shared/components/fit-table";
 
 const STATUS_COLOR: Record<AdjustmentStatus, string> = { Pending: "gold", PartlyApproved: "orange", Approved: "green", Rejected: "red", Cancelled: "default" };
 
@@ -37,7 +38,7 @@ export default function Adjustments() {
           <Select allowClear placeholder="Credit or debit" className="w-36" value={kind} onChange={(v) => { setKind(v); setPage(1); }}
             options={[{ value: "Credit", label: "Credit memos" }, { value: "Debit", label: "Debit memos" }]} />
         </div>
-        <Table<Adjustment> rowKey="id" loading={isLoading} dataSource={data?.items ?? []} scroll={{ x: "max-content" }}
+        <FitTable<Adjustment> rowKey="id" loading={isLoading} dataSource={data?.items ?? []}
           pagination={{ current: page, pageSize: 25, total: data?.total ?? 0, onChange: setPage, showSizeChanger: false, hideOnSinglePage: true }}
           locale={{ emptyText: "No adjustments found." }}
           columns={[

@@ -11,6 +11,7 @@ import { EnrollmentActions } from "../components/enrollment-actions";
 import { TypeModal } from "../components/type-modal";
 import { useDiscountTypes, useEnrollments } from "../hooks/use-discount-queries";
 import type { DiscountType, Enrollment, EnrollmentStatus } from "../models/discount.model";
+import { FitTable } from "@/shared/components/fit-table";
 
 const STATUS_COLOR: Record<EnrollmentStatus, string> = { Pending: "gold", Approved: "green", Rejected: "default", Revoked: "red", Expired: "orange" };
 
@@ -51,7 +52,7 @@ function Enrollments({ onNew }: { onNew: () => void }) {
         <Button type={endingSoon ? "primary" : "default"} onClick={() => { setEndingSoon(!endingSoon); setPage(1); }}>Ending within 30 days</Button>
         <PermissionGate permission="waterworks:Discount:Request"><Button type="primary" className="ml-auto" onClick={onNew}>New application</Button></PermissionGate>
       </div>
-      <Table<Enrollment> rowKey="id" loading={isLoading} dataSource={data?.items ?? []} scroll={{ x: "max-content" }}
+      <FitTable<Enrollment> rowKey="id" loading={isLoading} dataSource={data?.items ?? []}
         pagination={{ current: page, pageSize: 25, total: data?.total ?? 0, onChange: setPage, showSizeChanger: false, hideOnSinglePage: true }}
         locale={{ emptyText: "No enrollments found." }}
         columns={[

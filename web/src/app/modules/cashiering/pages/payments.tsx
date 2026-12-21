@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Card, DatePicker, Input, Select, Table, Tag } from "antd";
+import { Card, DatePicker, Input, Select, Tag } from "antd";
 import dayjs from "dayjs";
 import { Button } from "@onepunch/ui/components/button/button";
 import { PermissionGate } from "@onepunch/ui/components/permission-gate/permission-gate";
@@ -11,6 +11,7 @@ import { ReverseModal } from "../components/reverse-modal";
 import { useChannels, usePayments } from "../hooks/use-cashiering-queries";
 import { cashieringApi } from "../services/cashiering.api";
 import type { Payment } from "../models/cashiering.model";
+import { FitTable } from "@/shared/components/fit-table";
 
 export default function Payments() {
   const currency = useCurrency();
@@ -36,7 +37,7 @@ export default function Payments() {
           <Select allowClear placeholder="Any channel" className="w-40" value={channelId} onChange={(v) => { setChannelId(v); setPage(1); }} options={(channels ?? []).map((c) => ({ value: c.id, label: c.name }))} />
           <Select allowClear placeholder="Any status" className="w-36" value={state} onChange={(v) => { setState(v); setPage(1); }} options={[{ value: "Posted", label: "Posted" }, { value: "Reversed", label: "Reversed" }]} />
         </div>
-        <Table<Payment> rowKey="id" loading={isLoading} dataSource={data?.items ?? []} scroll={{ x: "max-content" }}
+        <FitTable<Payment> rowKey="id" loading={isLoading} dataSource={data?.items ?? []}
           pagination={{ current: page, pageSize: 25, total: data?.total ?? 0, onChange: setPage, showSizeChanger: false, hideOnSinglePage: true }}
           locale={{ emptyText: "No payments found." }}
           columns={[

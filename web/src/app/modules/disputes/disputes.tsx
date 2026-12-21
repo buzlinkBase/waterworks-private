@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Card, Checkbox, Input, Modal, Table, Tabs, Tag, Typography } from "antd";
+import { Card, Checkbox, Input, Modal, Tabs, Tag, Typography } from "antd";
 import { PlusOutlined } from "@ant-design/icons";
 import { Button } from "@onepunch/ui/components/button/button";
 import { PermissionGate } from "@onepunch/ui/components/permission-gate/permission-gate";
@@ -8,6 +8,7 @@ import { PageHeader } from "@/shared/components/page-header";
 import { useCurrency } from "@/shared/hooks/use-currency";
 import { formatDate, formatMoney } from "@/shared/utils/format";
 import { useCloseDispute, useDisputeRules, useDisputes, useRaiseDispute, useSaveDisputeRules, type Dispute } from "./dispute.api";
+import { FitTable } from "@/shared/components/fit-table";
 
 const COLOR = { Open: "orange", Resolved: "green", Withdrawn: "default" } as const;
 
@@ -38,7 +39,7 @@ export default function DisputesPage() {
           children: (
             <Card>
               <Checkbox checked={openOnly} onChange={(e) => setOpenOnly(e.target.checked)} className="mb-3">Open only</Checkbox>
-              <Table<Dispute> rowKey="id" size="small" loading={isLoading} dataSource={data ?? []} pagination={{ pageSize: 20, hideOnSinglePage: true }}
+              <FitTable<Dispute> rowKey="id" size="small" loading={isLoading} dataSource={data ?? []} pagination={{ pageSize: 20, hideOnSinglePage: true }}
                 columns={[
                   { title: "Bill", dataIndex: "billNumber" },
                   { title: "Consumer", render: (_, r) => `${r.accountNo} · ${r.consumerName}` },

@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Card, Table, Tag } from "antd";
+import { Card, Tag } from "antd";
 import { LockOutlined, PlusOutlined } from "@ant-design/icons";
 import { useNavigate } from "@tanstack/react-router";
 import { z } from "zod";
@@ -11,6 +11,7 @@ import { PageHeader } from "@/shared/components/page-header";
 import { useCreatePeriod, usePeriods } from "../hooks/use-period-queries";
 import type { PeriodListItem } from "../models/period.model";
 import { MONTHS, nextPeriod } from "../utils/schedule-form";
+import { FitTable } from "@/shared/components/fit-table";
 
 const schema = z.object({
   year: z.number({ error: "Enter the year" }).int().min(2000, "Enter a year").max(2100, "Enter a year"),
@@ -37,7 +38,7 @@ export default function PeriodList() {
         }
       />
       <Card>
-        <Table<PeriodListItem>
+        <FitTable<PeriodListItem>
           rowKey="id" loading={isLoading} dataSource={data ?? []} pagination={{ pageSize: 24, hideOnSinglePage: true }}
           locale={{ emptyText: "No billing periods yet. Add the month you are about to read." }}
           onRow={(row) => ({ onClick: () => navigate({ to: "/periods/$id", params: { id: row.id } }), className: "cursor-pointer" })}

@@ -1,4 +1,4 @@
-import { Card, Table, Tag } from "antd";
+import { Card, Tag } from "antd";
 import { LockOutlined, PlusOutlined } from "@ant-design/icons";
 import { useNavigate } from "@tanstack/react-router";
 import { Button } from "@onepunch/ui/components/button/button";
@@ -8,6 +8,7 @@ import { formatDate } from "@/shared/utils/format";
 import { METHOD_LABEL, SCOPE_LABEL, STATUS_COLOR } from "../constants/label.const";
 import { useRateSets } from "../hooks/use-rate-queries";
 import type { RateSetListItem } from "../models/rate.model";
+import { FitTable } from "@/shared/components/fit-table";
 
 export default function RateList() {
   const navigate = useNavigate();
@@ -25,8 +26,8 @@ export default function RateList() {
         }
       />
       <Card>
-        <Table<RateSetListItem>
-          rowKey="id" loading={isLoading} dataSource={data ?? []} pagination={false} scroll={{ x: "max-content" }}
+        <FitTable<RateSetListItem>
+          rowKey="id" loading={isLoading} dataSource={data ?? []} pagination={false}
           locale={{ emptyText: "No rates yet. Add the tariff before the first bill run." }}
           onRow={(row) => ({ onClick: () => navigate({ to: "/rates/$id", params: { id: row.id } }), className: "cursor-pointer" })}
           columns={[

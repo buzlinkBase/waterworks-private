@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Alert, Card, Input, Modal, Spin, Table, Tag } from "antd";
+import { Alert, Card, Input, Modal, Spin, Tag } from "antd";
 import { CopyOutlined, LockOutlined, UnlockOutlined } from "@ant-design/icons";
 import { useParams } from "@tanstack/react-router";
 import { Button } from "@onepunch/ui/components/button/button";
@@ -9,6 +9,7 @@ import { formatDate } from "@/shared/utils/format";
 import { ScheduleModal } from "../components/schedule-modal";
 import { useCopyForward, usePeriod, useSetLocked } from "../hooks/use-period-queries";
 import type { CopyForwardResult, ZoneScheduleRow } from "../models/period.model";
+import { FitTable } from "@/shared/components/fit-table";
 
 export default function PeriodDetail() {
   const { id } = useParams({ strict: false }) as { id: string };
@@ -62,8 +63,8 @@ export default function PeriodDetail() {
           description={copied.needDates.length ? `No earlier schedule to copy for: ${copied.needDates.join(", ")}. Set their dates by hand.` : undefined} />
       )}
       <Card>
-        <Table<ZoneScheduleRow>
-          rowKey="zoneId" dataSource={period.zones} pagination={false} scroll={{ x: "max-content" }}
+        <FitTable<ZoneScheduleRow>
+          rowKey="zoneId" dataSource={period.zones} pagination={false}
           locale={{ emptyText: "No zones yet. Add zones under Structure first." }}
           columns={[
             { title: "Barangay", dataIndex: "barangayName" },

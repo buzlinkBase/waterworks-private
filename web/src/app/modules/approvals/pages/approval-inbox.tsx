@@ -1,10 +1,11 @@
-import { Card, Table, Tag } from "antd";
+import { Card, Tag } from "antd";
 import { Link } from "@tanstack/react-router";
 import { PageHeader } from "@/shared/components/page-header";
 import { useCurrency } from "@/shared/hooks/use-currency";
 import { formatMoney } from "@/shared/utils/format";
 import { useInbox } from "../hooks/use-approval-queries";
 import type { ApprovalItem } from "../models/approval.model";
+import { FitTable } from "@/shared/components/fit-table";
 
 function waiting(hours: number): string {
   if (hours < 1) return "Just now";
@@ -20,7 +21,7 @@ export default function ApprovalInbox() {
       <PageHeader title="Approvals inbox" subtitle="What is waiting for you to decide: memos, and discount applications. Requests you made yourself are not shown; someone else decides them."
         actions={data && data.overdue > 0 ? <Tag color="red">{data.overdue} overdue</Tag> : undefined} />
       <Card>
-        <Table<ApprovalItem> rowKey={(r) => `${r.type}-${r.id}`} loading={isLoading} dataSource={data?.items ?? []} pagination={{ pageSize: 25, hideOnSinglePage: true }} scroll={{ x: "max-content" }}
+        <FitTable<ApprovalItem> rowKey={(r) => `${r.type}-${r.id}`} loading={isLoading} dataSource={data?.items ?? []} pagination={{ pageSize: 25, hideOnSinglePage: true }}
           locale={{ emptyText: "Nothing is waiting for you." }}
           columns={[
             { title: "What", key: "w", render: (_, r) => (<><strong>{r.title}</strong><br /><span className="text-gray-500">{r.detail}</span></>) },

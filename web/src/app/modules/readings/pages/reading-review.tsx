@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Card, Checkbox, Input, Modal, Select, Table, Typography, notification } from "antd";
+import { Card, Checkbox, Input, Modal, Select, Typography, notification } from "antd";
 import { CheckOutlined, CloseOutlined } from "@ant-design/icons";
 import { Button } from "@onepunch/ui/components/button/button";
 import { PermissionGate } from "@onepunch/ui/components/permission-gate/permission-gate";
@@ -10,6 +10,7 @@ import { FlagTags } from "../components/flag-tags";
 import { StateTag } from "../components/state-tag";
 import { useReadingPeriods, useReadings, useReview } from "../hooks/use-reading-queries";
 import type { ReadingListItem, ReadingQuery, ReadingState, ReviewOutcome } from "../models/reading.model";
+import { FitTable } from "@/shared/components/fit-table";
 
 const STATES: ReadingState[] = ["Entered", "Approved", "Rejected", "Unread"];
 
@@ -58,8 +59,8 @@ export default function ReadingReview() {
             </div>
           </PermissionGate>
         </div>
-        <Table<ReadingListItem>
-          rowKey="id" size="middle" loading={isLoading || isFetching} dataSource={data?.items ?? []} scroll={{ x: "max-content" }}
+        <FitTable<ReadingListItem>
+          rowKey="id" size="middle" loading={isLoading || isFetching} dataSource={data?.items ?? []}
           locale={{ emptyText: "No readings match." }}
           rowSelection={{ selectedRowKeys: selected, onChange: (keys) => setSelected(keys as string[]) }}
           pagination={{

@@ -11,6 +11,7 @@ import { useCurrency } from "@/shared/hooks/use-currency";
 import { formatMoney } from "@/shared/utils/format";
 import { openFile } from "@/shared/utils/open-file";
 import { exportApi } from "@/app/modules/exports/export.api";
+import { FitTable } from "@/shared/components/fit-table";
 
 const ENDPOINT = buildApiUrl(API_PREFIX.waterworks ?? "", "aging");
 
@@ -51,7 +52,7 @@ export default function AgingPage() {
             <Button disabled={draft === null} loading={save.isPending} onClick={async () => { await save.mutateAsync(draft!); setDraft(null); }}>Save buckets</Button>
           </PermissionGate>
         </div>
-        <Table<Row> rowKey="consumerId" size="small" loading={isLoading} dataSource={data?.rows ?? []} pagination={{ pageSize: 25, hideOnSinglePage: true }}
+        <FitTable<Row> rowKey="consumerId" size="small" loading={isLoading} dataSource={data?.rows ?? []} pagination={{ pageSize: 25, hideOnSinglePage: true }}
           columns={[
             { title: "Account", dataIndex: "accountNo" }, { title: "Consumer", dataIndex: "name" }, { title: "Route", dataIndex: "route" },
             ...(data?.buckets ?? []).map((label, i) => ({ title: label, key: label, align: "right" as const, render: (_: unknown, r: Row) => money(r.amounts[i] ?? 0) })),

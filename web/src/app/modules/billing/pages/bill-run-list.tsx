@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Card, Select, Table, Tag } from "antd";
+import { Card, Select, Tag } from "antd";
 import { useNavigate } from "@tanstack/react-router";
 import { PageHeader } from "@/shared/components/page-header";
 import { useCurrency } from "@/shared/hooks/use-currency";
@@ -8,6 +8,7 @@ import { usePeriods } from "@/app/modules/periods/hooks/use-period-queries";
 import { SCOPE_LABEL, STATUS_COLOR } from "../constants/label.const";
 import { useRuns } from "../hooks/use-billing-queries";
 import type { RunSummary } from "../models/billing.model";
+import { FitTable } from "@/shared/components/fit-table";
 
 export default function BillRunList() {
   const navigate = useNavigate();
@@ -22,8 +23,8 @@ export default function BillRunList() {
       <Card>
         <Select allowClear placeholder="All periods" className="mb-4 w-56" value={periodId} onChange={setPeriodId}
           options={(periods ?? []).map((p) => ({ value: p.id, label: p.name }))} />
-        <Table<RunSummary>
-          rowKey="id" loading={isLoading} dataSource={data ?? []} pagination={{ pageSize: 25, hideOnSinglePage: true }} scroll={{ x: "max-content" }}
+        <FitTable<RunSummary>
+          rowKey="id" loading={isLoading} dataSource={data ?? []} pagination={{ pageSize: 25, hideOnSinglePage: true }}
           locale={{ emptyText: "No bills made yet. Start from the Billing cycle." }}
           onRow={(run) => ({ onClick: () => navigate({ to: "/billing/runs/$id", params: { id: run.id } }), className: "cursor-pointer" })}
           columns={[

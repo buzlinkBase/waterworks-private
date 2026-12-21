@@ -12,6 +12,7 @@ import { ApplyModal } from "../components/apply-modal";
 import { FeeModal } from "../components/fee-modal";
 import { useApplications, useFees } from "../hooks/use-application-queries";
 import type { Application, ApplicationStatus, Fee } from "../models/application.model";
+import { FitTable } from "@/shared/components/fit-table";
 
 const STATUS_COLOR: Record<ApplicationStatus, string> = {
   Applied: "gold", Inspected: "blue", Approved: "cyan", Installed: "geekblue", Completed: "green", Rejected: "red", Cancelled: "default",
@@ -50,7 +51,7 @@ function List() {
         <Select allowClear placeholder="Any status" className="w-44" value={status} onChange={(v) => { setStatus(v); setPage(1); }}
           options={[{ value: "Open", label: "In progress" }, ...(["Applied", "Inspected", "Approved", "Installed", "Completed", "Rejected", "Cancelled"] as const).map((s) => ({ value: s, label: s }))]} />
       </div>
-      <Table<Application> rowKey="id" loading={isLoading} dataSource={data?.items ?? []} scroll={{ x: "max-content" }}
+      <FitTable<Application> rowKey="id" loading={isLoading} dataSource={data?.items ?? []}
         pagination={{ current: page, pageSize: 25, total: data?.total ?? 0, onChange: setPage, showSizeChanger: false, hideOnSinglePage: true }}
         locale={{ emptyText: "No applications found." }}
         expandable={{

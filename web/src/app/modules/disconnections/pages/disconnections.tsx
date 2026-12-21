@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Alert, Card, Input, InputNumber, Select, Table, Tabs, Tag, Typography } from "antd";
+import { Alert, Card, Input, InputNumber, Select, Tabs, Tag, Typography } from "antd";
 import { Link } from "@tanstack/react-router";
 import { Button } from "@onepunch/ui/components/button/button";
 import { PermissionGate } from "@onepunch/ui/components/permission-gate/permission-gate";
@@ -10,6 +10,7 @@ import { formatDate, formatMoney } from "@/shared/utils/format";
 import { OrderActions } from "../components/order-actions";
 import { useCandidates, useCreateOrders, useOrders, useRules, useSaveRules } from "../hooks/use-disconnection-queries";
 import type { Candidate, Order, OrderStatus, Rules } from "../models/disconnection.model";
+import { FitTable } from "@/shared/components/fit-table";
 
 const STATUS_COLOR: Record<OrderStatus, string> = {
   Pending: "gold", Approved: "cyan", Disconnected: "red", Reconnecting: "orange", Reconnected: "green", Rejected: "default", Cancelled: "default",
@@ -47,7 +48,7 @@ function List() {
         </Button>
         <Typography.Text type="secondary">{data ? `${data.length} overdue` : ""}</Typography.Text>
       </div>
-      <Table<Candidate> rowKey="consumerId" loading={isLoading} dataSource={data ?? []} scroll={{ x: "max-content" }} pagination={{ pageSize: 50, hideOnSinglePage: true }}
+      <FitTable<Candidate> rowKey="consumerId" loading={isLoading} dataSource={data ?? []} pagination={{ pageSize: 50, hideOnSinglePage: true }}
         locale={{ emptyText: "Nobody is past a disconnection date with a bill unpaid." }}
         rowSelection={{ selectedRowKeys: selected, onChange: (keys) => setSelected(keys as string[]) }}
         columns={[
@@ -75,7 +76,7 @@ function Orders() {
         <Select allowClear placeholder="Any status" className="w-44" value={status} onChange={(v) => { setStatus(v); setPage(1); }}
           options={[{ value: "Open", label: "In progress" }, ...(["Pending", "Approved", "Disconnected", "Reconnecting", "Reconnected", "Rejected", "Cancelled"] as const).map((s) => ({ value: s, label: s }))]} />
       </div>
-      <Table<Order> rowKey="id" loading={isLoading} dataSource={data?.items ?? []} scroll={{ x: "max-content" }}
+      <FitTable<Order> rowKey="id" loading={isLoading} dataSource={data?.items ?? []}
         pagination={{ current: page, pageSize: 25, total: data?.total ?? 0, onChange: setPage, showSizeChanger: false, hideOnSinglePage: true }}
         locale={{ emptyText: "No work orders found." }}
         columns={[

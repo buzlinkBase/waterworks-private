@@ -1,9 +1,10 @@
-import { Card, Table, Tag } from "antd";
+import { Card, Tag } from "antd";
 import { PageHeader } from "@/shared/components/page-header";
 import { useCurrency } from "@/shared/hooks/use-currency";
 import { formatDate, formatMoney } from "@/shared/utils/format";
 import { useSessions } from "../hooks/use-cashiering-queries";
 import type { Session } from "../models/cashiering.model";
+import { FitTable } from "@/shared/components/fit-table";
 
 export default function Sessions() {
   const currency = useCurrency();
@@ -13,7 +14,7 @@ export default function Sessions() {
     <>
       <PageHeader title="Cash sessions" subtitle="Each cashier's drawer, from opening to closing: what it should hold against what was counted." />
       <Card>
-        <Table<Session> rowKey="id" loading={isLoading} dataSource={data ?? []} scroll={{ x: "max-content" }} pagination={{ pageSize: 25, hideOnSinglePage: true }}
+        <FitTable<Session> rowKey="id" loading={isLoading} dataSource={data ?? []} pagination={{ pageSize: 25, hideOnSinglePage: true }}
           locale={{ emptyText: "No sessions yet." }}
           columns={[
             { title: "Date", dataIndex: "businessDate", render: formatDate },

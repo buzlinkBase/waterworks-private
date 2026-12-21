@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Alert, Button, Card, Dropdown, Input, Progress, Select, Spin, Table, Typography } from "antd";
+import { Alert, Button, Card, Dropdown, Input, Progress, Select, Spin, Typography } from "antd";
 import type { InputRef } from "antd";
 import { LockOutlined } from "@ant-design/icons";
 import { PageHeader } from "@/shared/components/page-header";
@@ -9,6 +9,7 @@ import { StateTag } from "../components/state-tag";
 import { useCapture, useReadingPeriods, useReadingRoutes, useSheet } from "../hooks/use-reading-queries";
 import type { CaptureOutcome, ReadingState, SheetRow } from "../models/reading.model";
 import { consumptionOf, liveFlags, parseReading, UNREAD_REASONS } from "../utils/reading-math";
+import { FitTable } from "@/shared/components/fit-table";
 
 type RowState = Partial<SheetRow> & { error?: string | null };
 
@@ -105,8 +106,8 @@ export default function ReadingEntry() {
         <>
           {locked && <Alert className="mb-4" type="info" showIcon icon={<LockOutlined />} message={`${sheet?.period.name} is locked: readings can't be changed.`} />}
           <Card>
-            <Table<SheetRow>
-              rowKey="consumerId" size="small" loading={isFetching && !isLoading} dataSource={rows} pagination={false} scroll={{ x: "max-content" }}
+            <FitTable<SheetRow>
+              rowKey="consumerId" size="small" loading={isFetching && !isLoading} dataSource={rows} pagination={false}
               locale={{ emptyText: "No active consumer on this route." }}
               columns={[
                 { title: "#", dataIndex: "sequence", width: 50 },

@@ -11,6 +11,7 @@ import { useCurrency } from "@/shared/hooks/use-currency";
 import { formatDate, formatMoney } from "@/shared/utils/format";
 import { openFile } from "@/shared/utils/open-file";
 import { usePeriods } from "@/app/modules/periods/hooks/use-period-queries";
+import { FitTable } from "@/shared/components/fit-table";
 
 const ENDPOINT = buildApiUrl(API_PREFIX.waterworks ?? "", "reports");
 
@@ -79,7 +80,7 @@ export default function ReportsPage() {
         {error && <Alert className="mb-4" type="error" showIcon message="The report could not be made." />}
         {info?.needsPeriod && !periodId && <Alert type="warning" showIcon message="Choose a billing period to see this report." />}
         {data && (
-          <Table
+          <FitTable
             size="small" loading={isFetching} pagination={{ pageSize: 50, hideOnSinglePage: true }} rowKey={(_, i) => String(i)} dataSource={data.rows}
             title={() => <strong>{data.title} · {data.subtitle}</strong>}
             columns={data.columns.map((column, i) => ({
