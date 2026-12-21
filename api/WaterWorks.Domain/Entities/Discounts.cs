@@ -66,6 +66,7 @@ public class DiscountEnrollment : BaseEntity
     public DateOnly? ValidTo { get; set; }
 
     public string? Notes { get; set; }
+    public Guid? RequestedByUserId { get; set; }
     public string RequestedBy { get; set; } = string.Empty;
 
     public DateTime? DecidedAt { get; set; }

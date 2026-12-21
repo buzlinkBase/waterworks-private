@@ -1,4 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
+using WaterWorks.Core.Approvals;
 using Onepunch.Common.Lib.Security;
 using Onepunch.Common.Web.Authorization;
 using WaterWorks.Core.Adjustments;
@@ -31,7 +33,7 @@ public class AdjustmentsController(IAdjustmentService adjustments) : ControllerB
     public async Task<ActionResult<AdjustmentDto>> Cancel(Guid id, CancellationToken token) => Ok(await adjustments.CancelAsync(id, token));
 
     [HttpPost("{id:guid}/approve"), RequirePermission("waterworks:Adjustment:Approve")]
-    public async Task<ActionResult<AdjustmentDto>> Approve(Guid id, CancellationToken token) => Ok(await adjustments.ApproveAsync(id, token, User.HasAnyPermission("waterworks:Adjustment:ApproveLarge")));
+    public async Task<ActionResult<AdjustmentDto>> Approve(Guid id, [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] ApprovalNote? body, CancellationToken token) => Ok(await adjustments.ApproveAsync(id, token, body?.Note));
 
     [HttpPost("{id:guid}/reject"), RequirePermission("waterworks:Adjustment:Approve")]
     public async Task<ActionResult<AdjustmentDto>> Reject(Guid id, AdjustmentDecision request, CancellationToken token) => Ok(await adjustments.RejectAsync(id, request, token));

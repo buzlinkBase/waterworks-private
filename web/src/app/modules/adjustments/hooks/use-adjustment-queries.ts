@@ -21,6 +21,6 @@ function useAdjustmentMutation<TVars, TResult>(run: (vars: TVars) => Promise<TRe
 }
 
 export const useRequestAdjustment = () => useAdjustmentMutation((body: AdjustmentRequest) => adjustmentApi.request(body));
-export const useApproveAdjustment = () => useAdjustmentMutation((id: string) => adjustmentApi.approve(id));
+export const useApproveAdjustment = () => useAdjustmentMutation((v: { id: string; note: string | null }) => adjustmentApi.approve(v.id, v.note));
 export const useRejectAdjustment = () => useAdjustmentMutation((v: { id: string; reason: string }) => adjustmentApi.reject(v.id, v.reason));
 export const useCancelAdjustment = () => useAdjustmentMutation((id: string) => adjustmentApi.cancel(id));

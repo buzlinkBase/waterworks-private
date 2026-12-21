@@ -1,3 +1,4 @@
+import type { ApprovalInfo } from "@/app/modules/approvals/models/approval.model";
 import type { PagedResult } from "@/shared/models/paged-result.model";
 
 export type MemoKind = "Credit" | "Debit";
@@ -7,7 +8,7 @@ export type AdjustmentStatus = "Pending" | "PartlyApproved" | "Approved" | "Reje
 export interface Adjustment {
   id: string; consumerId: string; accountNo: string; consumerName: string; billId: string | null; billNumber: string | null;
   kind: MemoKind; category: Category; amount: number; reason: string; status: AdjustmentStatus; memoNumber: string | null;
-  requestedBy: string; requestedAt: string; decidedBy: string | null; decidedAt: string | null; decisionReason: string | null; entryDate: string | null; isMine: boolean; requiresSecondApproval: boolean; firstApprovedBy: string | null;
+  requestedBy: string; requestedAt: string; decidedBy: string | null; decidedAt: string | null; decisionReason: string | null; entryDate: string | null; isMine: boolean; requiresSecondApproval: boolean; firstApprovedBy: string | null; approval: ApprovalInfo | null;
 }
 export type AdjustmentPage = PagedResult<Adjustment>;
 export interface AdjustmentQuery { search?: string; status?: AdjustmentStatus; kind?: MemoKind; page: number; pageSize: number }

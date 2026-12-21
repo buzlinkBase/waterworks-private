@@ -1,4 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
+using WaterWorks.Core.Approvals;
 using Onepunch.Common.Web.Authorization;
 using WaterWorks.Core.Common;
 using WaterWorks.Core.Disconnections;
@@ -33,7 +35,7 @@ public class DisconnectionsController(IDisconnectionService disconnections) : Co
     public async Task<ActionResult<OrderDto>> Get(Guid id, CancellationToken token) => Ok(await disconnections.GetAsync(id, token));
 
     [HttpPost("orders/{id:guid}/approve"), RequirePermission("waterworks:Disconnection:Approve")]
-    public async Task<ActionResult<OrderDto>> Approve(Guid id, CancellationToken token) => Ok(await disconnections.ApproveAsync(id, token));
+    public async Task<ActionResult<OrderDto>> Approve(Guid id, [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] ApprovalNote? body, CancellationToken token) => Ok(await disconnections.ApproveAsync(id, token, body?.Note));
 
     [HttpPost("orders/{id:guid}/reject"), RequirePermission("waterworks:Disconnection:Approve")]
     public async Task<ActionResult<OrderDto>> Reject(Guid id, DecisionRequest request, CancellationToken token) => Ok(await disconnections.RejectAsync(id, request, token));

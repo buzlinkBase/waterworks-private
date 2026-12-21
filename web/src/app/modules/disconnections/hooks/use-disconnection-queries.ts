@@ -21,7 +21,7 @@ function useDisconnectionMutation<TVars, TResult>(run: (vars: TVars) => Promise<
 
 export const useSaveRules = () => useDisconnectionMutation((body: Rules) => disconnectionApi.saveRules(body));
 export const useCreateOrders = () => useDisconnectionMutation((v: { ids: string[]; notes: string | null }) => disconnectionApi.create(v.ids, v.notes));
-export const useApproveOrder = () => useDisconnectionMutation((id: string) => disconnectionApi.approve(id));
+export const useApproveOrder = () => useDisconnectionMutation((v: { id: string; note: string | null }) => disconnectionApi.approve(v.id, v.note));
 export const useRejectOrder = () => useDisconnectionMutation((v: { id: string; reason: string }) => disconnectionApi.reject(v.id, v.reason));
 export const useCancelOrder = () => useDisconnectionMutation((id: string) => disconnectionApi.cancel(id));
 export const useDisconnect = () => useDisconnectionMutation((v: { id: string; on: string | null; finalReading: number | null }) => disconnectionApi.disconnect(v.id, v));

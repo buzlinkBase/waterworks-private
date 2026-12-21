@@ -3,6 +3,7 @@ import { Checkbox, DatePicker, Form, Input, Modal, Space } from "antd";
 import dayjs from "dayjs";
 import { Button } from "@onepunch/ui/components/button/button";
 import { PermissionGate } from "@onepunch/ui/components/permission-gate/permission-gate";
+import { DecisionButtons } from "@/app/modules/approvals/components/decision-buttons";
 import { useApprove, useReject, useRenew, useRevoke, useSetDocuments } from "../hooks/use-discount-queries";
 import type { Enrollment } from "../models/discount.model";
 
@@ -20,7 +21,7 @@ export function EnrollmentActions({ enrollment: e }: { enrollment: Enrollment })
           <PermissionGate permission="waterworks:Discount:Request"><Button size="small" onClick={() => setMode("documents")}>Documents</Button></PermissionGate>
         )}
         <PermissionGate permission="waterworks:Discount:Approve">
-          {e.status === "Pending" && <><Button size="small" type="primary" onClick={() => setMode("approve")}>Approve</Button><Button size="small" danger onClick={() => setMode("reject")}>Reject</Button></>}
+          {e.status === "Pending" && <DecisionButtons approval={e.approval} ownForm onApprove={() => setMode("approve")} onReject={() => setMode("reject")} />}
           {(e.status === "Approved" || e.status === "Expired") && <Button size="small" onClick={() => setMode("renew")}>Renew</Button>}
           {(e.status === "Approved" || e.status === "Expired") && <Button size="small" danger onClick={() => setMode("revoke")}>Revoke</Button>}
         </PermissionGate>
@@ -52,14 +53,17 @@ function ApproveModal({ enrollment: e, open, onClose }: ModalProps) {
   const approve = useApprove();
   const [from, setFrom] = useState<dayjs.Dayjs | null>(null);
   const [to, setTo] = useState<dayjs.Dayjs | null>(null);
+  const [note, setNote] = useState("");
+  const noteMissing = !!e.approval?.noteRequired && !note.trim();
   return (
-    <Modal open={open} title={`Approve ${e.typeName} for ${e.consumerName}`} okText="Approve" onCancel={onClose} afterClose={() => { setFrom(null); setTo(null); }}
-      okButtonProps={{ disabled: e.missingDocuments.length > 0, loading: approve.isPending }}
-      onOk={async () => { await approve.mutateAsync({ id: e.id, validFrom: from?.format("YYYY-MM-DD") ?? null, validTo: to?.format("YYYY-MM-DD") ?? null }); onClose(); }}>
+    <Modal open={open} title={`Approve ${e.typeName} for ${e.consumerName}`} okText="Approve" onCancel={onClose} afterClose={() => { setFrom(null); setTo(null); setNote(""); }}
+      okButtonProps={{ disabled: e.missingDocuments.length > 0 || noteMissing, loading: approve.isPending }}
+      onOk={async () => { await approve.mutateAsync({ id: e.id, validFrom: from?.format("YYYY-MM-DD") ?? null, validTo: to?.format("YYYY-MM-DD") ?? null, note: note.trim() || null }); onClose(); }}>
       {e.missingDocuments.length > 0 && <p className="text-red-600">Not on file yet: {e.missingDocuments.join(", ")}.</p>}
       <Form layout="vertical">
         <Form.Item label="Starts" extra="Today if left empty."><DatePicker className="w-full" value={from} onChange={setFrom} /></Form.Item>
         <Form.Item label="Renewal date" extra="Counted from the start by the discount's validity if left empty."><DatePicker className="w-full" value={to} onChange={setTo} /></Form.Item>
+        <Form.Item label="Note" extra={e.approval?.noteRequired ? "Required for this step." : undefined}><Input.TextArea rows={2} maxLength={500} value={note} onChange={(ev) => setNote(ev.target.value)} /></Form.Item>
       </Form>
     </Modal>
   );

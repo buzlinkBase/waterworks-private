@@ -1,3 +1,4 @@
+import type { ApprovalInfo } from "@/app/modules/approvals/models/approval.model";
 import type { PagedResult } from "@/shared/models/paged-result.model";
 
 export type ApplicationStatus = "Applied" | "Inspected" | "Approved" | "Installed" | "Completed" | "Rejected" | "Cancelled";
@@ -9,7 +10,7 @@ export interface ApplicationFee { description: string; amount: number; isDeposit
 export interface Application {
   id: string; applicationNumber: string; status: ApplicationStatus; applicantName: string; address: string | null; contactNo: string | null; email: string | null;
   classificationId: string; classificationName: string; routeId: string; routeName: string; requestedMeterSize: string | null; notes: string | null;
-  requestedBy: string; requestedAt: string; isMine: boolean;
+  requestedBy: string; requestedAt: string; isMine: boolean; approval: ApprovalInfo | null;
   inspectedOn: string | null; inspectedBy: string | null; inspectionPassed: boolean | null; inspectionNotes: string | null; latitude: number | null; longitude: number | null;
   decidedBy: string | null; decidedAt: string | null; decisionReason: string | null;
   consumerId: string | null; accountNo: string | null; meterId: string | null; meterNo: string | null; installedOn: string | null; initialReading: number | null;

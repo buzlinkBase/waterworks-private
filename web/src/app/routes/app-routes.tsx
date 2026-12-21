@@ -8,6 +8,7 @@ import {
   redirect,
 } from "@tanstack/react-router";
 import { authStorage } from "@onepunch/core/auth/auth-storage";
+import { APPROVE_PERMISSIONS } from "@/app/modules/approvals/models/approval.model";
 import { MainLayout } from "@/app/layouts/main-layout/main-layout";
 import { ensureSignedIn, leaveForAdmin } from "./sign-in";
 import { NotFoundPage } from "./not-found-page";
@@ -37,7 +38,8 @@ const DisputesPage = lazy(() => import("@/app/modules/disputes/disputes"));
 const AgingPage = lazy(() => import("@/app/modules/aging/aging"));
 const AdjustmentsPage = lazy(() => import("@/app/modules/adjustments/pages/adjustments"));
 const ApprovalInboxPage = lazy(() => import("@/app/modules/approvals/pages/approval-inbox"));
-const ApprovalRulesPage = lazy(() => import("@/app/modules/approvals/pages/approval-rules"));
+const ApprovalWorkflowsPage = lazy(() => import("@/app/modules/approvals/pages/approval-workflows"));
+const ApprovalDelegationsPage = lazy(() => import("@/app/modules/approvals/pages/approval-delegations"));
 const ApplicationsPage = lazy(() => import("@/app/modules/applications/pages/applications"));
 const DisconnectionsPage = lazy(() => import("@/app/modules/disconnections/pages/disconnections"));
 const Counter = lazy(() => import("@/app/modules/cashiering/pages/counter"));
@@ -82,12 +84,12 @@ const layoutRoute = createRoute({
 });
 
 /** A page of the main layout: lazily loaded, behind the permission its menu entry names. */
-function page(path: string, Component: React.ComponentType, permission?: string) {
+function page(path: string, Component: React.ComponentType, permission?: string | string[]) {
   return createRoute({
     getParentRoute: () => layoutRoute,
     path,
     beforeLoad: () => {
-      if (permission && !authStorage.hasAnyPermission(permission)) throw redirect({ to: "/home" });
+      if (permission && !authStorage.hasAnyPermission(...[permission].flat())) throw redirect({ to: "/home" });
     },
     component: () => (
       <Suspense fallback={<PageLoading />}>
@@ -124,8 +126,9 @@ const surchargesRoute = page("surcharges", SurchargesPage, "waterworks:Rates:Vie
 const disputesRoute = page("disputes", DisputesPage, "waterworks:Dispute:View");
 const agingRoute = page("aging", AgingPage, "waterworks:Ledger:View");
 const adjustmentsRoute = page("adjustments", AdjustmentsPage, "waterworks:Adjustment:View");
-const approvalInboxRoute = page("approvals/inbox", ApprovalInboxPage, "waterworks:Adjustment:Approve");
-const approvalRulesRoute = page("approvals/rules", ApprovalRulesPage, "waterworks:Location Settings:View");
+const approvalInboxRoute = page("approvals/inbox", ApprovalInboxPage, APPROVE_PERMISSIONS);
+const approvalWorkflowsRoute = page("approvals/workflows", ApprovalWorkflowsPage, "waterworks:Location Settings:View");
+const approvalDelegationsRoute = page("approvals/delegations", ApprovalDelegationsPage, [...APPROVE_PERMISSIONS, "waterworks:Location Settings:View"]);
 const applicationsRoute = page("applications", ApplicationsPage, "waterworks:Service Application:View");
 const disconnectionsRoute = page("disconnections", DisconnectionsPage, "waterworks:Disconnection:View");
 const counterRoute = page("cashiering/counter", Counter, "waterworks:Cashiering:Receive");
@@ -184,7 +187,7 @@ const routeTree = rootRoute.addChildren([
     metersRoute, importRoute,
     ratesRoute, rateNewRoute, rateDetailRoute, periodsRoute, periodDetailRoute, readingEntryRoute, readingReviewRoute,
     billingCycleRoute, billRunsRoute, billRunRoute, billLayoutRoute,
-    disconnectionsRoute, applicationsRoute, approvalInboxRoute, approvalRulesRoute, adjustmentsRoute, disputesRoute, agingRoute, surchargesRoute, reportsRoute, discountsRoute, penaltiesRoute, counterRoute, paymentsRoute, sessionsRoute, collectionsRoute,
+    disconnectionsRoute, applicationsRoute, approvalInboxRoute, approvalWorkflowsRoute, approvalDelegationsRoute, adjustmentsRoute, disputesRoute, agingRoute, surchargesRoute, reportsRoute, discountsRoute, penaltiesRoute, counterRoute, paymentsRoute, sessionsRoute, collectionsRoute,
   ]),
 ]);
 

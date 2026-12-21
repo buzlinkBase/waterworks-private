@@ -24,7 +24,7 @@ export const useSaveFee = () => useApplicationMutation((v: { id?: string; body: 
 export const useApply = () => useApplicationMutation((body: ApplyRequest) => applicationApi.apply(body));
 export const useCancelApplication = () => useApplicationMutation((id: string) => applicationApi.cancel(id));
 export const useInspect = () => useApplicationMutation((v: { id: string; body: InspectRequest }) => applicationApi.inspect(v.id, v.body));
-export const useApproveApplication = () => useApplicationMutation((id: string) => applicationApi.approve(id));
+export const useApproveApplication = () => useApplicationMutation((v: { id: string; note: string | null }) => applicationApi.approve(v.id, v.note));
 export const useRejectApplication = () => useApplicationMutation((v: { id: string; reason: string }) => applicationApi.reject(v.id, v.reason));
 export const useInstall = () => useApplicationMutation((v: { id: string; body: InstallRequest }) => applicationApi.install(v.id, v.body));
 export const useActivate = () => useApplicationMutation((id: string) => applicationApi.activate(id));

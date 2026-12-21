@@ -256,7 +256,7 @@ Rules: `decimal` money, line-level away-from-zero rounding, `DateOnly`, one read
 ## 22. Phase 10 as built — Slice 2, step 4: approvals (M1.7, M1.15, in part)
 
 **Built**
-- **Second approval for large memos.** Location rule `approvals.second-approval-amount` (0 = off). A credit or debit memo at or above it is marked at request time as needing two approvals. The first (permission `Adjustment:Approve`) moves it to **PartlyApproved**; the second must be a different person, not the requester, holding the new permission `Adjustment:ApproveLarge`, and only then is the memo numbered and written to the ledger. Reject and cancel work in both waiting states; a partly approved memo's credit still counts against its bill's cap.
+- *(Replaced by approval workflows, see the last section.)* **Second approval for large memos.** Location rule `approvals.second-approval-amount` (0 = off). A credit or debit memo at or above it is marked at request time as needing two approvals. The first (permission `Adjustment:Approve`) moves it to **PartlyApproved**; the second must be a different person, not the requester, holding the new permission `Adjustment:ApproveLarge`, and only then is the memo numbered and written to the ledger. Reject and cancel work in both waiting states; a partly approved memo's credit still counts against its bill's cap.
 - **Approvals inbox** (`GET api/v1/approvals/inbox`, Approvals → Inbox): everything waiting for the caller's decision across memos and discount applications, filtered by what the caller may decide (their own requests, and a second approval they cannot give, are left out), oldest and overdue first, with the step needed ("First approval", "Second approval", "Approval"), the waiting time and the link to the page.
 - **Reminder time** `approvals.reminder-hours` (default 48): a request that waited longer is marked overdue in the inbox. The inbox refreshes every minute.
 - **Approval rules page** (Approvals → Approval rules, follows Location Settings View/Edit).
@@ -347,3 +347,16 @@ Still needing a decision or a provider: notifications, payment gateway, mobile r
 - Dates default to the current month; at most a year; a period report asks for a period.
 - 349 API tests pass; web typecheck and build pass.
 - Left for later reports: dashboard (`Dashboard:View`), map, ageing is its own page (slice 3).
+
+## Approval workflows — as built (M1.7, M1.15)
+
+- **Workflows** per kind of request (memos, discounts, new connections, disconnections), from a minimum amount (not discounts); the highest matching one wins. Ordered steps, each with approvers (role, person, or anyone with the Approve / ApproveLarge permission), approvals needed, a note requirement, reminders and escalation. Without a workflow, one approval by someone with the permission.
+- **A workflow narrows who may decide, never grants it:** approvers need the kind's Approve permission. Nobody approves their own request, or two steps of the same one.
+- **"Let Owners and Admins decide any approval step"** (location setting, off by default): they may approve or reject any step, their own requests included; it completes the step and is recorded as an override. Admin still needs the permission.
+- **Discount enrollments** can no longer be approved by the person who made them.
+- **Delegations** for a range of days; **Reassign** by Owner/Admin (to themselves only with the setting on).
+- **Emails** to approvers and requester go to NotificationApi's approval queue directly (not published, so HRIS's push worker never sees them). No broker configured: no emails. Reminders are swept hourly by the API.
+- **Member names, emails and roles** come from TenantApi `GET api/v1/internal/members/tenants/{id}` (API key).
+- The old second-approval amount became a two-step "Large memos" workflow in migration `ApprovalWorkflows`.
+- A workflow with waiting requests can only be switched off.
+- **Not built:** parallel approver groups, conditions other than amount, approval of readings, rate changes, disputes, discount renewal or revocation.

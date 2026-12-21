@@ -3,6 +3,7 @@ import { Checkbox, DatePicker, Form, Input, InputNumber, Modal, Radio, Select, S
 import dayjs from "dayjs";
 import { Button } from "@onepunch/ui/components/button/button";
 import { PermissionGate } from "@onepunch/ui/components/permission-gate/permission-gate";
+import { DecisionButtons } from "@/app/modules/approvals/components/decision-buttons";
 import { useMeters } from "@/app/modules/meters/hooks/use-meter-queries";
 import { useActivate, useApproveApplication, useCancelApplication, useInspect, useInstall, useRejectApplication } from "../hooks/use-application-queries";
 import type { Application } from "../models/application.model";
@@ -20,8 +21,8 @@ export function ApplicationActions({ application: a }: { application: Applicatio
     <>
       <Space size="small" wrap>
         {a.status === "Applied" && <PermissionGate permission="waterworks:Service Application:Inspect"><Button size="small" type="primary" onClick={() => setMode("inspect")}>Inspect</Button></PermissionGate>}
-        {a.status === "Inspected" && !a.isMine && <PermissionGate permission="waterworks:Service Application:Approve"><Button size="small" type="primary" loading={approve.isPending} onClick={() => approve.mutate(a.id)}>Approve</Button></PermissionGate>}
-        {(a.status === "Applied" || a.status === "Inspected") && <PermissionGate permission="waterworks:Service Application:Approve"><Button size="small" danger onClick={() => setMode("reject")}>Reject</Button></PermissionGate>}
+        {a.status === "Inspected" && <PermissionGate permission="waterworks:Service Application:Approve"><DecisionButtons approval={a.approval} loading={approve.isPending} onApprove={(note) => approve.mutate({ id: a.id, note })} onReject={() => setMode("reject")} /></PermissionGate>}
+        {a.status === "Applied" && <PermissionGate permission="waterworks:Service Application:Approve"><Button size="small" danger onClick={() => setMode("reject")}>Reject</Button></PermissionGate>}
         {a.status === "Approved" && a.feesPaid && <PermissionGate permission="waterworks:Service Application:Install"><Button size="small" type="primary" onClick={() => setMode("install")}>Install meter</Button></PermissionGate>}
         {a.status === "Installed" && <PermissionGate permission="waterworks:Service Application:Install"><Button size="small" type="primary" loading={activate.isPending} onClick={() => activate.mutate(a.id)}>Activate</Button></PermissionGate>}
         {(a.status === "Applied" || a.status === "Inspected") && <PermissionGate permission="waterworks:Service Application:Create"><Button size="small" onClick={() => cancel.mutate(a.id)}>Cancel</Button></PermissionGate>}

@@ -16,7 +16,7 @@ public class MySqlDiscountSmokeTests
         var ana = await l.AddConsumerAsync("Ana Reyes", await l.AddRouteAsync());
         var type = await l.Discounts.SaveTypeAsync(null, new DiscountTypeRequest("SENIOR", "Senior citizen", WaterWorks.Domain.Entities.DiscountMethod.Percent, 5m, 30m, ["ID"], 12, true), default);
 
-        var e = await l.Discounts.EnrollAsync(new EnrollRequest(ana.Id, type.Id, ["ID"], null), default);
+        var e = await l.EnrollByClerkAsync(new EnrollRequest(ana.Id, type.Id, ["ID"], null), default);
         var approved = await l.Discounts.ApproveAsync(e.Id, new ApproveRequest(null, null), default);
 
         approved.Status.Should().Be("Approved");

@@ -5,6 +5,7 @@ import { PermissionGate } from "@onepunch/ui/components/permission-gate/permissi
 import { PageHeader } from "@/shared/components/page-header";
 import { useCurrency } from "@/shared/hooks/use-currency";
 import { formatMoney } from "@/shared/utils/format";
+import { DecisionButtons } from "@/app/modules/approvals/components/decision-buttons";
 import { RequestModal } from "../components/request-modal";
 import { useAdjustments, useApproveAdjustment, useCancelAdjustment, useRejectAdjustment } from "../hooks/use-adjustment-queries";
 import { CATEGORY_LABEL, type Adjustment, type AdjustmentStatus, type MemoKind } from "../models/adjustment.model";
@@ -28,13 +29,13 @@ export default function Adjustments() {
 
   return (
     <>
-      <PageHeader title="Adjustments" subtitle="Credit and debit memos. A bill is never edited: a correction is a numbered memo that someone other than the requester approves."
+      <PageHeader title="Adjustments" subtitle="Credit and debit memos. A bill is never edited: a correction is a numbered memo that takes effect once approved."
         actions={<PermissionGate permission="waterworks:Adjustment:Request"><Button type="primary" onClick={() => setAsking(true)}>New memo</Button></PermissionGate>} />
       <Card>
         <div className="mb-4 flex flex-wrap gap-2">
           <Input.Search allowClear className="w-64" placeholder="Name, account or memo number" onSearch={(v) => { setSearch(v); setPage(1); }} />
           <Select allowClear placeholder="Any status" className="w-36" value={status} onChange={(v) => { setStatus(v); setPage(1); }}
-            options={(["Pending", "PartlyApproved", "Approved", "Rejected", "Cancelled"] as const).map((s) => ({ value: s, label: s === "PartlyApproved" ? "Needs second approval" : s }))} />
+            options={(["Pending", "PartlyApproved", "Approved", "Rejected", "Cancelled"] as const).map((s) => ({ value: s, label: s === "PartlyApproved" ? "Needs next approval" : s }))} />
           <Select allowClear placeholder="Credit or debit" className="w-36" value={kind} onChange={(v) => { setKind(v); setPage(1); }}
             options={[{ value: "Credit", label: "Credit memos" }, { value: "Debit", label: "Debit memos" }]} />
         </div>
@@ -49,17 +50,15 @@ export default function Adjustments() {
             { title: "Bill", dataIndex: "billNumber", render: (v: string | null) => v ?? "—" },
             { title: "Amount", dataIndex: "amount", align: "right", render: (v: number) => formatMoney(v, currency) },
             { title: "Reason", dataIndex: "reason", ellipsis: true, width: 240, render: (v: string, r) => <Tooltip title={r.decisionReason ? `${v} (declined: ${r.decisionReason})` : v}>{v}</Tooltip> },
-            { title: "Status", dataIndex: "status", render: (v: AdjustmentStatus, r) => <Tag color={STATUS_COLOR[v]} title={r.firstApprovedBy ? `First approved by ${r.firstApprovedBy}` : undefined}>{v === "PartlyApproved" ? "Needs second approval" : v}</Tag> },
+            { title: "Status", dataIndex: "status", render: (v: AdjustmentStatus, r) => <Tag color={STATUS_COLOR[v]} title={r.firstApprovedBy ? `First approved by ${r.firstApprovedBy}` : undefined}>{v === "PartlyApproved" ? "Needs next approval" : v}</Tag> },
             { title: "Asked by", dataIndex: "requestedBy" },
             {
               title: "", key: "a", render: (_, r) => r.status !== "Pending" && r.status !== "PartlyApproved" ? null : (
-                <span className="flex gap-2">
-                  {r.isMine
-                    ? <PermissionGate permission="waterworks:Adjustment:Request"><Button size="small" onClick={() => cancel.mutate(r.id)}>Cancel request</Button></PermissionGate>
-                    : <PermissionGate permission="waterworks:Adjustment:Approve">
-                        <Button size="small" type="primary" loading={approve.isPending} onClick={() => approve.mutate(r.id)}>Approve</Button>
-                        <Button size="small" danger onClick={() => setRejecting(r)}>Reject</Button>
-                      </PermissionGate>}
+                <span className="flex flex-wrap items-center gap-2">
+                  {r.isMine && <PermissionGate permission="waterworks:Adjustment:Request"><Button size="small" onClick={() => cancel.mutate(r.id)}>Cancel request</Button></PermissionGate>}
+                  <PermissionGate permission="waterworks:Adjustment:Approve">
+                    <DecisionButtons approval={r.approval} loading={approve.isPending} onApprove={(note) => approve.mutate({ id: r.id, note })} onReject={() => setRejecting(r)} />
+                  </PermissionGate>
                 </span>
               ),
             },

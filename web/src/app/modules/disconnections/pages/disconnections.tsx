@@ -39,7 +39,7 @@ function List() {
   const [notes, setNotes] = useState("");
   return (
     <Card>
-      <Alert className="mb-4" type="info" showIcon message="Choose who to put forward. A different person approves the work order; nobody is cut until the crew marks it done." />
+      <Alert className="mb-4" type="info" showIcon message="Choose who to put forward. The work order is approved first; nobody is cut until the crew marks it done." />
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <Input className="w-72" placeholder="Note for the work orders (optional)" maxLength={500} value={notes} onChange={(e) => setNotes(e.target.value)} />
         <Button type="primary" disabled={selected.length === 0} loading={create.isPending}

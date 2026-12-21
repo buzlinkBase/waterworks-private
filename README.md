@@ -15,6 +15,8 @@ docs/  the plan
 4. Web: `cd web && cp .env.example .env && pnpm install && pnpm dev` (http://localhost:5175). Sign-in, company choice, users and roles are the Admin app's pages (5174).
 5. Switch the product on for an account: in the console, override `waterworks.core` = true (or put the account on a plan that includes it).
 
+Approval emails need `RabbitMqSettings:Uri` in the API settings (see the example file); without it none are sent. Approver names and roles come from TenantApi, so `ApiServices:TenantServiceApiKey` must be set.
+
 ## Tests and checks
 - API: `dotnet test api/WaterWorks.slnx` (in-memory database). To also run the real-MySQL test, set `WATERWORKS_TEST_MYSQL` to a server connection string without a database, e.g. `server=127.0.0.1;port=3315;user=root;pwd=...`; it creates and drops its own database.
 - Web: `cd web && pnpm typecheck && pnpm test:run && pnpm build`
@@ -28,6 +30,12 @@ One-time setup:
 2. On the Droplet: `~/waterworks-api/` with `api/docker-compose.yml` and a `.env` filled in from `api/.env.example`.
 3. MySQL: a `waterworks` database and a user with rights on it.
 4. An HTTPS reverse proxy to port 8090 (Vercel pages cannot call a plain http API), and that address as the web app's API URL in Vercel.
+
+### Releasing approval workflows
+1. Deploy TenantApi first (it serves the member list).
+2. Add `RabbitMqSettings__Uri` to the Droplet's `.env`.
+3. Deploy the API: the `ApprovalWorkflows` migration runs on start and turns each second-approval amount into a two-step memo workflow.
+4. Deploy the web app.
 
 ## Platform libraries
 The API builds against the TenantStore shared libraries, from the git submodule at `api/tenantstore` (as in hrms-api): run `git submodule update --init` after cloning. Without it, `api/Directory.Build.props` falls back to the local checkout at `../../../hris/api/tenant`; override with `-p:TenantStoreDir=...` or `api/Directory.Build.local.props`.

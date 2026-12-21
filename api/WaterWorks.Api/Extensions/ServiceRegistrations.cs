@@ -12,6 +12,7 @@ using Onepunch.Common.Web.Authorization;
 using StackExchange.Redis;
 using WaterWorks.Api.Exceptions;
 using WaterWorks.Api.Filters;
+using WaterWorks.Api.Notifications;
 using WaterWorks.Api.Providers;
 using WaterWorks.Core;
 using WaterWorks.Infrastructure;
@@ -62,10 +63,12 @@ public static class ServiceRegistrations
 
         services.AddScoped<WaterWorks.Core.Readings.ICurrentUser, HttpCurrentUser>();
         services.AddWaterWorksCore();
+        builder.AddApprovalMessaging();
 
         services.AddControllers(options =>
         {
             options.Filters.Add<ResponseWrapperFilter>();
+            options.Filters.Add<SendApprovalNoticesFilter>();
             options.Filters.Add<WaterWorksProductGateFilter>();
         }).AddJsonOptions(options =>
         {

@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using WaterWorks.Core.Approvals;
 using WaterWorks.Core.Billing;
 using WaterWorks.Core.Common;
 using WaterWorks.Core.Numbering;
@@ -19,7 +20,7 @@ public interface IApplicationService
     Task<ApplicationDto> ApplyAsync(ApplyRequest request, CancellationToken token);
     Task<ApplicationDto> CancelAsync(Guid id, CancellationToken token);
     Task<ApplicationDto> InspectAsync(Guid id, InspectRequest request, CancellationToken token);
-    Task<ApplicationDto> ApproveAsync(Guid id, CancellationToken token);
+    Task<ApplicationDto> ApproveAsync(Guid id, CancellationToken token, string? note = null);
     Task<ApplicationDto> RejectAsync(Guid id, DecisionRequest request, CancellationToken token);
     Task<ApplicationDto> InstallAsync(Guid id, InstallRequest request, CancellationToken token);
     Task<ApplicationDto> ActivateAsync(Guid id, CancellationToken token);
@@ -32,7 +33,7 @@ public interface IApplicationService
 /// </summary>
 public sealed class ApplicationService(
     WaterWorksContext db, INumberSeriesService numbers, IConsumerService consumers, IMeterService meters, IReceivablesService receivables,
-    ICurrentUser user, TimeProvider clock) : IApplicationService
+    ICurrentUser user, TimeProvider clock, IApprovalEngine approvals) : IApplicationService
 {
     private const int MaxPageSize = 100;
     private DateOnly Today => LocalClock.Today(clock);
@@ -114,6 +115,7 @@ public sealed class ApplicationService(
         var a = await LoadAsync(id, true, token);
         if (a.ApplicationState is not (ApplicationStatus.Applied or ApplicationStatus.Inspected)) throw new RuleException("Only an application that is not approved yet can be cancelled.");
         a.ApplicationState = ApplicationStatus.Cancelled;
+        await approvals.CancelAsync(ApprovalType.Connection, a.Id, token);
         await db.SaveChangesAsync(token);
         return await ToDtoAsync(a, token);
     }
@@ -130,18 +132,26 @@ public sealed class ApplicationService(
 
         a.InspectedOn = on; a.InspectedBy = user.Name ?? "Unknown"; a.InspectionPassed = request.Passed; a.InspectionNotes = notes;
         a.Latitude = request.Latitude; a.Longitude = request.Longitude;
-        if (request.Passed) a.ApplicationState = ApplicationStatus.Inspected;
+        if (request.Passed)
+        {
+            a.ApplicationState = ApplicationStatus.Inspected;
+            await approvals.StartAsync(ApprovalSubjects.From(a) with { RequestedAt = clock.GetUtcNow().UtcDateTime }, token);
+        }
         else { a.ApplicationState = ApplicationStatus.Rejected; a.DecisionReason = $"Failed inspection: {notes}"; a.DecidedBy = a.InspectedBy; a.DecidedAt = clock.GetUtcNow().UtcDateTime; }
         await db.SaveChangesAsync(token);
         return await ToDtoAsync(a, token);
     }
 
-    public async Task<ApplicationDto> ApproveAsync(Guid id, CancellationToken token)
+    public async Task<ApplicationDto> ApproveAsync(Guid id, CancellationToken token, string? note = null)
     {
         var a = await LoadAsync(id, true, token);
-        var userId = user.UserId ?? throw new RuleException("Sign in to approve an application.");
         if (a.ApplicationState != ApplicationStatus.Inspected) throw new RuleException("An application can be approved after it passed inspection.");
-        if (a.RequestedByUserId == userId) throw new RuleException("You can't approve an application you took. Ask someone else.");
+        var result = await approvals.ApproveAsync(ApprovalSubjects.From(a), note, token);
+        if (!result.Final)
+        {
+            await db.SaveChangesAsync(token);
+            return await ToDtoAsync(a, token);
+        }
 
         var consumer = await consumers.CreateAsync(new ConsumerRequest(null, a.ApplicantName, a.Address, a.ContactNo, a.Email, null, a.ClassificationId, a.RouteId, null, a.Latitude, a.Longitude, null), token);
         db.ChangeTracker.Clear();
@@ -171,6 +181,7 @@ public sealed class ApplicationService(
         var a = await LoadAsync(id, true, token);
         if (a.ApplicationState is not (ApplicationStatus.Applied or ApplicationStatus.Inspected)) throw new RuleException("Only an application that is not approved yet can be rejected.");
         a.DecisionReason = Text.Required(request.Reason, "The reason", 500);
+        if (a.ApplicationState == ApplicationStatus.Inspected) await approvals.DeclineAsync(ApprovalSubjects.From(a), a.DecisionReason, token);
         a.ApplicationState = ApplicationStatus.Rejected;
         a.DecidedBy = user.Name ?? "Unknown"; a.DecidedAt = clock.GetUtcNow().UtcDateTime;
         await db.SaveChangesAsync(token);
@@ -234,11 +245,12 @@ public sealed class ApplicationService(
         var charged = a.ConsumerId is not null;
         var fees = a.Fees.OrderBy(f => f.CreatedAt).Select(f => new ApplicationFeeDto(f.Description, f.Amount, f.IsDeposit, charged && f.LedgerEntryId is { } l && !openIds.Contains(l))).ToList();
         var meterNo = a.MeterId is { } mid ? await db.Meters.AsNoTracking().Where(m => m.Id == mid).Select(m => m.MeterNo).FirstOrDefaultAsync(token) : null;
+        var infos = a.ApplicationState == ApplicationStatus.Inspected ? await approvals.DescribeAsync([ApprovalSubjects.From(a)], token) : null;
         return new ApplicationDto(
             a.Id, a.ApplicationNumber, a.ApplicationState.ToString(), a.ApplicantName, a.Address, a.ContactNo, a.Email, a.ClassificationId, a.Classification.Name,
             a.RouteId, a.Route.Name, a.RequestedMeterSize, a.Notes, a.RequestedBy, a.CreatedAt, a.RequestedByUserId == user.UserId,
             a.InspectedOn, a.InspectedBy, a.InspectionPassed, a.InspectionNotes, a.Latitude, a.Longitude, a.DecidedBy, a.DecidedAt, a.DecisionReason,
             a.ConsumerId, a.Consumer?.AccountNo, a.MeterId, meterNo, a.InstalledOn, a.InitialReading,
-            a.Fees.Sum(f => f.Amount), a.Fees.Where(f => f.IsDeposit).Sum(f => f.Amount), open, charged && open == 0, fees);
+            a.Fees.Sum(f => f.Amount), a.Fees.Where(f => f.IsDeposit).Sum(f => f.Amount), open, charged && open == 0, fees, infos?.GetValueOrDefault(a.Id));
     }
 }

@@ -47,7 +47,10 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IDiscountService, DiscountService>();
         services.AddScoped<IPenaltyService, PenaltyService>();
         services.AddScoped<IAdjustmentService, AdjustmentService>();
+        services.AddScoped<IApprovalEngine, ApprovalEngine>();
         services.AddScoped<IApprovalService, ApprovalService>();
+        services.AddScoped<IApprovalWorkflowService, ApprovalWorkflowService>();
+        services.AddScoped<IApprovalDelegationService, ApprovalDelegationService>();
         services.AddScoped<IApplicationService, ApplicationService>();
         services.AddScoped<IDisconnectionService, DisconnectionService>();
         services.AddScoped<WaterWorks.Core.Exports.IExportService, WaterWorks.Core.Exports.ExportService>();

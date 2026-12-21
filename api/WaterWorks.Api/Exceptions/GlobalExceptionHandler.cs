@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using Onepunch.Common.Lib;
 using Onepunch.Common.Lib.Exceptions;
 using Onepunch.Common.Lib.Subscriptions;
@@ -28,6 +29,7 @@ public sealed class GlobalExceptionHandler(IHostEnvironment env, ILogger<GlobalE
             UnauthorizedAccessException or UnauthorizedException => StatusCodes.Status401Unauthorized,
             ForbiddenException => StatusCodes.Status403Forbidden,
             KeyNotFoundException or NotFoundException => StatusCodes.Status404NotFound,
+            DbUpdateConcurrencyException => StatusCodes.Status409Conflict,
             _ => StatusCodes.Status500InternalServerError,
         };
 
@@ -38,7 +40,7 @@ public sealed class GlobalExceptionHandler(IHostEnvironment env, ILogger<GlobalE
             Type = $"https://httpstatuses.com/{status}",
             Title = TitleFor(status),
             Status = status,
-            Detail = status >= 500 && !(env.IsDevelopment() || env.EnvironmentName == "Testing") ? "Something went wrong. Please try again." : exception.Message,
+            Detail = exception is DbUpdateConcurrencyException ? "Someone else just changed this. Refresh and try again." : status >= 500 && !(env.IsDevelopment() || env.EnvironmentName == "Testing") ? "Something went wrong. Please try again." : exception.Message,
             Instance = $"{httpContext.Request.Method} {httpContext.Request.Path}",
         };
 

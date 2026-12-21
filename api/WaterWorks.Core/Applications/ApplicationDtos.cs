@@ -13,7 +13,8 @@ public sealed record ApplicationDto(
     DateOnly? InspectedOn, string? InspectedBy, bool? InspectionPassed, string? InspectionNotes, decimal? Latitude, decimal? Longitude,
     string? DecidedBy, DateTime? DecidedAt, string? DecisionReason,
     Guid? ConsumerId, string? AccountNo, Guid? MeterId, string? MeterNo, DateOnly? InstalledOn, decimal? InitialReading,
-    decimal FeesTotal, decimal DepositTotal, decimal FeesOpen, bool FeesPaid, IReadOnlyList<ApplicationFeeDto> Fees);
+    decimal FeesTotal, decimal DepositTotal, decimal FeesOpen, bool FeesPaid, IReadOnlyList<ApplicationFeeDto> Fees,
+    WaterWorks.Core.Approvals.ApprovalInfo? Approval = null);
 
 public sealed record ApplyRequest(string? ApplicantName, string? Address, string? ContactNo, string? Email, Guid ClassificationId, Guid RouteId, string? RequestedMeterSize, string? Notes);
 public sealed record InspectRequest(bool Passed, string? Notes, DateOnly? InspectedOn, decimal? Latitude, decimal? Longitude);

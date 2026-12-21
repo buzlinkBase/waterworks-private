@@ -1,4 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
+using WaterWorks.Core.Approvals;
 using Onepunch.Common.Web.Authorization;
 using WaterWorks.Core.Applications;
 using WaterWorks.Core.Common;
@@ -38,7 +40,7 @@ public class ApplicationsController(IApplicationService applications) : Controll
     public async Task<ActionResult<ApplicationDto>> Inspect(Guid id, InspectRequest request, CancellationToken token) => Ok(await applications.InspectAsync(id, request, token));
 
     [HttpPost("{id:guid}/approve"), RequirePermission("waterworks:Service Application:Approve")]
-    public async Task<ActionResult<ApplicationDto>> Approve(Guid id, CancellationToken token) => Ok(await applications.ApproveAsync(id, token));
+    public async Task<ActionResult<ApplicationDto>> Approve(Guid id, [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] ApprovalNote? body, CancellationToken token) => Ok(await applications.ApproveAsync(id, token, body?.Note));
 
     [HttpPost("{id:guid}/reject"), RequirePermission("waterworks:Service Application:Approve")]
     public async Task<ActionResult<ApplicationDto>> Reject(Guid id, DecisionRequest request, CancellationToken token) => Ok(await applications.RejectAsync(id, request, token));

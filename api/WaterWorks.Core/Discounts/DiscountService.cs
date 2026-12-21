@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using WaterWorks.Core.Approvals;
 using WaterWorks.Core.Billing;
 using WaterWorks.Core.Common;
 using WaterWorks.Core.Readings;
@@ -26,7 +27,7 @@ public interface IDiscountService
 /// Discount types and who is enrolled. An enrollment needs the documents the type asks for and a renewal
 /// date; billing reads only approved enrollments whose dates cover the bill date.
 /// </summary>
-public sealed class DiscountService(WaterWorksContext db, ICurrentUser user, TimeProvider clock) : IDiscountService
+public sealed class DiscountService(WaterWorksContext db, ICurrentUser user, TimeProvider clock, IApprovalEngine approvals) : IDiscountService
 {
     private const int MaxPageSize = 100;
     private DateOnly Today => LocalClock.Today(clock);
@@ -85,10 +86,16 @@ public sealed class DiscountService(WaterWorksContext db, ICurrentUser user, Tim
 
         var total = await q.CountAsync(token);
         var rows = await q.OrderBy(e => e.Consumer.Name).ThenByDescending(e => e.CreatedAt).Skip((page - 1) * size).Take(size).ToListAsync(token);
-        return new PagedResult<EnrollmentDto>(rows.Select(ToDto).ToList(), total, page, size);
+        var infos = await approvals.DescribeAsync(rows.Where(e => e.EnrollmentState == EnrollmentStatus.Pending).Select(ApprovalSubjects.From).ToList(), token);
+        return new PagedResult<EnrollmentDto>(rows.Select(e => ToDto(e) with { Approval = infos.GetValueOrDefault(e.Id) }).ToList(), total, page, size);
     }
 
-    public async Task<EnrollmentDto> GetAsync(Guid id, CancellationToken token) => ToDto(await LoadAsync(id, tracking: false, token));
+    public async Task<EnrollmentDto> GetAsync(Guid id, CancellationToken token)
+    {
+        var e = await LoadAsync(id, tracking: false, token);
+        var infos = e.EnrollmentState == EnrollmentStatus.Pending ? await approvals.DescribeAsync([ApprovalSubjects.From(e)], token) : null;
+        return ToDto(e) with { Approval = infos?.GetValueOrDefault(e.Id) };
+    }
 
     public async Task<EnrollmentDto> EnrollAsync(EnrollRequest request, CancellationToken token)
     {
@@ -103,10 +110,14 @@ public sealed class DiscountService(WaterWorksContext db, ICurrentUser user, Tim
 
         var enrollment = new DiscountEnrollment
         {
-            ConsumerId = consumer.Id, DiscountTypeId = type.Id, EnrollmentState = EnrollmentStatus.Pending, RequestedBy = user.Name ?? "Unknown",
+            ConsumerId = consumer.Id, DiscountTypeId = type.Id, EnrollmentState = EnrollmentStatus.Pending, RequestedByUserId = user.UserId, RequestedBy = user.Name ?? "Unknown",
             DocumentsReceived = Join(CleanDocuments(request.DocumentsReceived)), Notes = Text.Optional(request.Notes, "The note", 500),
         };
         db.DiscountEnrollments.Add(enrollment);
+        enrollment.CreatedAt = clock.GetUtcNow().UtcDateTime;
+        enrollment.Consumer = await db.Consumers.FirstAsync(c => c.Id == consumer.Id, token);
+        enrollment.DiscountType = await db.DiscountTypes.FirstAsync(t => t.Id == type.Id, token);
+        await approvals.StartAsync(ApprovalSubjects.From(enrollment), token);
         await db.SaveChangesAsync(token);
         return await GetAsync(enrollment.Id, token);
     }
@@ -131,6 +142,13 @@ public sealed class DiscountService(WaterWorksContext db, ICurrentUser user, Tim
         if (to < from) throw new RuleException("The renewal date can't be before the start date.");
         if (to < Today) throw new RuleException("The renewal date has already passed.");
 
+        var result = await approvals.ApproveAsync(ApprovalSubjects.From(e), request.Note, token);
+        if (!result.Final)
+        {
+            await db.SaveChangesAsync(token);
+            return await GetAsync(id, token);
+        }
+
         e.ValidFrom = from; e.ValidTo = to;
         Decide(e, EnrollmentStatus.Approved, null);
         await db.SaveChangesAsync(token);
@@ -141,7 +159,9 @@ public sealed class DiscountService(WaterWorksContext db, ICurrentUser user, Tim
     {
         var e = await LoadAsync(id, tracking: true, token);
         if (e.EnrollmentState != EnrollmentStatus.Pending) throw new RuleException("Only a pending enrollment can be rejected.");
-        Decide(e, EnrollmentStatus.Rejected, Text.Required(request.Reason, "The reason", 500));
+        var reason = Text.Required(request.Reason, "The reason", 500);
+        await approvals.DeclineAsync(ApprovalSubjects.From(e), reason, token);
+        Decide(e, EnrollmentStatus.Rejected, reason);
         await db.SaveChangesAsync(token);
         return ToDto(e);
     }

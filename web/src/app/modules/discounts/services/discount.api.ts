@@ -12,7 +12,7 @@ export const discountApi = {
   enroll: (body: { consumerId: string; discountTypeId: string; documentsReceived: string[]; notes: string | null }) =>
     httpClient.postUnwrapped<Enrollment>(`${ENDPOINT}/enrollments`, body),
   setDocuments: (id: string, documents: string[]) => httpClient.putUnwrapped<Enrollment>(`${ENDPOINT}/enrollments/${id}/documents`, { documents }),
-  approve: (id: string, body: { validFrom: string | null; validTo: string | null }) => httpClient.postUnwrapped<Enrollment>(`${ENDPOINT}/enrollments/${id}/approve`, body),
+  approve: (id: string, body: { validFrom: string | null; validTo: string | null; note: string | null }) => httpClient.postUnwrapped<Enrollment>(`${ENDPOINT}/enrollments/${id}/approve`, body),
   reject: (id: string, reason: string) => httpClient.postUnwrapped<Enrollment>(`${ENDPOINT}/enrollments/${id}/reject`, { reason }),
   revoke: (id: string, reason: string) => httpClient.postUnwrapped<Enrollment>(`${ENDPOINT}/enrollments/${id}/revoke`, { reason }),
   renew: (id: string, validTo: string | null) => httpClient.postUnwrapped<Enrollment>(`${ENDPOINT}/enrollments/${id}/renew`, { validTo }),

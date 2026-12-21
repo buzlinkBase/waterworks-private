@@ -1,11 +1,17 @@
-import { Card, Tag } from "antd";
+import { useState } from "react";
+import { Card, Input, Modal, Select, Switch, Tag } from "antd";
 import { Link } from "@tanstack/react-router";
+import { authStorage } from "@onepunch/core/auth/auth-storage";
+import { useAuthUser } from "@onepunch/core/auth/use-auth-user";
+import { Button } from "@onepunch/ui/components/button/button";
+import { FitTable } from "@onepunch/ui/components/fit-table/fit-table";
 import { PageHeader } from "@/shared/components/page-header";
 import { useCurrency } from "@/shared/hooks/use-currency";
 import { formatMoney } from "@/shared/utils/format";
-import { useInbox } from "../hooks/use-approval-queries";
-import type { ApprovalItem } from "../models/approval.model";
-import { FitTable } from "@onepunch/ui/components/fit-table/fit-table";
+import { useApprovalOptions, useInbox, useReassign } from "../hooks/use-approval-queries";
+import type { ApprovalItem, ApprovalType } from "../models/approval.model";
+
+const TYPE_LABEL: Record<ApprovalItem["type"], string> = { Adjustment: "Memo", Discount: "Discount", Connection: "New connection", Disconnection: "Disconnection" };
 
 function waiting(hours: number): string {
   if (hours < 1) return "Just now";
@@ -14,25 +20,61 @@ function waiting(hours: number): string {
 }
 
 export default function ApprovalInbox() {
+  useAuthUser();
+  const manages = authStorage.hasAnyRole("Owner", "Admin");
   const currency = useCurrency();
-  const { data, isLoading } = useInbox();
+  const [all, setAll] = useState(false);
+  const [moving, setMoving] = useState<ApprovalItem | null>(null);
+  const { data, isLoading } = useInbox(all);
   return (
     <>
-      <PageHeader title="Approvals inbox" subtitle="What is waiting for you to decide: memos, and discount applications. Requests you made yourself are not shown; someone else decides them."
-        actions={data && data.overdue > 0 ? <Tag color="red">{data.overdue} overdue</Tag> : undefined} />
+      <PageHeader title="Approvals inbox" subtitle="What is waiting for you to decide, overdue first."
+        actions={
+          <span className="flex items-center gap-3">
+            {data && data.overdue > 0 && <Tag color="red">{data.overdue} overdue</Tag>}
+            {manages && <label className="flex items-center gap-2"><Switch checked={all} onChange={setAll} /> Show everything waiting</label>}
+          </span>
+        } />
       <Card>
         <FitTable<ApprovalItem> rowKey={(r) => `${r.type}-${r.id}`} loading={isLoading} dataSource={data?.items ?? []} pagination={{ pageSize: 25, hideOnSinglePage: true }}
-          locale={{ emptyText: "Nothing is waiting for you." }}
+          locale={{ emptyText: all ? "Nothing is waiting." : "Nothing is waiting for you." }}
           columns={[
             { title: "What", key: "w", render: (_, r) => (<><strong>{r.title}</strong><br /><span className="text-gray-500">{r.detail}</span></>) },
-            { title: "Type", dataIndex: "type", render: (v: string) => <Tag>{v === "Adjustment" ? "Memo" : "Discount"}</Tag> },
+            { title: "Type", dataIndex: "type", render: (v: ApprovalItem["type"]) => <Tag>{TYPE_LABEL[v]}</Tag> },
             { title: "Amount", dataIndex: "amount", align: "right", render: (v: number | null) => (v === null ? "—" : formatMoney(v, currency)) },
-            { title: "Needs", dataIndex: "step" },
+            { title: "Step", dataIndex: "step" },
+            { title: "Waiting for", key: "f", render: (_, r) => r.waitingFor.join(", ") },
             { title: "Asked by", dataIndex: "requestedBy" },
             { title: "Waiting", key: "t", render: (_, r) => <Tag color={r.overdue ? "red" : "default"}>{waiting(r.waitingHours)}{r.overdue ? " · overdue" : ""}</Tag> },
-            { title: "", key: "a", render: (_, r) => <Link to={r.path as "/adjustments"}>Open</Link> },
+            {
+              title: "", key: "a", render: (_, r) => (
+                <span className="flex items-center gap-2">
+                  <Link to={r.path as "/adjustments"}>Open</Link>
+                  {manages && <Button size="small" onClick={() => setMoving(r)}>Reassign</Button>}
+                </span>
+              ),
+            },
           ]} />
       </Card>
+      {moving && <ReassignModal item={moving} onClose={() => setMoving(null)} />}
     </>
+  );
+}
+
+function ReassignModal({ item, onClose }: { item: ApprovalItem; onClose: () => void }) {
+  const { data: options } = useApprovalOptions();
+  const reassign = useReassign();
+  const [userId, setUserId] = useState<string>();
+  const [note, setNote] = useState("");
+  const type: ApprovalType = item.type === "Adjustment" ? "Memo" : item.type;
+  return (
+    <Modal open title={`Reassign: ${item.title}`} okText="Reassign" onCancel={onClose}
+      okButtonProps={{ disabled: !userId, loading: reassign.isPending }}
+      onOk={async () => { await reassign.mutateAsync({ type: item.type, id: item.id, userId: userId!, note: note.trim() || null }); onClose(); }}>
+      <p className="mt-0 text-gray-500">Only the person you choose can approve this step.</p>
+      <Select className="mb-3 w-full" showSearch optionFilterProp="label" placeholder="Who decides it" value={userId} onChange={setUserId}
+        options={(options?.members ?? []).filter((m) => m.types.includes(type)).map((m) => ({ value: m.userId, label: m.name }))} />
+      <Input.TextArea rows={2} maxLength={500} placeholder="Note (optional)" value={note} onChange={(e) => setNote(e.target.value)} />
+    </Modal>
   );
 }

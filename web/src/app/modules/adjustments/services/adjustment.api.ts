@@ -8,7 +8,7 @@ export const adjustmentApi = {
   search: (params: AdjustmentQuery) => httpClient.getUnwrapped<AdjustmentPage>(ENDPOINT, { params }),
   bills: (consumerId: string) => httpClient.getUnwrapped<BillOption[]>(`${ENDPOINT}/bills`, { params: { consumerId } }),
   request: (body: AdjustmentRequest) => httpClient.postUnwrapped<Adjustment>(ENDPOINT, body),
-  approve: (id: string) => httpClient.postUnwrapped<Adjustment>(`${ENDPOINT}/${id}/approve`),
+  approve: (id: string, note: string | null) => httpClient.postUnwrapped<Adjustment>(`${ENDPOINT}/${id}/approve`, { note }),
   reject: (id: string, reason: string) => httpClient.postUnwrapped<Adjustment>(`${ENDPOINT}/${id}/reject`, { reason }),
   cancel: (id: string) => httpClient.postUnwrapped<Adjustment>(`${ENDPOINT}/${id}/cancel`),
 };

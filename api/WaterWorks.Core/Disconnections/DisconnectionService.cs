@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using WaterWorks.Core.Approvals;
 using WaterWorks.Core.Billing;
 using WaterWorks.Core.Common;
 using WaterWorks.Core.Numbering;
@@ -19,7 +20,7 @@ public interface IDisconnectionService
 
     Task<PagedResult<OrderDto>> SearchAsync(OrderQuery query, CancellationToken token);
     Task<OrderDto> GetAsync(Guid id, CancellationToken token);
-    Task<OrderDto> ApproveAsync(Guid id, CancellationToken token);
+    Task<OrderDto> ApproveAsync(Guid id, CancellationToken token, string? note = null);
     Task<OrderDto> RejectAsync(Guid id, DecisionRequest request, CancellationToken token);
     Task<OrderDto> CancelAsync(Guid id, CancellationToken token);
     Task<OrderDto> DisconnectAsync(Guid id, DisconnectRequest request, CancellationToken token);
@@ -32,7 +33,7 @@ public interface IDisconnectionService
 /// other than the person who listed them, the work order, the cut (the consumer becomes Disconnected and is not billed),
 /// the request to reconnect (the fee is charged), and the reconnection once everything is paid.
 /// </summary>
-public sealed class DisconnectionService(WaterWorksContext db, INumberSeriesService numbers, ICurrentUser user, TimeProvider clock) : IDisconnectionService
+public sealed class DisconnectionService(WaterWorksContext db, INumberSeriesService numbers, ICurrentUser user, TimeProvider clock, IApprovalEngine approvals) : IDisconnectionService
 {
     private const int MaxPageSize = 100;
     private static readonly DisconnectionStatus[] InProgress =
@@ -168,6 +169,14 @@ public sealed class DisconnectionService(WaterWorksContext db, INumberSeriesServ
             });
         }
         db.DisconnectionOrders.AddRange(orders);
+        var listed = orders.Select(o => o.ConsumerId).ToList();
+        var consumers = await db.Consumers.Where(c => listed.Contains(c.Id)).ToDictionaryAsync(c => c.Id, token);
+        foreach (var order in orders)
+        {
+            order.CreatedAt = clock.GetUtcNow().UtcDateTime;
+            order.Consumer = consumers[order.ConsumerId];
+            await approvals.StartAsync(ApprovalSubjects.From(order), token);
+        }
         try { await db.SaveChangesAsync(token); }
         catch (DbUpdateConcurrencyException) { throw new RuleException(NumberSeriesService.ConcurrencyMessage); }
 
@@ -196,13 +205,12 @@ public sealed class DisconnectionService(WaterWorksContext db, INumberSeriesServ
 
     public async Task<OrderDto> GetAsync(Guid id, CancellationToken token) => (await ToDtosAsync([await LoadAsync(id, false, token)], token)).Single();
 
-    public async Task<OrderDto> ApproveAsync(Guid id, CancellationToken token)
+    public async Task<OrderDto> ApproveAsync(Guid id, CancellationToken token, string? note = null)
     {
         var o = await LoadAsync(id, true, token);
-        var userId = user.UserId ?? throw new RuleException("Sign in to approve a disconnection.");
         if (o.OrderState != DisconnectionStatus.Pending) throw new RuleException("Only a pending order can be approved.");
-        if (o.RequestedByUserId == userId) throw new RuleException("You can't approve an order you listed yourself. Ask someone else.");
-        Decide(o, DisconnectionStatus.Approved, null);
+        var result = await approvals.ApproveAsync(ApprovalSubjects.From(o), note, token);
+        if (result.Final) Decide(o, DisconnectionStatus.Approved, null);
         await db.SaveChangesAsync(token);
         return await GetAsync(id, token);
     }
@@ -211,7 +219,9 @@ public sealed class DisconnectionService(WaterWorksContext db, INumberSeriesServ
     {
         var o = await LoadAsync(id, true, token);
         if (o.OrderState is not (DisconnectionStatus.Pending or DisconnectionStatus.Approved)) throw new RuleException("Only an order that is not carried out yet can be rejected.");
-        Decide(o, DisconnectionStatus.Rejected, Text.Required(request.Reason, "The reason", 500));
+        var reason = Text.Required(request.Reason, "The reason", 500);
+        if (o.OrderState == DisconnectionStatus.Pending) await approvals.DeclineAsync(ApprovalSubjects.From(o), reason, token);
+        Decide(o, DisconnectionStatus.Rejected, reason);
         await db.SaveChangesAsync(token);
         return await GetAsync(id, token);
     }
@@ -222,6 +232,7 @@ public sealed class DisconnectionService(WaterWorksContext db, INumberSeriesServ
         if (o.OrderState is not (DisconnectionStatus.Pending or DisconnectionStatus.Approved)) throw new RuleException("Only an order that is not carried out yet can be cancelled.");
         if (o.RequestedByUserId != user.UserId) throw new RuleException("Only the person who listed the consumer can cancel the order.");
         o.OrderState = DisconnectionStatus.Cancelled;
+        await approvals.CancelAsync(ApprovalType.Disconnection, o.Id, token);
         await db.SaveChangesAsync(token);
         return await GetAsync(id, token);
     }
@@ -325,9 +336,10 @@ public sealed class DisconnectionService(WaterWorksContext db, INumberSeriesServ
         var ids = orders.Select(o => o.ConsumerId).Distinct().ToList();
         var balances = await db.LedgerEntries.AsNoTracking().Where(l => ids.Contains(l.ConsumerId)).GroupBy(l => l.ConsumerId)
             .Select(g => new { Id = g.Key, Balance = g.Sum(l => l.Debit) - g.Sum(l => l.Credit) }).ToDictionaryAsync(x => x.Id, x => x.Balance, token);
+        var infos = await approvals.DescribeAsync(orders.Where(o => o.OrderState == DisconnectionStatus.Pending).Select(ApprovalSubjects.From).ToList(), token);
         return orders.Select(o => new OrderDto(
             o.Id, o.OrderNumber, o.ConsumerId, o.Consumer.AccountNo, o.Consumer.Name, o.Consumer.Address, o.OrderState.ToString(), o.Reason, o.AmountDue, o.OverdueBills,
             o.Notes, o.RequestedBy, o.CreatedAt, o.RequestedByUserId == user.UserId, o.DecidedBy, o.DecidedAt, o.DecisionReason,
-            o.DisconnectedOn, o.DisconnectedBy, o.FinalReading, o.ReconnectionFee, o.ReconnectedOn, o.ReconnectedBy, balances.GetValueOrDefault(o.ConsumerId))).ToList();
+            o.DisconnectedOn, o.DisconnectedBy, o.FinalReading, o.ReconnectionFee, o.ReconnectedOn, o.ReconnectedBy, balances.GetValueOrDefault(o.ConsumerId), infos.GetValueOrDefault(o.Id))).ToList();
     }
 }

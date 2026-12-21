@@ -42,7 +42,7 @@ public static class SeedDefaults
         (SettingKeys.EstimateMaxConsecutive, "3", "Most consecutive estimated bills for one consumer."),
         (SettingKeys.DisconnectionMinAmount, "0", "A consumer is listed for disconnection only when the overdue amount is at least this. 0 = any overdue amount."),
         (SettingKeys.ReconnectionFee, "0", "The fee charged when a disconnected consumer asks to be reconnected. 0 = none."),
-        (SettingKeys.SecondApprovalAmount, "0", "Credit and debit memos of this amount or more need a second approval. 0 = one approval is enough."),
+        (SettingKeys.OwnerAdminOverride, "false", "Owners and Admins may decide any approval step, including their own requests."),
         (SettingKeys.ApprovalReminderHours, "48", "Hours a request may wait before it is shown as overdue in the approvals inbox."),
         (SettingKeys.BackdatingMaxDays, "0", "How many days back a payment's transaction date may be set. 0 = today only."),
     ];
@@ -61,6 +61,6 @@ public static class SettingKeys
     public const string AgingBuckets = "aging.buckets";
     public const string DisconnectionNoticeDays = "disconnection.notice-days";
     public const string DisconnectionNoDays = "disconnection.no-disconnect-days";
-    public const string SecondApprovalAmount = "approvals.second-approval-amount";
+    public const string OwnerAdminOverride = "approvals.owner-admin-override";
     public const string ApprovalReminderHours = "approvals.reminder-hours";
 }

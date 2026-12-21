@@ -127,7 +127,7 @@ public class DiscountTests
         var (l, ana, senior) = await SetUpAsync();
         await using var _ = l;
 
-        var pending = await l.Discounts.EnrollAsync(new EnrollRequest(ana.Id, senior.Id, ["senior citizen id"], null), default);
+        var pending = await l.EnrollByClerkAsync(new EnrollRequest(ana.Id, senior.Id, ["senior citizen id"], null), default);
         (pending.Status, pending.RequestedBy).Should().Be(("Pending", "cashier@example.com"));
         pending.MissingDocuments.Should().Equal("Proof of residence");
 
@@ -146,13 +146,13 @@ public class DiscountTests
     {
         var (l, ana, senior) = await SetUpAsync();
         await using var _ = l;
-        var first = await l.Discounts.EnrollAsync(new EnrollRequest(ana.Id, senior.Id, null, null), default);
+        var first = await l.EnrollByClerkAsync(new EnrollRequest(ana.Id, senior.Id, null, null), default);
 
-        var twice = () => l.Discounts.EnrollAsync(new EnrollRequest(ana.Id, senior.Id, null, null), default);
+        var twice = () => l.EnrollByClerkAsync(new EnrollRequest(ana.Id, senior.Id, null, null), default);
         await twice.Should().ThrowAsync<RuleException>().WithMessage("*already enrolled in, or waiting for*");
 
         await l.Discounts.RejectAsync(first.Id, new DecisionRequest("ID is not clear"), default);
-        (await l.Discounts.EnrollAsync(new EnrollRequest(ana.Id, senior.Id, null, null), default)).Status.Should().Be("Pending"); // a rejected one doesn't block
+        (await l.EnrollByClerkAsync(new EnrollRequest(ana.Id, senior.Id, null, null), default)).Status.Should().Be("Pending"); // a rejected one doesn't block
     }
 
     [Fact]
@@ -160,7 +160,7 @@ public class DiscountTests
     {
         var (l, ana, senior) = await SetUpAsync();
         await using var _ = l;
-        var e = await l.Discounts.EnrollAsync(new EnrollRequest(ana.Id, senior.Id, ["Senior citizen ID", "Proof of residence"], null), default);
+        var e = await l.EnrollByClerkAsync(new EnrollRequest(ana.Id, senior.Id, ["Senior citizen ID", "Proof of residence"], null), default);
 
         var noReason = () => l.Discounts.RejectAsync(e.Id, new DecisionRequest(" "), default);
         await noReason.Should().ThrowAsync<RuleException>().WithMessage("The reason is required.");
@@ -181,7 +181,7 @@ public class DiscountTests
     {
         var (l, ana, senior) = await SetUpAsync();
         await using var _ = l;
-        var e = await l.Discounts.EnrollAsync(new EnrollRequest(ana.Id, senior.Id, ["Senior citizen ID", "Proof of residence"], null), default);
+        var e = await l.EnrollByClerkAsync(new EnrollRequest(ana.Id, senior.Id, ["Senior citizen ID", "Proof of residence"], null), default);
         await l.Discounts.ApproveAsync(e.Id, new ApproveRequest(null, null), default);
         await SetDatesAsync(l, e.Id, Today.AddDays(-400), Today.AddDays(-10));
         var lapsed = await l.Discounts.GetAsync(e.Id, default);
@@ -206,9 +206,9 @@ public class DiscountTests
         var ben = await l.AddConsumerAsync("Ben Cruz", await l.AddRouteAsync());
         var cora = await l.AddConsumerAsync("Cora Dela Cruz", await l.AddRouteAsync());
         var docs = new[] { "Senior citizen ID", "Proof of residence" };
-        var a = await l.Discounts.EnrollAsync(new EnrollRequest(ana.Id, senior.Id, docs, null), default);
-        var b = await l.Discounts.EnrollAsync(new EnrollRequest(ben.Id, senior.Id, docs, null), default);
-        await l.Discounts.EnrollAsync(new EnrollRequest(cora.Id, senior.Id, docs, null), default);
+        var a = await l.EnrollByClerkAsync(new EnrollRequest(ana.Id, senior.Id, docs, null), default);
+        var b = await l.EnrollByClerkAsync(new EnrollRequest(ben.Id, senior.Id, docs, null), default);
+        await l.EnrollByClerkAsync(new EnrollRequest(cora.Id, senior.Id, docs, null), default);
         await l.Discounts.ApproveAsync(a.Id, new ApproveRequest(Today, Today.AddDays(10)), default);
         await l.Discounts.ApproveAsync(b.Id, new ApproveRequest(Today.AddDays(-30), Today.AddDays(200)), default);
 
@@ -227,7 +227,7 @@ public class DiscountTests
         await using var b = await Location.CreateAsync(database, Guid.Parse("bbbbbbbb-0000-0000-0000-00000000000b"));
         var ana = await a.AddConsumerAsync("Ana", await a.AddRouteAsync());
         var type = await a.Discounts.SaveTypeAsync(null, SeniorType(), default);
-        var e = await a.Discounts.EnrollAsync(new EnrollRequest(ana.Id, type.Id, null, null), default);
+        var e = await a.EnrollByClerkAsync(new EnrollRequest(ana.Id, type.Id, null, null), default);
 
         (await b.Discounts.GetTypesAsync(default)).Should().BeEmpty();
         (await b.Discounts.SearchAsync(new EnrollmentQuery(), default)).Total.Should().Be(0);
@@ -269,7 +269,7 @@ public class DiscountTests
     private static async Task EnrollAsync(Location l, Guid consumerId, DateOnly from, DateOnly to)
     {
         var type = await l.Discounts.SaveTypeAsync(null, SeniorType(), default);
-        var e = await l.Discounts.EnrollAsync(new EnrollRequest(consumerId, type.Id, ["Senior citizen ID", "Proof of residence"], null), default);
+        var e = await l.EnrollByClerkAsync(new EnrollRequest(consumerId, type.Id, ["Senior citizen ID", "Proof of residence"], null), default);
         await l.Discounts.ApproveAsync(e.Id, new ApproveRequest(Today, Today.AddYears(1)), default);
         await SetDatesAsync(l, e.Id, from, to);
     }

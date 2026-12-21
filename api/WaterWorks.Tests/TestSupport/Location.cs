@@ -47,6 +47,11 @@ public sealed class Location : IAsyncDisposable
     public AccountClosureService Closures { get; }
     public ConsumerActivityService Activity { get; }
     public FakeUser User { get; } = new();
+    public FakeDirectory Directory { get; } = new();
+    public FakeOutbox Outbox { get; } = new();
+    public ApprovalEngine Engine { get; }
+    public ApprovalWorkflowService Workflows { get; }
+    public ApprovalDelegationService Delegations { get; }
     public Clock Time { get; } = new(DateTimeOffset.Parse("2026-12-18T08:00:00Z"));
 
     private Location(TestDatabase database, Guid tenantId)
@@ -65,20 +70,42 @@ public sealed class Location : IAsyncDisposable
         BillRuns = new BillRunService(Db, Numbers, User, Time);
         Receivables = new ReceivablesService(Db);
         Cashiering = new CashieringService(Db, Numbers, Receivables, User, Time);
-        Discounts = new DiscountService(Db, User, Time);
+        Engine = new ApprovalEngine(Db, User, Directory, Outbox, Time);
+        Workflows = new ApprovalWorkflowService(Db, Directory);
+        Delegations = new ApprovalDelegationService(Db, Directory, User, Time);
+        Discounts = new DiscountService(Db, User, Time, Engine);
         Penalties = new PenaltyService(Db);
-        Adjustments = new AdjustmentService(Db, Numbers, User, Time);
-        Approvals = new ApprovalService(Db, User, Time);
-        Disconnections = new DisconnectionService(Db, Numbers, User, Time);
+        Adjustments = new AdjustmentService(Db, Numbers, User, Time, Engine);
+        Approvals = new ApprovalService(Db, Engine, User, Time);
+        Disconnections = new DisconnectionService(Db, Numbers, User, Time, Engine);
         Closures = new AccountClosureService(Db, User, Time);
         Activity = new ConsumerActivityService(Db);
-        Applications = new ApplicationService(Db, Numbers, Consumers, Meters, Receivables, User, Time);
+        Applications = new ApplicationService(Db, Numbers, Consumers, Meters, Receivables, User, Time, Engine);
     }
 
     public sealed class FakeUser : ICurrentUser
     {
         public Guid? UserId { get; set; } = Guid.Parse("99999999-1111-1111-1111-111111111111");
         public string? Name { get; set; } = "cashier@example.com";
+        public IReadOnlyCollection<string> Roles { get; set; } = [];
+        public bool IsOwnerOrAdmin => Roles.Contains("Owner") || Roles.Contains("Admin");
+
+        /// <summary>Null: every permission.</summary>
+        public HashSet<string>? Permissions { get; set; }
+
+        public bool Can(string permission) => Permissions?.Contains(permission) ?? true;
+    }
+
+    public sealed class FakeDirectory : IMemberDirectory
+    {
+        public List<Member> Members { get; } = [];
+        public Task<IReadOnlyList<Member>> GetAsync(CancellationToken token) => Task.FromResult<IReadOnlyList<Member>>(Members);
+    }
+
+    public sealed class FakeOutbox : IApprovalOutbox
+    {
+        public List<ApprovalNotice> Notices { get; } = [];
+        public void Add(ApprovalNotice notice) => Notices.Add(notice);
     }
 
     public sealed class Clock(DateTimeOffset now) : TimeProvider
@@ -91,6 +118,15 @@ public sealed class Location : IAsyncDisposable
         var location = new Location(database ?? new TestDatabase(), tenantId ?? DefaultTenant);
         if (setUp) await new LocationSetupService(location.Db, location.Tenant, TimeProvider.System, NullLogger<LocationSetupService>.Instance).SetupAsync(default);
         return location;
+    }
+
+    /// <summary>Enrolls as someone else, so the usual test user may approve it.</summary>
+    public async Task<EnrollmentDto> EnrollByClerkAsync(EnrollRequest request, CancellationToken token)
+    {
+        var (id, name) = (User.UserId, User.Name);
+        User.UserId = Guid.Parse("99999999-2222-2222-2222-222222222222");
+        try { return await Discounts.EnrollAsync(request, token); }
+        finally { User.UserId = id; User.Name = name; }
     }
 
     /// <summary>One barangay, zone and route, ready for consumers.</summary>

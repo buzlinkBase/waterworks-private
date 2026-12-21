@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using WaterWorks.Core.Approvals;
+using WaterWorks.Core.Approvals;
 using WaterWorks.Core.Common;
 using WaterWorks.Core.Numbering;
 using WaterWorks.Core.Readings;
@@ -14,17 +15,16 @@ public interface IAdjustmentService
     Task<AdjustmentDto> GetAsync(Guid id, CancellationToken token);
     Task<IReadOnlyList<BillOption>> GetBillsAsync(Guid consumerId, CancellationToken token);
     Task<AdjustmentDto> RequestAsync(AdjustmentRequest request, CancellationToken token);
-    /// <summary><paramref name="canApproveLarge"/>: the caller holds the permission for the second approval of a large memo.</summary>
-    Task<AdjustmentDto> ApproveAsync(Guid id, CancellationToken token, bool canApproveLarge = true);
+    Task<AdjustmentDto> ApproveAsync(Guid id, CancellationToken token, string? note = null);
     Task<AdjustmentDto> RejectAsync(Guid id, AdjustmentDecision request, CancellationToken token);
     Task<AdjustmentDto> CancelAsync(Guid id, CancellationToken token);
 }
 
 /// <summary>
-/// Credit and debit memos. A request needs a reason; approval (never by the requester) takes the next memo
+/// Credit and debit memos. A request needs a reason; full approval (see the approval engine) takes the next memo
 /// number and writes the ledger entry. The bill itself is never touched.
 /// </summary>
-public sealed class AdjustmentService(WaterWorksContext db, INumberSeriesService numbers, ICurrentUser user, TimeProvider clock) : IAdjustmentService
+public sealed class AdjustmentService(WaterWorksContext db, INumberSeriesService numbers, ICurrentUser user, TimeProvider clock, IApprovalEngine approvals) : IAdjustmentService
 {
     private const int MaxPageSize = 100;
     private const decimal MaxAmount = 100_000_000m;
@@ -43,10 +43,18 @@ public sealed class AdjustmentService(WaterWorksContext db, INumberSeriesService
 
         var total = await q.CountAsync(token);
         var rows = await q.OrderByDescending(a => a.CreatedAt).Skip((page - 1) * size).Take(size).ToListAsync(token);
-        return new PagedResult<AdjustmentDto>(rows.Select(ToDto).ToList(), total, page, size);
+        var infos = await approvals.DescribeAsync(rows.Where(IsWaiting).Select(ApprovalSubjects.From).ToList(), token);
+        return new PagedResult<AdjustmentDto>(rows.Select(a => ToDto(a) with { Approval = infos.GetValueOrDefault(a.Id) }).ToList(), total, page, size);
     }
 
-    public async Task<AdjustmentDto> GetAsync(Guid id, CancellationToken token) => ToDto(await LoadAsync(id, false, token));
+    public async Task<AdjustmentDto> GetAsync(Guid id, CancellationToken token)
+    {
+        var a = await LoadAsync(id, false, token);
+        var infos = IsWaiting(a) ? await approvals.DescribeAsync([ApprovalSubjects.From(a)], token) : null;
+        return ToDto(a) with { Approval = infos?.GetValueOrDefault(a.Id) };
+    }
+
+    private static bool IsWaiting(Adjustment a) => a.AdjustmentState is AdjustmentStatus.Pending or AdjustmentStatus.PartlyApproved;
 
     public async Task<IReadOnlyList<BillOption>> GetBillsAsync(Guid consumerId, CancellationToken token)
     {
@@ -76,37 +84,36 @@ public sealed class AdjustmentService(WaterWorksContext db, INumberSeriesService
             }
         }
 
-        var rules = await ApprovalRules.ReadAsync(db, token);
         var adjustment = new Adjustment
         {
-            RequiresSecondApproval = rules.SecondApprovalAmount > 0 && request.Amount >= rules.SecondApprovalAmount,
             Id = Guid.CreateVersion7(), ConsumerId = consumer.Id, BillId = request.BillId, Kind = request.Kind, Category = request.Category,
             Amount = request.Amount, Reason = reason, RequestedByUserId = userId, RequestedBy = user.Name ?? "Unknown",
         };
         db.Adjustments.Add(adjustment);
+        adjustment.CreatedAt = clock.GetUtcNow().UtcDateTime;
+        adjustment.Consumer = await db.Consumers.FirstAsync(c => c.Id == consumer.Id, token);
+        await approvals.StartAsync(ApprovalSubjects.From(adjustment), token);
         await db.SaveChangesAsync(token);
         return await GetAsync(adjustment.Id, token);
     }
 
-    public async Task<AdjustmentDto> ApproveAsync(Guid id, CancellationToken token, bool canApproveLarge = true)
+    public async Task<AdjustmentDto> ApproveAsync(Guid id, CancellationToken token, string? note = null)
     {
         var a = await LoadAsync(id, true, token);
         var userId = user.UserId ?? throw new RuleException("Sign in to approve an adjustment.");
         if (a.AdjustmentState is not (AdjustmentStatus.Pending or AdjustmentStatus.PartlyApproved)) throw new RuleException("Only a pending request can be approved.");
-        if (a.RequestedByUserId == userId) throw new RuleException("You can't approve your own request. Ask someone else.");
 
-        // A large memo is approved twice, by two different people other than the requester.
-        if (a is { RequiresSecondApproval: true, AdjustmentState: AdjustmentStatus.Pending })
+        var result = await approvals.ApproveAsync(ApprovalSubjects.From(a), note, token);
+        if (!result.Final)
         {
-            a.FirstApprovedByUserId = userId; a.FirstApprovedBy = user.Name ?? "Unknown"; a.FirstApprovedAt = clock.GetUtcNow().UtcDateTime;
-            a.AdjustmentState = AdjustmentStatus.PartlyApproved;
+            if (result.StepCleared)
+            {
+                a.RequiresSecondApproval = true;
+                a.FirstApprovedByUserId ??= userId; a.FirstApprovedBy ??= user.Name ?? "Unknown"; a.FirstApprovedAt ??= clock.GetUtcNow().UtcDateTime;
+                a.AdjustmentState = AdjustmentStatus.PartlyApproved;
+            }
             await db.SaveChangesAsync(token);
-            return ToDto(a);
-        }
-        if (a.AdjustmentState == AdjustmentStatus.PartlyApproved)
-        {
-            if (a.FirstApprovedByUserId == userId) throw new RuleException("A different person must give the second approval.");
-            if (!canApproveLarge) throw new RuleException("The second approval of a large memo needs the permission to approve large amounts.");
+            return await GetAsync(a.Id, token);
         }
 
         if (a is { Kind: MemoKind.Credit, BillId: { } billId })
@@ -141,8 +148,8 @@ public sealed class AdjustmentService(WaterWorksContext db, INumberSeriesService
         var a = await LoadAsync(id, true, token);
         var userId = user.UserId ?? throw new RuleException("Sign in to decide an adjustment.");
         if (a.AdjustmentState is not (AdjustmentStatus.Pending or AdjustmentStatus.PartlyApproved)) throw new RuleException("Only a pending request can be rejected.");
-        if (a.RequestedByUserId == userId) throw new RuleException("You can't reject your own request. Cancel it instead.");
         a.DecisionReason = Text.Required(request.Reason, "The reason", 500);
+        await approvals.DeclineAsync(ApprovalSubjects.From(a), a.DecisionReason, token);
         a.AdjustmentState = AdjustmentStatus.Rejected;
         a.DecidedByUserId = userId; a.DecidedBy = user.Name ?? "Unknown"; a.DecidedAt = clock.GetUtcNow().UtcDateTime;
         await db.SaveChangesAsync(token);
@@ -155,6 +162,7 @@ public sealed class AdjustmentService(WaterWorksContext db, INumberSeriesService
         if (a.AdjustmentState is not (AdjustmentStatus.Pending or AdjustmentStatus.PartlyApproved)) throw new RuleException("Only a pending request can be cancelled.");
         if (a.RequestedByUserId != user.UserId) throw new RuleException("Only the person who asked can cancel the request.");
         a.AdjustmentState = AdjustmentStatus.Cancelled;
+        await approvals.CancelAsync(ApprovalType.Memo, a.Id, token);
         await db.SaveChangesAsync(token);
         return ToDto(a);
     }

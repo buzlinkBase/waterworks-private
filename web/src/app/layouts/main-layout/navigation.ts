@@ -2,6 +2,7 @@ import { createElement, type ReactNode } from "react";
 import {
   ApartmentOutlined,
   AuditOutlined,
+  SwapOutlined,
   WarningOutlined,
   HourglassOutlined,
   BarChartOutlined,
@@ -22,6 +23,7 @@ import {
   TeamOutlined,
   UploadOutlined,
 } from "@ant-design/icons";
+import { APPROVE_PERMISSIONS } from "@/app/modules/approvals/models/approval.model";
 import type { FeatureKey } from "@onepunch/core/constants/entitlement-keys.const";
 
 export interface NavItem {
@@ -109,8 +111,9 @@ export const WATERWORKS_NAV: NavGroup[] = [
     label: "Approvals",
     icon: createElement(CheckSquareOutlined),
     items: [
-      { label: "Inbox", path: "/approvals/inbox", icon: createElement(CheckSquareOutlined), permission: ["waterworks:Adjustment:Approve", "waterworks:Discount:Approve"] },
-      { label: "Approval rules", path: "/approvals/rules", icon: createElement(AuditOutlined), permission: ["waterworks:Location Settings:View"] },
+      { label: "Inbox", path: "/approvals/inbox", icon: createElement(CheckSquareOutlined), permission: APPROVE_PERMISSIONS },
+      { label: "Workflows", path: "/approvals/workflows", icon: createElement(AuditOutlined), permission: ["waterworks:Location Settings:View"] },
+      { label: "Delegations", path: "/approvals/delegations", icon: createElement(SwapOutlined), permission: [...APPROVE_PERMISSIONS, "waterworks:Location Settings:View"] },
     ],
   },
   {

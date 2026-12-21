@@ -3,6 +3,7 @@ import { DatePicker, Form, Input, InputNumber, Modal, Space } from "antd";
 import dayjs from "dayjs";
 import { Button } from "@onepunch/ui/components/button/button";
 import { PermissionGate } from "@onepunch/ui/components/permission-gate/permission-gate";
+import { DecisionButtons } from "@/app/modules/approvals/components/decision-buttons";
 import { useApproveOrder, useCancelOrder, useDisconnect, useReconnect, useRejectOrder, useRequestReconnection } from "../hooks/use-disconnection-queries";
 import type { Order } from "../models/disconnection.model";
 
@@ -18,8 +19,8 @@ export function OrderActions({ order: o }: { order: Order }) {
   return (
     <>
       <Space size="small" wrap>
-        {o.status === "Pending" && !o.isMine && <PermissionGate permission="waterworks:Disconnection:Approve"><Button size="small" type="primary" loading={approve.isPending} onClick={() => approve.mutate(o.id)}>Approve</Button></PermissionGate>}
-        {(o.status === "Pending" || o.status === "Approved") && <PermissionGate permission="waterworks:Disconnection:Approve"><Button size="small" danger onClick={() => setMode("reject")}>Reject</Button></PermissionGate>}
+        {o.status === "Pending" && <PermissionGate permission="waterworks:Disconnection:Approve"><DecisionButtons approval={o.approval} loading={approve.isPending} onApprove={(note) => approve.mutate({ id: o.id, note })} onReject={() => setMode("reject")} /></PermissionGate>}
+        {o.status === "Approved" && <PermissionGate permission="waterworks:Disconnection:Approve"><Button size="small" danger onClick={() => setMode("reject")}>Reject</Button></PermissionGate>}
         {(o.status === "Pending" || o.status === "Approved") && o.isMine && <PermissionGate permission="waterworks:Disconnection:Request"><Button size="small" onClick={() => cancel.mutate(o.id)}>Cancel</Button></PermissionGate>}
         {o.status === "Approved" && <PermissionGate permission="waterworks:Disconnection:Execute"><Button size="small" type="primary" onClick={() => setMode("disconnect")}>Mark disconnected</Button></PermissionGate>}
         {o.status === "Disconnected" && <PermissionGate permission="waterworks:Disconnection:Request"><Button size="small" type="primary" loading={ask.isPending} onClick={() => ask.mutate(o.id)}>Request reconnection</Button></PermissionGate>}

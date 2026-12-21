@@ -9,6 +9,13 @@ public interface ICurrentUser
 
     /// <summary>A name for receipts and reports: the user's email from the token.</summary>
     string? Name { get; }
+
+    /// <summary>The roles on the token, for workflows that name one.</summary>
+    IReadOnlyCollection<string> Roles => [];
+
+    bool IsOwnerOrAdmin => false;
+
+    bool Can(string permission) => true;
 }
 
 /// <summary>One consumer of a route, with what is needed to read the meter and what was already read.</summary>
