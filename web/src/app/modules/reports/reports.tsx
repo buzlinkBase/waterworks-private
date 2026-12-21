@@ -11,7 +11,7 @@ import { useCurrency } from "@/shared/hooks/use-currency";
 import { formatDate, formatMoney } from "@/shared/utils/format";
 import { openFile } from "@/shared/utils/open-file";
 import { usePeriods } from "@/app/modules/periods/hooks/use-period-queries";
-import { FitTable } from "@/shared/components/fit-table";
+import { FitTable } from "@onepunch/ui/components/fit-table/fit-table";
 
 const ENDPOINT = buildApiUrl(API_PREFIX.waterworks ?? "", "reports");
 

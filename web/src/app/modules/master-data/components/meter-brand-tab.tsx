@@ -8,7 +8,7 @@ import { EditModal } from "@/shared/components/edit-modal";
 import { SwitchField, TextField } from "@/shared/components/form-fields";
 import { useMeterBrands, useSaveMeterBrand } from "../hooks/use-master-data-queries";
 import type { MeterBrandDto } from "../models/master-data.model";
-import { FitTable } from "@/shared/components/fit-table";
+import { FitTable } from "@onepunch/ui/components/fit-table/fit-table";
 
 const schema = z.object({
   code: z.string().trim().min(1, "Code is required").max(16, "At most 16 characters"),

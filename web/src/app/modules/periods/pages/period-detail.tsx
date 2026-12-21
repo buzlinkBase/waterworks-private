@@ -9,7 +9,7 @@ import { formatDate } from "@/shared/utils/format";
 import { ScheduleModal } from "../components/schedule-modal";
 import { useCopyForward, usePeriod, useSetLocked } from "../hooks/use-period-queries";
 import type { CopyForwardResult, ZoneScheduleRow } from "../models/period.model";
-import { FitTable } from "@/shared/components/fit-table";
+import { FitTable } from "@onepunch/ui/components/fit-table/fit-table";
 
 export default function PeriodDetail() {
   const { id } = useParams({ strict: false }) as { id: string };

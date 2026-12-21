@@ -10,7 +10,7 @@ import { PageHeader } from "@/shared/components/page-header";
 import { useCurrency } from "@/shared/hooks/use-currency";
 import { formatMoney } from "@/shared/utils/format";
 import { useClassifications } from "@/app/modules/master-data/hooks/use-master-data-queries";
-import { FitTable } from "@/shared/components/fit-table";
+import { FitTable } from "@onepunch/ui/components/fit-table/fit-table";
 
 const ENDPOINT = buildApiUrl(API_PREFIX.waterworks ?? "", "surcharges");
 const KEY = ["waterworks", "surcharges"] as const;

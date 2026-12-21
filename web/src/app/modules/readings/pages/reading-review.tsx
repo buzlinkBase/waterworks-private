@@ -10,7 +10,7 @@ import { FlagTags } from "../components/flag-tags";
 import { StateTag } from "../components/state-tag";
 import { useReadingPeriods, useReadings, useReview } from "../hooks/use-reading-queries";
 import type { ReadingListItem, ReadingQuery, ReadingState, ReviewOutcome } from "../models/reading.model";
-import { FitTable } from "@/shared/components/fit-table";
+import { FitTable } from "@onepunch/ui/components/fit-table/fit-table";
 
 const STATES: ReadingState[] = ["Entered", "Approved", "Rejected", "Unread"];
 

@@ -10,7 +10,7 @@ import { formatDate, formatMoney } from "@/shared/utils/format";
 import { OrderActions } from "../components/order-actions";
 import { useCandidates, useCreateOrders, useOrders, useRules, useSaveRules } from "../hooks/use-disconnection-queries";
 import type { Candidate, Order, OrderStatus, Rules } from "../models/disconnection.model";
-import { FitTable } from "@/shared/components/fit-table";
+import { FitTable } from "@onepunch/ui/components/fit-table/fit-table";
 
 const STATUS_COLOR: Record<OrderStatus, string> = {
   Pending: "gold", Approved: "cyan", Disconnected: "red", Reconnecting: "orange", Reconnected: "green", Rejected: "default", Cancelled: "default",

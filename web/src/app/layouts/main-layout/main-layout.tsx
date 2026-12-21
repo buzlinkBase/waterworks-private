@@ -26,7 +26,7 @@ import {
   WATERWORKS_NAV,
 } from "./navigation";
 import { TENANT_HUB_OPTIONS } from "./tenant-hub-options";
-import { ProductGate } from "@/shared/components/product-gate";
+import { ProductGate } from "@onepunch/ui/components/product-gate/product-gate";
 
 /** How long sign-out waits for the server to revoke the shared sign-in before leaving anyway. */
 const LOGOUT_REVOKE_WAIT_MS = 1500;

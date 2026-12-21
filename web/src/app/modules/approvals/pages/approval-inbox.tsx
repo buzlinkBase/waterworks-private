@@ -5,7 +5,7 @@ import { useCurrency } from "@/shared/hooks/use-currency";
 import { formatMoney } from "@/shared/utils/format";
 import { useInbox } from "../hooks/use-approval-queries";
 import type { ApprovalItem } from "../models/approval.model";
-import { FitTable } from "@/shared/components/fit-table";
+import { FitTable } from "@onepunch/ui/components/fit-table/fit-table";
 
 function waiting(hours: number): string {
   if (hours < 1) return "Just now";

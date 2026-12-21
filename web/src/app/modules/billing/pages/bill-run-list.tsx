@@ -8,7 +8,7 @@ import { usePeriods } from "@/app/modules/periods/hooks/use-period-queries";
 import { SCOPE_LABEL, STATUS_COLOR } from "../constants/label.const";
 import { useRuns } from "../hooks/use-billing-queries";
 import type { RunSummary } from "../models/billing.model";
-import { FitTable } from "@/shared/components/fit-table";
+import { FitTable } from "@onepunch/ui/components/fit-table/fit-table";
 
 export default function BillRunList() {
   const navigate = useNavigate();

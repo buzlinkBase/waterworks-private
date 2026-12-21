@@ -4,7 +4,7 @@ import { useCurrency } from "@/shared/hooks/use-currency";
 import { formatDate, formatMoney } from "@/shared/utils/format";
 import { useSessions } from "../hooks/use-cashiering-queries";
 import type { Session } from "../models/cashiering.model";
-import { FitTable } from "@/shared/components/fit-table";
+import { FitTable } from "@onepunch/ui/components/fit-table/fit-table";
 
 export default function Sessions() {
   const currency = useCurrency();

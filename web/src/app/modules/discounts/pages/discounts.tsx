@@ -11,7 +11,7 @@ import { EnrollmentActions } from "../components/enrollment-actions";
 import { TypeModal } from "../components/type-modal";
 import { useDiscountTypes, useEnrollments } from "../hooks/use-discount-queries";
 import type { DiscountType, Enrollment, EnrollmentStatus } from "../models/discount.model";
-import { FitTable } from "@/shared/components/fit-table";
+import { FitTable } from "@onepunch/ui/components/fit-table/fit-table";
 
 const STATUS_COLOR: Record<EnrollmentStatus, string> = { Pending: "gold", Approved: "green", Rejected: "default", Revoked: "red", Expired: "orange" };
 

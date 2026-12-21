@@ -12,7 +12,7 @@ import { ApplyModal } from "../components/apply-modal";
 import { FeeModal } from "../components/fee-modal";
 import { useApplications, useFees } from "../hooks/use-application-queries";
 import type { Application, ApplicationStatus, Fee } from "../models/application.model";
-import { FitTable } from "@/shared/components/fit-table";
+import { FitTable } from "@onepunch/ui/components/fit-table/fit-table";
 
 const STATUS_COLOR: Record<ApplicationStatus, string> = {
   Applied: "gold", Inspected: "blue", Approved: "cyan", Installed: "geekblue", Completed: "green", Rejected: "red", Cancelled: "default",

@@ -8,7 +8,7 @@ import { EditModal } from "@/shared/components/edit-modal";
 import { NumberField, SwitchField, TextField } from "@/shared/components/form-fields";
 import { useClassifications, useSaveClassification } from "../hooks/use-master-data-queries";
 import type { ClassificationDto } from "../models/master-data.model";
-import { FitTable } from "@/shared/components/fit-table";
+import { FitTable } from "@onepunch/ui/components/fit-table/fit-table";
 
 const schema = z.object({
   code: z.string().trim().min(1, "Code is required").max(16, "At most 16 characters"),

@@ -10,7 +10,7 @@ import { SelectField, TextField } from "@/shared/components/form-fields";
 import { useMeterBrands } from "@/app/modules/master-data/hooks/use-master-data-queries";
 import { useMeters, useSaveMeter } from "../hooks/use-meter-queries";
 import type { MeterListItem, MeterQuery, MeterState } from "../models/meter.model";
-import { FitTable } from "@/shared/components/fit-table";
+import { FitTable } from "@onepunch/ui/components/fit-table/fit-table";
 
 const STATE_COLOR: Record<MeterState, string> = { InStock: "blue", Installed: "green", Removed: "default", Defective: "red" };
 const STATE_LABEL: Record<MeterState, string> = { InStock: "In stock", Installed: "Installed", Removed: "Removed", Defective: "Faulty" };

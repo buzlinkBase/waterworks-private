@@ -8,7 +8,7 @@ import { EditModal } from "@/shared/components/edit-modal";
 import { SelectField, SwitchField, TextField } from "@/shared/components/form-fields";
 import { useRoutes, useSaveRoute, useZones } from "../hooks/use-structure-queries";
 import type { RouteDto } from "../models/structure.model";
-import { FitTable } from "@/shared/components/fit-table";
+import { FitTable } from "@onepunch/ui/components/fit-table/fit-table";
 
 const schema = z.object({
   zoneId: z.string({ error: "Choose the zone" }).min(1, "Choose the zone"),

@@ -14,7 +14,7 @@ import { useBarangays, useRoutes, useZones } from "@/app/modules/structure/hooks
 import { STATE_COLOR, STATE_OPTIONS } from "../constants/label.const";
 import { useConsumers } from "../hooks/use-consumer-queries";
 import type { ConsumerListItem, ConsumerQuery, ConsumerState } from "../models/consumer.model";
-import { FitTable } from "@/shared/components/fit-table";
+import { FitTable } from "@onepunch/ui/components/fit-table/fit-table";
 
 const PAGE_SIZE = 25;
 

@@ -8,7 +8,7 @@ import { EditModal } from "@/shared/components/edit-modal";
 import { SelectField, SwitchField, TextField } from "@/shared/components/form-fields";
 import { useBarangays, useSaveZone, useZones } from "../hooks/use-structure-queries";
 import type { ZoneDto } from "../models/structure.model";
-import { FitTable } from "@/shared/components/fit-table";
+import { FitTable } from "@onepunch/ui/components/fit-table/fit-table";
 
 const schema = z.object({
   barangayId: z.string({ error: "Choose the barangay" }).min(1, "Choose the barangay"),

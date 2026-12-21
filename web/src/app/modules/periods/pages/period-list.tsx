@@ -11,7 +11,7 @@ import { PageHeader } from "@/shared/components/page-header";
 import { useCreatePeriod, usePeriods } from "../hooks/use-period-queries";
 import type { PeriodListItem } from "../models/period.model";
 import { MONTHS, nextPeriod } from "../utils/schedule-form";
-import { FitTable } from "@/shared/components/fit-table";
+import { FitTable } from "@onepunch/ui/components/fit-table/fit-table";
 
 const schema = z.object({
   year: z.number({ error: "Enter the year" }).int().min(2000, "Enter a year").max(2100, "Enter a year"),

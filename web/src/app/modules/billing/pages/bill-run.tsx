@@ -13,7 +13,7 @@ import { EXCEPTION_LABEL, SCOPE_LABEL, STATUS_COLOR, WARNING_COLOR } from "../co
 import { useGenerate, usePost, useRelease, useRun, useRunBills, useRunExceptions } from "../hooks/use-billing-queries";
 import type { BillException, BillListItem, BillQuery, BillState } from "../models/billing.model";
 import { billingApi } from "../services/billing.api";
-import { FitTable } from "@/shared/components/fit-table";
+import { FitTable } from "@onepunch/ui/components/fit-table/fit-table";
 
 export default function BillRun() {
   const { id } = useParams({ strict: false }) as { id: string };

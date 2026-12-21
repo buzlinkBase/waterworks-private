@@ -8,7 +8,7 @@ import { formatMoney } from "@/shared/utils/format";
 import { RequestModal } from "../components/request-modal";
 import { useAdjustments, useApproveAdjustment, useCancelAdjustment, useRejectAdjustment } from "../hooks/use-adjustment-queries";
 import { CATEGORY_LABEL, type Adjustment, type AdjustmentStatus, type MemoKind } from "../models/adjustment.model";
-import { FitTable } from "@/shared/components/fit-table";
+import { FitTable } from "@onepunch/ui/components/fit-table/fit-table";
 
 const STATUS_COLOR: Record<AdjustmentStatus, string> = { Pending: "gold", PartlyApproved: "orange", Approved: "green", Rejected: "red", Cancelled: "default" };
 

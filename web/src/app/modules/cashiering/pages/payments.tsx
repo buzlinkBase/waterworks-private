@@ -11,7 +11,7 @@ import { ReverseModal } from "../components/reverse-modal";
 import { useChannels, usePayments } from "../hooks/use-cashiering-queries";
 import { cashieringApi } from "../services/cashiering.api";
 import type { Payment } from "../models/cashiering.model";
-import { FitTable } from "@/shared/components/fit-table";
+import { FitTable } from "@onepunch/ui/components/fit-table/fit-table";
 
 export default function Payments() {
   const currency = useCurrency();

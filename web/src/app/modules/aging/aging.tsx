@@ -11,7 +11,7 @@ import { useCurrency } from "@/shared/hooks/use-currency";
 import { formatMoney } from "@/shared/utils/format";
 import { openFile } from "@/shared/utils/open-file";
 import { exportApi } from "@/app/modules/exports/export.api";
-import { FitTable } from "@/shared/components/fit-table";
+import { FitTable } from "@onepunch/ui/components/fit-table/fit-table";
 
 const ENDPOINT = buildApiUrl(API_PREFIX.waterworks ?? "", "aging");
 

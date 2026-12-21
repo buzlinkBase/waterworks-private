@@ -9,7 +9,7 @@ import { StateTag } from "../components/state-tag";
 import { useCapture, useReadingPeriods, useReadingRoutes, useSheet } from "../hooks/use-reading-queries";
 import type { CaptureOutcome, ReadingState, SheetRow } from "../models/reading.model";
 import { consumptionOf, liveFlags, parseReading, UNREAD_REASONS } from "../utils/reading-math";
-import { FitTable } from "@/shared/components/fit-table";
+import { FitTable } from "@onepunch/ui/components/fit-table/fit-table";
 
 type RowState = Partial<SheetRow> & { error?: string | null };
 

@@ -8,7 +8,7 @@ import { formatDate } from "@/shared/utils/format";
 import { METHOD_LABEL, SCOPE_LABEL, STATUS_COLOR } from "../constants/label.const";
 import { useRateSets } from "../hooks/use-rate-queries";
 import type { RateSetListItem } from "../models/rate.model";
-import { FitTable } from "@/shared/components/fit-table";
+import { FitTable } from "@onepunch/ui/components/fit-table/fit-table";
 
 export default function RateList() {
   const navigate = useNavigate();

@@ -196,10 +196,10 @@ importers:
         version: 10.0.11
       '@onepunch/core':
         specifier: github:buzlinkBase/onepunch-product-shell#main&path:/packages/core
-        version: https://codeload.github.com/buzlinkBase/onepunch-product-shell/tar.gz/e111186c6708d666afbf0dc062d42c7bea41537b#path:/packages/core(@microsoft/signalr@10.0.11)(@tanstack/react-query@5.108.7(@types/react@19.3.4)(react@19.3.1))(antd@6.7.4(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(axios@1.22.0(debug@4.4.3))(dayjs@1.11.23)(react@19.3.1)(zustand@5.1.0(@types/react@19.3.4)(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1)))
+        version: https://codeload.github.com/buzlinkBase/onepunch-product-shell/tar.gz/7814c5829e6687a449af385054955cf0033692a6#path:/packages/core(@microsoft/signalr@10.0.11)(@tanstack/react-query@5.108.7(@types/react@19.3.4)(react@19.3.1))(antd@6.7.4(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(axios@1.22.0(debug@4.4.3))(dayjs@1.11.23)(react@19.3.1)(zustand@5.1.0(@types/react@19.3.4)(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1)))
       '@onepunch/ui':
         specifier: github:buzlinkBase/onepunch-product-shell#main&path:/packages/ui
-        version: https://codeload.github.com/buzlinkBase/onepunch-product-shell/tar.gz/e111186c6708d666afbf0dc062d42c7bea41537b#path:/packages/ui(@ant-design/icons@6.3.4(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@onepunch/core@https://codeload.github.com/buzlinkBase/onepunch-product-shell/tar.gz/e111186c6708d666afbf0dc062d42c7bea41537b#path:/packages/core(@microsoft/signalr@10.0.11)(@tanstack/react-query@5.108.7(@types/react@19.3.4)(react@19.3.1))(antd@6.7.4(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(axios@1.22.0(debug@4.4.3))(dayjs@1.11.23)(react@19.3.1)(zustand@5.1.0(@types/react@19.3.4)(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1))))(@tanstack/react-query@5.108.7(@types/react@19.3.4)(react@19.3.1))(@tanstack/react-router@1.171.0(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(antd@6.7.4(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(dayjs@1.11.23)(react-easy-crop@6.2.5(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-markdown@10.1.0(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
+        version: https://codeload.github.com/buzlinkBase/onepunch-product-shell/tar.gz/7814c5829e6687a449af385054955cf0033692a6#path:/packages/ui(@ant-design/icons@6.3.4(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@onepunch/core@https://codeload.github.com/buzlinkBase/onepunch-product-shell/tar.gz/7814c5829e6687a449af385054955cf0033692a6#path:/packages/core(@microsoft/signalr@10.0.11)(@tanstack/react-query@5.108.7(@types/react@19.3.4)(react@19.3.1))(antd@6.7.4(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(axios@1.22.0(debug@4.4.3))(dayjs@1.11.23)(react@19.3.1)(zustand@5.1.0(@types/react@19.3.4)(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1))))(@tanstack/react-query@5.108.7(@types/react@19.3.4)(react@19.3.1))(@tanstack/react-router@1.171.0(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(antd@6.7.4(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(dayjs@1.11.23)(react-easy-crop@6.2.5(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-markdown@10.1.0(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
       '@tanstack/react-query':
         specifier: ^5.101.2
         version: 5.108.7(@types/react@19.3.4)(react@19.3.1)
@@ -475,8 +475,8 @@ packages:
   '@microsoft/signalr@10.0.11':
     resolution: {integrity: sha512-FulOJ2EEtKvLQcswe/U7v8pzyXyk7Jua5xgWJPPwyQU/2Z9ORvKcVjyO75VvLsem+CJ1ORRexJ+7Bz1FCei2aw==}
 
-  '@onepunch/core@https://codeload.github.com/buzlinkBase/onepunch-product-shell/tar.gz/e111186c6708d666afbf0dc062d42c7bea41537b#path:/packages/core':
-    resolution: {gitHosted: true, integrity: sha512-FtO8llcYDQdQVinZgdwCbpmkarDSElW/z5rwGu8XQtHcRzI6dWoN1d9KhqI8UDwmDhFctrGVxziXs69tUfjsGw==, path: /packages/core, tarball: https://codeload.github.com/buzlinkBase/onepunch-product-shell/tar.gz/e111186c6708d666afbf0dc062d42c7bea41537b}
+  '@onepunch/core@https://codeload.github.com/buzlinkBase/onepunch-product-shell/tar.gz/7814c5829e6687a449af385054955cf0033692a6#path:/packages/core':
+    resolution: {gitHosted: true, integrity: sha512-l/nHBq2+ZMuljKlSU2rRYt2qztfTSAs3n/NNvbNW9z4TBmA3LoR6jo2tQjpJC4rEv6aBXmosUs8y4Uq5ajlHoA==, path: /packages/core, tarball: https://codeload.github.com/buzlinkBase/onepunch-product-shell/tar.gz/7814c5829e6687a449af385054955cf0033692a6}
     version: 0.1.0
     peerDependencies:
       '@microsoft/signalr': ^10.0.0
@@ -487,8 +487,8 @@ packages:
       react: ^19.2.7
       zustand: ^5.0.12
 
-  '@onepunch/ui@https://codeload.github.com/buzlinkBase/onepunch-product-shell/tar.gz/e111186c6708d666afbf0dc062d42c7bea41537b#path:/packages/ui':
-    resolution: {gitHosted: true, integrity: sha512-FtO8llcYDQdQVinZgdwCbpmkarDSElW/z5rwGu8XQtHcRzI6dWoN1d9KhqI8UDwmDhFctrGVxziXs69tUfjsGw==, path: /packages/ui, tarball: https://codeload.github.com/buzlinkBase/onepunch-product-shell/tar.gz/e111186c6708d666afbf0dc062d42c7bea41537b}
+  '@onepunch/ui@https://codeload.github.com/buzlinkBase/onepunch-product-shell/tar.gz/7814c5829e6687a449af385054955cf0033692a6#path:/packages/ui':
+    resolution: {gitHosted: true, integrity: sha512-l/nHBq2+ZMuljKlSU2rRYt2qztfTSAs3n/NNvbNW9z4TBmA3LoR6jo2tQjpJC4rEv6aBXmosUs8y4Uq5ajlHoA==, path: /packages/ui, tarball: https://codeload.github.com/buzlinkBase/onepunch-product-shell/tar.gz/7814c5829e6687a449af385054955cf0033692a6}
     version: 0.1.0
     peerDependencies:
       '@ant-design/icons': ^6.3.2
@@ -2137,7 +2137,7 @@ snapshots:
       - encoding
       - utf-8-validate
 
-  '@onepunch/core@https://codeload.github.com/buzlinkBase/onepunch-product-shell/tar.gz/e111186c6708d666afbf0dc062d42c7bea41537b#path:/packages/core(@microsoft/signalr@10.0.11)(@tanstack/react-query@5.108.7(@types/react@19.3.4)(react@19.3.1))(antd@6.7.4(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(axios@1.22.0(debug@4.4.3))(dayjs@1.11.23)(react@19.3.1)(zustand@5.1.0(@types/react@19.3.4)(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1)))':
+  '@onepunch/core@https://codeload.github.com/buzlinkBase/onepunch-product-shell/tar.gz/7814c5829e6687a449af385054955cf0033692a6#path:/packages/core(@microsoft/signalr@10.0.11)(@tanstack/react-query@5.108.7(@types/react@19.3.4)(react@19.3.1))(antd@6.7.4(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(axios@1.22.0(debug@4.4.3))(dayjs@1.11.23)(react@19.3.1)(zustand@5.1.0(@types/react@19.3.4)(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1)))':
     dependencies:
       '@microsoft/signalr': 10.0.11
       '@tanstack/react-query': 5.108.7(@types/react@19.3.4)(react@19.3.1)
@@ -2147,10 +2147,10 @@ snapshots:
       react: 19.3.1
       zustand: 5.1.0(@types/react@19.3.4)(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1))
 
-  ? '@onepunch/ui@https://codeload.github.com/buzlinkBase/onepunch-product-shell/tar.gz/e111186c6708d666afbf0dc062d42c7bea41537b#path:/packages/ui(@ant-design/icons@6.3.4(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@onepunch/core@https://codeload.github.com/buzlinkBase/onepunch-product-shell/tar.gz/e111186c6708d666afbf0dc062d42c7bea41537b#path:/packages/core(@microsoft/signalr@10.0.11)(@tanstack/react-query@5.108.7(@types/react@19.3.4)(react@19.3.1))(antd@6.7.4(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(axios@1.22.0(debug@4.4.3))(dayjs@1.11.23)(react@19.3.1)(zustand@5.1.0(@types/react@19.3.4)(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1))))(@tanstack/react-query@5.108.7(@types/react@19.3.4)(react@19.3.1))(@tanstack/react-router@1.171.0(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(antd@6.7.4(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(dayjs@1.11.23)(react-easy-crop@6.2.5(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-markdown@10.1.0(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)'
+  ? '@onepunch/ui@https://codeload.github.com/buzlinkBase/onepunch-product-shell/tar.gz/7814c5829e6687a449af385054955cf0033692a6#path:/packages/ui(@ant-design/icons@6.3.4(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@onepunch/core@https://codeload.github.com/buzlinkBase/onepunch-product-shell/tar.gz/7814c5829e6687a449af385054955cf0033692a6#path:/packages/core(@microsoft/signalr@10.0.11)(@tanstack/react-query@5.108.7(@types/react@19.3.4)(react@19.3.1))(antd@6.7.4(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(axios@1.22.0(debug@4.4.3))(dayjs@1.11.23)(react@19.3.1)(zustand@5.1.0(@types/react@19.3.4)(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1))))(@tanstack/react-query@5.108.7(@types/react@19.3.4)(react@19.3.1))(@tanstack/react-router@1.171.0(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(antd@6.7.4(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(dayjs@1.11.23)(react-easy-crop@6.2.5(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-markdown@10.1.0(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)'
   : dependencies:
       '@ant-design/icons': 6.3.4(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@onepunch/core': https://codeload.github.com/buzlinkBase/onepunch-product-shell/tar.gz/e111186c6708d666afbf0dc062d42c7bea41537b#path:/packages/core(@microsoft/signalr@10.0.11)(@tanstack/react-query@5.108.7(@types/react@19.3.4)(react@19.3.1))(antd@6.7.4(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(axios@1.22.0(debug@4.4.3))(dayjs@1.11.23)(react@19.3.1)(zustand@5.1.0(@types/react@19.3.4)(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1)))
+      '@onepunch/core': https://codeload.github.com/buzlinkBase/onepunch-product-shell/tar.gz/7814c5829e6687a449af385054955cf0033692a6#path:/packages/core(@microsoft/signalr@10.0.11)(@tanstack/react-query@5.108.7(@types/react@19.3.4)(react@19.3.1))(antd@6.7.4(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(axios@1.22.0(debug@4.4.3))(dayjs@1.11.23)(react@19.3.1)(zustand@5.1.0(@types/react@19.3.4)(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1)))
       '@tanstack/react-query': 5.108.7(@types/react@19.3.4)(react@19.3.1)
       '@tanstack/react-router': 1.171.0(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       antd: 6.7.4(react-dom@19.3.1(react@19.3.1))(react@19.3.1)

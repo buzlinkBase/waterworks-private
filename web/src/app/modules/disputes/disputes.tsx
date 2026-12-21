@@ -8,7 +8,7 @@ import { PageHeader } from "@/shared/components/page-header";
 import { useCurrency } from "@/shared/hooks/use-currency";
 import { formatDate, formatMoney } from "@/shared/utils/format";
 import { useCloseDispute, useDisputeRules, useDisputes, useRaiseDispute, useSaveDisputeRules, type Dispute } from "./dispute.api";
-import { FitTable } from "@/shared/components/fit-table";
+import { FitTable } from "@onepunch/ui/components/fit-table/fit-table";
 
 const COLOR = { Open: "orange", Resolved: "green", Withdrawn: "default" } as const;
 
