@@ -12,10 +12,19 @@ namespace WaterWorks.Tests.Billing;
 
 public class DocumentTests
 {
-    private static BillDetail Bill(string state = "Posted", string name = "Ana Reyes", string? number = "B-00000001") => new(
-        Guid.NewGuid(), number, state, "December 2026", Guid.NewGuid(), "000001", name, "Purok 1, Poblacion", "Residential", "Poblacion", "Zone 1", "Route A", "M-1",
-        100m, 121m, 21m, new DateOnly(2026, 12, 3), "2026 tariff", new DateOnly(2026, 12, 8), new DateOnly(2026, 12, 20), new DateOnly(2026, 12, 25), new DateOnly(2026, 12, 28),
-        378m, 100m, 478m, [], [new BillLineDto(BillLineKind.Water, "21 m³ × 18 (over 10 m³)", 21m, 18m, 378m), new BillLineDto(BillLineKind.PreviousBalance, "Previous balance", 1m, 100m, 100m)]);
+    private static BillDetail Bill(string state = "Posted", string name = "Ana Reyes", string? number = "B-00000001", decimal previousBalance = 100m,
+        IReadOnlyList<BillLineDto>? extra = null, bool withPrevious = true)
+    {
+        var lines = new List<BillLineDto> { new(BillLineKind.Water, "21 m³ × 18 (over 10 m³)", 21m, 18m, 378m) };
+        lines.AddRange(extra ?? []);
+        var current = lines.Sum(l => l.Amount);
+        return new BillDetail(
+            Guid.NewGuid(), number, state, "December 2026", Guid.NewGuid(), "000001", name, "Purok 1, Poblacion", "Residential", "Poblacion", "Zone 1", "Route A", "M-1",
+            100m, 121m, 21m, new DateOnly(2026, 12, 3), "2026 tariff", new DateOnly(2026, 12, 8), new DateOnly(2026, 12, 20), new DateOnly(2026, 12, 25), new DateOnly(2026, 12, 28),
+            current, previousBalance, current + previousBalance, [], [.. lines, new BillLineDto(BillLineKind.PreviousBalance, "Previous balance", 1m, previousBalance, previousBalance)],
+            new DateOnly(2026, 12, 1), new DateOnly(2026, 12, 31),
+            withPrevious ? new PreviousBillInfo(new DateOnly(2026, 11, 8), new DateOnly(2026, 11, 20), new DateOnly(2026, 11, 1), new DateOnly(2026, 11, 30), 90m, 100m, 10m) : null);
+    }
 
     private static readonly BillDocumentOptions Options = new("JDA Water District", "Poblacion, Sample City · TIN 000-000-000", "Pay at the municipal office or any partner outlet.");
 
@@ -29,6 +38,38 @@ public class DocumentTests
         Encoding.ASCII.GetString(three, 0, 5).Should().Be("%PDF-");
         one.Length.Should().BeGreaterThan(1000);
         three.Length.Should().BeGreaterThan(one.Length, "more bills, more pages");
+    }
+
+    [Fact]
+    public void AStatement_WithAddOnsPenaltyAndDiscount_PreviousBillOrNone_AndACredit_Renders()
+    {
+        BillLineDto[] extra =
+        [
+            new(BillLineKind.Surcharge, "E-VAT (12%)", 1m, 12m, 45.36m),
+            new(BillLineKind.ConsumerCharge, "Installment (2 of 6)", 1m, 100m, 100m),
+            new(BillLineKind.Penalty, "Penalty 5% on B-00000000", 1m, 5m, 5m),
+            new(BillLineKind.Discount, "Senior citizen discount (5%)", 1m, 5m, -18.90m),
+        ];
+        var full = BillPdf.Render([Bill(extra: extra)], Options with { Notice = "For proof of payment email billing@example.com" });
+        var first = BillPdf.Render([Bill(previousBalance: 0m, withPrevious: false)], Options);
+        var credit = BillPdf.Render([Bill(previousBalance: -50m)], Options);
+
+        foreach (var pdf in new[] { full, first, credit }) Encoding.ASCII.GetString(pdf, 0, 5).Should().Be("%PDF-");
+        full.Length.Should().BeGreaterThan(first.Length, "more lines, more content");
+    }
+
+    [Fact]
+    public async Task TheStatementNotice_IsSaved_Trimmed_AndKeptApartFromHeaderAndFooter()
+    {
+        await using var l = await Location.CreateAsync();
+        var settings = new BillSettingsService(l.Db);
+
+        var saved = await settings.SaveAsync(new BillSettings("Header", null, "  For proof of payment email us.  "), default);
+        var cleared = await settings.SaveAsync(new BillSettings("Header", null, "  "), default);
+
+        saved.Notice.Should().Be("For proof of payment email us.");
+        cleared.Notice.Should().BeNull();
+        (await settings.GetAsync(default)).Notice.Should().BeNull();
     }
 
     [Fact]

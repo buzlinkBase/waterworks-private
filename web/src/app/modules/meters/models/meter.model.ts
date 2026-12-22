@@ -9,5 +9,6 @@ export interface MeterListItem {
 
 export interface MeterRequest { meterNo: string; brandId: string | null; size: string | null; remarks: string | null }
 export interface RemoveMeterRequest { toDate: string; finalReading: number | null; defective: boolean }
+export interface MeterConditionLog { id: string; at: string; from: MeterState; to: MeterState; reason: string; by: string }
 export interface MeterQuery { search?: string; state?: MeterState; page: number; pageSize: number }
 export type MeterPage = PagedResult<MeterListItem>;

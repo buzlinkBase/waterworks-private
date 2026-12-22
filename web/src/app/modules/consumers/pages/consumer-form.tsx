@@ -6,6 +6,9 @@ import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { PageHeader } from "@/shared/components/page-header";
 import { NumberField, SelectField, SwitchField, TextAreaField, TextField } from "@/shared/components/form-fields";
+import { WithAdd } from "@/shared/components/with-add";
+import { AddClassification } from "@/app/modules/master-data/components/add-config";
+import { AddBarangay, AddRoute, AddZone } from "@/app/modules/structure/components/add-config";
 import { useClassifications } from "@/app/modules/master-data/hooks/use-master-data-queries";
 import { useBarangays, useRoutes, useZones } from "@/app/modules/structure/hooks/use-structure-queries";
 import { useConsumer, useSaveConsumer } from "../hooks/use-consumer-queries";
@@ -72,6 +75,8 @@ function ConsumerFormBody({ consumer }: { consumer: ConsumerDetail | undefined }
     [routes, consumer],
   );
   const noStructure = barangays !== undefined && barangays.length === 0;
+  const pickBarangay = (id: string) => { setBarangayId(id); setZoneId(undefined); setValue("routeId", "", { shouldValidate: false }); };
+  const pickZone = (id: string) => { setZoneId(id); setValue("routeId", "", { shouldValidate: false }); };
 
   const submit = handleSubmit(async (values) => {
     const result = await save.mutateAsync({
@@ -110,7 +115,8 @@ function ConsumerFormBody({ consumer }: { consumer: ConsumerDetail | undefined }
               <TextField control={control} name="name" label="Name" required maxLength={200} />
             </Col>
             <Col xs={24} md={8}>
-              <SelectField control={control} name="classificationId" label="Classification" required options={classificationOptions} placeholder="Choose" />
+              <SelectField control={control} name="classificationId" label="Classification" required options={classificationOptions} placeholder="Choose"
+                renderAdd={(choose) => <AddClassification onCreated={choose} />} />
             </Col>
             <Col xs={24} md={16}>
               <TextField control={control} name="address" label="Address" maxLength={300} />
@@ -120,24 +126,29 @@ function ConsumerFormBody({ consumer }: { consumer: ConsumerDetail | undefined }
           <Row gutter={16}>
             <Col xs={24} md={6}>
               <Form.Item label="Barangay" required>
-                <Select
-                  showSearch optionFilterProp="label" placeholder="Choose" value={barangayId}
-                  options={(barangays ?? []).filter((b) => b.isActive || b.id === consumer?.barangayId).map((b) => ({ value: b.id, label: b.name }))}
-                  onChange={(v) => { setBarangayId(v); setZoneId(undefined); setValue("routeId", "", { shouldValidate: false }); }}
-                />
+                <WithAdd add={<AddBarangay onCreated={pickBarangay} />}>
+                  <Select
+                    showSearch optionFilterProp="label" placeholder="Choose" value={barangayId}
+                    options={(barangays ?? []).filter((b) => b.isActive || b.id === consumer?.barangayId).map((b) => ({ value: b.id, label: b.name }))}
+                    onChange={pickBarangay}
+                  />
+                </WithAdd>
               </Form.Item>
             </Col>
             <Col xs={24} md={6}>
               <Form.Item label="Zone" required>
-                <Select
-                  showSearch optionFilterProp="label" placeholder="Choose" value={zoneId} disabled={!barangayId}
-                  options={(zones ?? []).filter((z) => z.isActive || z.id === consumer?.zoneId).map((z) => ({ value: z.id, label: z.name }))}
-                  onChange={(v) => { setZoneId(v); setValue("routeId", "", { shouldValidate: false }); }}
-                />
+                <WithAdd add={<AddZone barangayId={barangayId} onCreated={(id, parent) => { setBarangayId(parent); pickZone(id); }} />}>
+                  <Select
+                    showSearch optionFilterProp="label" placeholder="Choose" value={zoneId} disabled={!barangayId}
+                    options={(zones ?? []).filter((z) => z.isActive || z.id === consumer?.zoneId).map((z) => ({ value: z.id, label: z.name }))}
+                    onChange={pickZone}
+                  />
+                </WithAdd>
               </Form.Item>
             </Col>
             <Col xs={24} md={8}>
-              <SelectField control={control} name="routeId" label="Route" required options={routeOptions} placeholder="Choose" disabled={!zoneId} />
+              <SelectField control={control} name="routeId" label="Route" required options={routeOptions} placeholder="Choose" disabled={!zoneId}
+                renderAdd={(choose) => <AddRoute zoneId={zoneId} onCreated={(id, parent) => { setZoneId(parent); choose(id); }} />} />
             </Col>
             <Col xs={24} md={4}>
               <NumberField control={control} name="sequence" label="Reading order" min={0} precision={0}

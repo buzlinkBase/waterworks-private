@@ -1,3 +1,4 @@
+using BuzlinkRepository;
 using Onepunch.AuditEngine;
 
 namespace WaterWorks.Domain.Entities;
@@ -40,4 +41,20 @@ public class MeterAssignment : BaseEntity
     public DateOnly? ToDate { get; set; }
     public decimal InitialReading { get; set; }
     public decimal? FinalReading { get; set; }
+}
+
+/// <summary>
+/// One change of a meter's condition (marked faulty, or back to good), kept for the audit trail: who, when and why.
+/// Append-only: it is never edited or deleted.
+/// </summary>
+public class MeterConditionLog : BaseEntity, IDisableSoftDelete
+{
+    public Guid MeterId { get; set; }
+    public virtual Meter Meter { get; set; } = null!;
+    public MeterStatus FromState { get; set; }
+    public MeterStatus ToState { get; set; }
+    public string Reason { get; set; } = string.Empty;
+    public Guid? ChangedByUserId { get; set; }
+    public string ChangedBy { get; set; } = string.Empty;
+    public DateTime ChangedAt { get; set; }
 }

@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { Button } from "antd";
-import { PlusOutlined } from "@ant-design/icons";
+import { EditOutlined, PlusOutlined } from "@ant-design/icons";
 import { z } from "zod";
 import { PermissionGate } from "@onepunch/ui/components/permission-gate/permission-gate";
+import { IconAction } from "@onepunch/ui/components/icon-action/icon-action";
 import { ActiveTag } from "@/shared/components/active-tag";
 import { EditModal } from "@/shared/components/edit-modal";
 import { SwitchField, TextField } from "@/shared/components/form-fields";
@@ -40,10 +41,10 @@ export function MeterBrandTab() {
           { title: "Name", dataIndex: "name" },
           { title: "Status", dataIndex: "isActive", width: 120, render: (v: boolean) => <ActiveTag active={v} /> },
           {
-            title: "", key: "edit", width: 90,
+            title: "", key: "edit", width: 56,
             render: (_, row) => (
               <PermissionGate permission="waterworks:Master Data:Edit">
-                <Button type="link" onClick={() => setEditing(row)}>Edit</Button>
+                <IconAction title="Edit" icon={<EditOutlined />} write onClick={() => setEditing(row)} />
               </PermissionGate>
             ),
           },

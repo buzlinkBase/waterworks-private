@@ -27,6 +27,9 @@ public enum BillLineKind
 
     /// <summary>A fixed add-on charge (garbage, sewer, maintenance). It is a charge of this bill.</summary>
     Surcharge = 4,
+
+    /// <summary>A charge set for one consumer (an installment, a promissory note). It is a charge of this bill.</summary>
+    ConsumerCharge = 5,
 }
 
 /// <summary>How wide a bill run reaches.</summary>
@@ -144,6 +147,12 @@ public class BillLine : BaseEntity, IDisableSoftDelete
 
     /// <summary>For a penalty: the ledger entry (the earlier bill) it is charged on.</summary>
     public Guid? SourceLedgerEntryId { get; set; }
+
+    /// <summary>For a penalty: the penalty type that charged it. Once-only and the cap are counted per type.</summary>
+    public Guid? PenaltyRuleId { get; set; }
+
+    /// <summary>For a consumer charge: the charge that made the line. Counting the lines of posted bills tells how many installments were billed.</summary>
+    public Guid? ConsumerChargeId { get; set; }
 }
 
 /// <summary>A consumer a run could not bill, and why: the exceptions of the proof list.</summary>

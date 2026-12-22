@@ -1,7 +1,10 @@
 import { useState } from "react";
 import { Button, Card, Form, Input, InputNumber, Select, Table, Tag, Typography } from "antd";
 import { DeleteOutlined, DownOutlined, PlusOutlined, RightOutlined } from "@ant-design/icons";
+import { IconAction } from "@onepunch/ui/components/icon-action/icon-action";
 import { Controller, useFieldArray, useFormState, useWatch, type Control, type UseFormTrigger } from "react-hook-form";
+import { AddClassification } from "@/app/modules/master-data/components/add-config";
+import { WithAdd } from "@/shared/components/with-add";
 import type { ClassificationDto } from "@/app/modules/master-data/models/master-data.model";
 import type { RateFormValues } from "../utils/rate-form";
 
@@ -49,10 +52,14 @@ export function PriceListEditor({ control, trigger, index, classifications, read
           <div className={open ? "flex flex-wrap items-center gap-3" : "hidden"}>
           <Controller control={control} name={`lists.${index}.classificationId`} render={({ field, fieldState }) => (
             <Form.Item style={FORM_ITEM} validateStatus={fieldState.error ? "error" : undefined} help={fieldState.error?.message}>
-              <Select
-                {...field} value={field.value || undefined} disabled={readOnly} placeholder="Classification" className="w-48"
-                options={classifications.map((c) => ({ value: c.id, label: c.name }))}
-              />
+              <div className="w-60">
+                <WithAdd add={readOnly ? null : <AddClassification onCreated={(id) => field.onChange(id)} />}>
+                  <Select
+                    {...field} value={field.value || undefined} disabled={readOnly} placeholder="Classification"
+                    options={classifications.map((c) => ({ value: c.id, label: c.name }))}
+                  />
+                </WithAdd>
+              </div>
             </Form.Item>
           )} />
           <Controller control={control} name={`lists.${index}.meterSize`} render={({ field, fieldState }) => (
@@ -115,7 +122,7 @@ export function PriceListEditor({ control, trigger, index, classifications, read
           {
             title: "", width: "14%", align: "center" as const,
             render: (_, __, i) => !readOnly && i > 0 && i < last && (
-              <Button type="text" danger icon={<DeleteOutlined />} aria-label="Remove tier" onClick={() => remove(i)} />
+              <IconAction title="Remove tier" icon={<DeleteOutlined />} danger write onClick={() => remove(i)} />
             ),
           },
         ]}

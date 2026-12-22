@@ -1,7 +1,10 @@
 import { useEffect, useState } from "react";
 import { Alert, Card, Progress, Select, Table, Tag, Tooltip, Typography } from "antd";
 import { Link, useNavigate } from "@tanstack/react-router";
+import { EditOutlined, EyeOutlined, FileAddOutlined } from "@ant-design/icons";
 import { Button } from "@onepunch/ui/components/button/button";
+import { IconAction } from "@onepunch/ui/components/icon-action/icon-action";
+import { RowActions } from "@/shared/components/row-actions";
 import { PermissionGate } from "@onepunch/ui/components/permission-gate/permission-gate";
 import { PageHeader } from "@/shared/components/page-header";
 import { formatDate } from "@/shared/utils/format";
@@ -117,15 +120,15 @@ export default function BillingCycle() {
                 ),
               },
               {
-                title: "", key: "actions", width: 330,
+                title: "", key: "actions", width: 130,
                 render: (_, z) => (
-                  <div className="flex flex-wrap gap-1">
-                    <PermissionGate permission="waterworks:Reading:Capture"><Link to="/readings/entry"><Button size="small">Enter readings</Button></Link></PermissionGate>
-                    <PermissionGate permission="waterworks:Reading:View"><Link to="/readings/review"><Button size="small">Review</Button></Link></PermissionGate>
+                  <RowActions>
+                    <PermissionGate permission="waterworks:Reading:Capture"><IconAction title="Enter readings" icon={<EditOutlined />} write onClick={() => void navigate({ to: "/readings/entry" })} /></PermissionGate>
+                    <PermissionGate permission="waterworks:Reading:View"><IconAction title="Review readings" icon={<EyeOutlined />} onClick={() => void navigate({ to: "/readings/review" })} /></PermissionGate>
                     <PermissionGate permission="waterworks:Bill Run:Run">
-                      <Button size="small" type="primary" disabled={!z.hasSchedule || z.approved === 0} loading={generate.isPending} onClick={() => void makeBills("Zone", z.zoneId)}>Make bills</Button>
+                      <IconAction title={!z.hasSchedule ? "Set the schedule first" : z.approved === 0 ? "No approved readings yet" : "Make bills"} icon={<FileAddOutlined />} write disabled={!z.hasSchedule || z.approved === 0} loading={generate.isPending} onClick={() => void makeBills("Zone", z.zoneId)} />
                     </PermissionGate>
-                  </div>
+                  </RowActions>
                 ),
               },
             ]}

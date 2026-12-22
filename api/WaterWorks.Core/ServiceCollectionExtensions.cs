@@ -35,6 +35,8 @@ public static class ServiceCollectionExtensions
         services.AddScoped<WaterWorks.Core.Surcharges.ISurchargeService, WaterWorks.Core.Surcharges.SurchargeService>();
         services.AddScoped<WaterWorks.Core.Disputes.IDisputeService, WaterWorks.Core.Disputes.DisputeService>();
         services.AddScoped<WaterWorks.Core.Aging.IAgingService, WaterWorks.Core.Aging.AgingService>();
+        services.AddScoped<WaterWorks.Core.ConsumerCharges.IConsumerChargeService, WaterWorks.Core.ConsumerCharges.ConsumerChargeService>();
+        services.AddScoped<WaterWorks.Core.Analytics.IAnalyticsService, WaterWorks.Core.Analytics.AnalyticsService>();
         services.AddScoped<IConsumerActivityService, ConsumerActivityService>();
         services.AddScoped<IConsumerImportService, ConsumerImportService>();
         services.AddScoped<IRateService, RateService>();
@@ -46,6 +48,8 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IBillSettingsService, BillSettingsService>();
         services.AddScoped<IDiscountService, DiscountService>();
         services.AddScoped<IPenaltyService, PenaltyService>();
+        services.AddScoped<WaterWorks.Core.Charges.IChargesService, WaterWorks.Core.Charges.ChargesService>();
+        services.AddScoped<WaterWorks.Core.Charges.IChargePresetService, WaterWorks.Core.Charges.ChargePresetService>();
         services.AddScoped<IAdjustmentService, AdjustmentService>();
         services.AddScoped<IApprovalEngine, ApprovalEngine>();
         services.AddScoped<IApprovalService, ApprovalService>();

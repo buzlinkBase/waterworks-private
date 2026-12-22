@@ -25,3 +25,16 @@ export function useRemoveMeter() {
     },
   });
 }
+
+/** Marks a meter faulty, or back to good (in stock) once it is repaired or was wrongly called faulty. */
+export function useSetMeterCondition() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, defective, reason }: { id: string; defective: boolean; reason: string }) => meterApi.setCondition(id, defective, reason),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: METER_QUERY_KEY }),
+  });
+}
+
+/** Who marked a meter faulty or good, when and why, newest first. Loads only while the history is open. */
+export const useMeterHistory = (id: string | undefined) =>
+  useQuery({ queryKey: [...METER_QUERY_KEY, "history", id], queryFn: () => meterApi.history(id!), enabled: !!id });

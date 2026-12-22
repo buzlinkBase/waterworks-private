@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { Input, Modal, Tooltip } from "antd";
-import { Button } from "@onepunch/ui/components/button/button";
+import { CheckOutlined, ClockCircleOutlined, CloseOutlined, RollbackOutlined } from "@ant-design/icons";
+import { IconAction } from "@onepunch/ui/components/icon-action/icon-action";
+import { RowActions } from "@/shared/components/row-actions";
 import type { ApprovalInfo } from "../models/approval.model";
 
 interface Props {
@@ -12,6 +14,13 @@ interface Props {
   onReject: () => void;
 }
 
+/**
+ * What declining is called for this person: Reject for someone who decides the request, Withdraw for the requester
+ * taking their own request back (they may decline it but not approve it).
+ */
+export const declineWord = (approval: ApprovalInfo | null | undefined): "Reject" | "Withdraw" =>
+  approval && !approval.canDecide && approval.canDecline ? "Withdraw" : "Reject";
+
 /** Approve and Reject, shown only to whom the location's workflow lets decide; others see who it waits for. */
 export function DecisionButtons({ approval, loading, onApprove, ownForm, onReject }: Props) {
   const [asking, setAsking] = useState(false);
@@ -19,20 +28,22 @@ export function DecisionButtons({ approval, loading, onApprove, ownForm, onRejec
   if (!approval) return null;
   const waiting = approval.waitingFor.join(", ");
   return (
-    <span className="inline-flex flex-wrap items-center gap-2">
+    <RowActions>
       {approval.canDecide && (
-        <Tooltip title={approval.isOverride ? "You are not an approver of this step: you decide it as Owner or Admin." : undefined}>
-          <Button size="small" type="primary" loading={loading} onClick={() => (approval.noteRequired && !ownForm ? setAsking(true) : onApprove(null))}>
-            {approval.isOverride ? "Approve as Owner/Admin" : "Approve"}
-          </Button>
-        </Tooltip>
+        <IconAction
+          title={approval.isOverride ? "Approve as Owner/Admin (you are not an approver of this step)" : "Approve"}
+          icon={<CheckOutlined />} write loading={loading}
+          onClick={() => (approval.noteRequired && !ownForm ? setAsking(true) : onApprove(null))}
+        />
       )}
-      {approval.canDecline && <Button size="small" danger onClick={onReject}>Reject</Button>}
-      {!approval.canDecide && waiting && <span className="text-xs text-gray-500">Waiting for {waiting}</span>}
+      {approval.canDecline && <IconAction title={declineWord(approval)} icon={declineWord(approval) === "Withdraw" ? <RollbackOutlined /> : <CloseOutlined />} danger write onClick={onReject} />}
+      {!approval.canDecide && waiting && (
+        <Tooltip title={`Waiting for ${waiting}`}><ClockCircleOutlined aria-label={`Waiting for ${waiting}`} className="px-2 opacity-65" /></Tooltip>
+      )}
       <Modal open={asking} title={`Approve: ${approval.stepLabel}`} okText="Approve" onCancel={() => setAsking(false)} afterClose={() => setNote("")}
         okButtonProps={{ disabled: !note.trim() }} onOk={() => { onApprove(note.trim()); setAsking(false); }}>
         <Input.TextArea autoFocus rows={3} maxLength={500} placeholder="Note (required for this step)" value={note} onChange={(e) => setNote(e.target.value)} />
       </Modal>
-    </span>
+    </RowActions>
   );
 }

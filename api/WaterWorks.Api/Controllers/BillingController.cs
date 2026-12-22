@@ -97,6 +97,6 @@ public class BillingController(IBillRunService runs, IBillSettingsService settin
     {
         var name = User.FindFirst("tenantName")?.Value;
         var text = await settings.GetAsync(token);
-        return new BillDocumentOptions(string.IsNullOrWhiteSpace(name) ? "Water Works" : name, text.Header, text.Footer);
+        return new BillDocumentOptions(string.IsNullOrWhiteSpace(name) ? "Water Works" : name, text.Header, text.Footer, Notice: text.Notice);
     }
 }

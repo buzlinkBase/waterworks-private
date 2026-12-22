@@ -23,7 +23,9 @@ export interface BillListItem {
   currentCharges: number; previousBalance: number; totalDue: number; state: BillState; warnings: string[];
 }
 
-export interface BillLine { kind: "Water" | "PreviousBalance" | "Discount" | "Penalty" | "Surcharge"; description: string; quantity: number; rate: number; amount: number }
+export interface BillLine { kind: "Water" | "PreviousBalance" | "Discount" | "Penalty" | "Surcharge" | "ConsumerCharge"; description: string; quantity: number; rate: number; amount: number }
+
+export interface PreviousBill { billDate: string; dueDate: string; periodFrom: string; periodTo: string; previousReading: number; currentReading: number; consumption: number }
 
 export interface BillDetail {
   id: string; billNumber: string | null; state: BillState; periodName: string; consumerId: string; accountNo: string; consumerName: string; address: string | null;
@@ -31,6 +33,7 @@ export interface BillDetail {
   previousReading: number; currentReading: number; consumption: number; readOn: string | null; rateSetName: string;
   billDate: string; dueDate: string; penaltyDate: string; disconnectionDate: string;
   currentCharges: number; previousBalance: number; totalDue: number; warnings: string[]; lines: BillLine[];
+  periodFrom: string; periodTo: string; previous: PreviousBill | null;
 }
 
 export interface BillException { consumerId: string; accountNo: string; consumerName: string; routeName: string; kind: string; message: string }
@@ -38,5 +41,5 @@ export interface PostResult { posted: number; totalCharges: number; totalDue: nu
 export interface ReleaseResult { released: number }
 export interface BillQuery { search?: string; warningsOnly?: boolean; state?: BillState; page: number; pageSize: number }
 export interface GenerateRequest { billingPeriodId: string; scope: BillRunScope; scopeId: string | null }
-export interface BillSettings { header: string | null; footer: string | null }
+export interface BillSettings { header: string | null; footer: string | null; notice: string | null }
 export type BillPage = PagedResult<BillListItem>;

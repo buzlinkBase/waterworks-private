@@ -31,9 +31,12 @@ const BillRunList = lazy(() => import("@/app/modules/billing/pages/bill-run-list
 const BillRun = lazy(() => import("@/app/modules/billing/pages/bill-run"));
 const BillLayout = lazy(() => import("@/app/modules/billing/pages/bill-layout"));
 const DiscountsPage = lazy(() => import("@/app/modules/discounts/pages/discounts"));
-const PenaltyRulePage = lazy(() => import("@/app/modules/penalties/pages/penalty-rule"));
+const ChargesPage = lazy(() => import("@/app/modules/charges/pages/charges"));
+const HelpCenterPage = lazy(() => import("@/app/modules/help/pages/help-center"));
+const ApprovalWorkflowEditPage = lazy(() => import("@/app/modules/approvals/pages/approval-workflow-edit"));
+const DashboardPage = lazy(() => import("@/app/modules/dashboard/pages/dashboard"));
+const AnalyticsPage = lazy(() => import("@/app/modules/analytics/pages/analytics"));
 const ReportsPage = lazy(() => import("@/app/modules/reports/reports"));
-const SurchargesPage = lazy(() => import("@/app/modules/surcharges/surcharges"));
 const DisputesPage = lazy(() => import("@/app/modules/disputes/disputes"));
 const AgingPage = lazy(() => import("@/app/modules/aging/aging"));
 const AdjustmentsPage = lazy(() => import("@/app/modules/adjustments/pages/adjustments"));
@@ -99,6 +102,17 @@ function page(path: string, Component: React.ComponentType, permission?: string 
   });
 }
 
+/** An old page's address, sent on to its tab of the Charges page. */
+function redirectTo(path: string, tab: string) {
+  return createRoute({
+    getParentRoute: () => layoutRoute,
+    path,
+    beforeLoad: () => {
+      throw redirect({ to: "/charges/$tab", params: { tab } });
+    },
+  });
+}
+
 const homeRoute = page("home", Home);
 const structureRoute = page("structure", Structure, "waterworks:Structure:View");
 const masterDataRoute = page("master-data", MasterData, "waterworks:Master Data:View");
@@ -120,14 +134,23 @@ const billRunsRoute = page("billing/runs", BillRunList, "waterworks:Bill Run:Vie
 const billRunRoute = page("billing/runs/$id", BillRun, "waterworks:Bill Run:View");
 const billLayoutRoute = page("billing/layout", BillLayout, "waterworks:Location Settings:View");
 const discountsRoute = page("discounts", DiscountsPage, "waterworks:Discount:View");
-const penaltiesRoute = page("penalties", PenaltyRulePage, "waterworks:Location Settings:View");
+const chargesRoute = page("charges", ChargesPage, ["waterworks:Rates:View", "waterworks:Location Settings:View", "waterworks:Discount:View"]);
+const chargesTabRoute = page("charges/$tab", ChargesPage, ["waterworks:Rates:View", "waterworks:Location Settings:View", "waterworks:Discount:View"]);
+// The pages these two used to be: kept so bookmarks and old links land on the right tab of Charges.
+const helpRoute = page("help", HelpCenterPage);
+const helpArticleRoute = page("help/$articleId", HelpCenterPage);
+const penaltiesRoute = redirectTo("penalties", "penalties");
+const surchargesRoute = redirectTo("surcharges", "surcharges");
 const reportsRoute = page("reports", ReportsPage, "waterworks:Water Reports:View");
-const surchargesRoute = page("surcharges", SurchargesPage, "waterworks:Rates:View");
+const dashboardRoute = page("dashboard", DashboardPage, "waterworks:Water Reports:View");
+const analyticsRoute = page("analytics", AnalyticsPage, "waterworks:Water Reports:View");
 const disputesRoute = page("disputes", DisputesPage, "waterworks:Dispute:View");
 const agingRoute = page("aging", AgingPage, "waterworks:Ledger:View");
 const adjustmentsRoute = page("adjustments", AdjustmentsPage, "waterworks:Adjustment:View");
 const approvalInboxRoute = page("approvals/inbox", ApprovalInboxPage, APPROVE_PERMISSIONS);
 const approvalWorkflowsRoute = page("approvals/workflows", ApprovalWorkflowsPage, "waterworks:Location Settings:View");
+const approvalWorkflowNewRoute = page("approvals/workflows/new", ApprovalWorkflowEditPage, "waterworks:Location Settings:Edit");
+const approvalWorkflowEditRoute = page("approvals/workflows/$id", ApprovalWorkflowEditPage, "waterworks:Location Settings:View");
 const approvalDelegationsRoute = page("approvals/delegations", ApprovalDelegationsPage, [...APPROVE_PERMISSIONS, "waterworks:Location Settings:View"]);
 const applicationsRoute = page("applications", ApplicationsPage, "waterworks:Service Application:View");
 const disconnectionsRoute = page("disconnections", DisconnectionsPage, "waterworks:Disconnection:View");
@@ -180,14 +203,13 @@ const routeTree = rootRoute.addChildren([
   adminPage("billing/plans"),
   adminPage("billing/storage"),
   movedToAdmin("security"),
-  movedToAdmin("help"),
   layoutRoute.addChildren([
     homeRoute, structureRoute, masterDataRoute,
     consumersRoute, consumerNewRoute, consumerDetailRoute, consumerEditRoute,
     metersRoute, importRoute,
     ratesRoute, rateNewRoute, rateDetailRoute, periodsRoute, periodDetailRoute, readingEntryRoute, readingReviewRoute,
     billingCycleRoute, billRunsRoute, billRunRoute, billLayoutRoute,
-    disconnectionsRoute, applicationsRoute, approvalInboxRoute, approvalWorkflowsRoute, approvalDelegationsRoute, adjustmentsRoute, disputesRoute, agingRoute, surchargesRoute, reportsRoute, discountsRoute, penaltiesRoute, counterRoute, paymentsRoute, sessionsRoute, collectionsRoute,
+    disconnectionsRoute, applicationsRoute, approvalInboxRoute, approvalWorkflowsRoute, approvalWorkflowNewRoute, approvalWorkflowEditRoute, approvalDelegationsRoute, adjustmentsRoute, disputesRoute, agingRoute, surchargesRoute, reportsRoute, dashboardRoute, analyticsRoute, discountsRoute, penaltiesRoute, chargesRoute, chargesTabRoute, helpRoute, helpArticleRoute, counterRoute, paymentsRoute, sessionsRoute, collectionsRoute,
   ]),
 ]);
 

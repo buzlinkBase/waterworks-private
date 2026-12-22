@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using WaterWorks.Core.Common;
+using WaterWorks.Core.Readings;
 using WaterWorks.Domain.Entities;
 using WaterWorks.Infrastructure;
 
@@ -11,9 +12,11 @@ public interface IMeterService
     Task<MeterListItem> SaveAsync(Guid? id, MeterRequest request, CancellationToken token);
     Task AssignAsync(Guid consumerId, AssignMeterRequest request, CancellationToken token);
     Task UnassignAsync(Guid assignmentId, UnassignMeterRequest request, CancellationToken token);
+    Task<MeterListItem> SetConditionAsync(Guid id, MeterConditionRequest request, CancellationToken token);
+    Task<IReadOnlyList<MeterConditionItem>> HistoryAsync(Guid id, CancellationToken token);
 }
 
-public sealed class MeterService(WaterWorksContext db) : IMeterService
+public sealed class MeterService(WaterWorksContext db, ICurrentUser user, TimeProvider clock) : IMeterService
 {
     public async Task<PagedResult<MeterListItem>> SearchAsync(MeterQuery query, CancellationToken token)
     {
@@ -74,6 +77,41 @@ public sealed class MeterService(WaterWorksContext db) : IMeterService
         await db.SaveChangesAsync(token);
     }
 
+    public async Task<MeterListItem> SetConditionAsync(Guid id, MeterConditionRequest request, CancellationToken token)
+    {
+        var meter = await db.Meters.FirstOrDefaultAsync(m => m.Id == id, token) ?? throw new NotFoundException("The meter");
+        var reason = Text.Required(request.Reason, "Reason", 300);
+        var before = meter.MeterState;
+        if (request.Defective)
+        {
+            if (before == MeterStatus.Defective) throw new RuleException($"Meter {meter.MeterNo} is already marked faulty.");
+            if (before == MeterStatus.Installed) throw new RuleException($"Meter {meter.MeterNo} is on a consumer. Remove it from the consumer first, marking it faulty.");
+            meter.MeterState = MeterStatus.Defective;
+        }
+        else
+        {
+            if (before != MeterStatus.Defective) throw new RuleException($"Meter {meter.MeterNo} is not marked faulty.");
+            meter.MeterState = MeterStatus.InStock;
+        }
+        Log(meter, before, reason);
+        await db.SaveChangesAsync(token);
+        return (await SearchAsync(new MeterQuery(Search: meter.MeterNo, PageSize: 5), token)).Items.First(m => m.Id == meter.Id);
+    }
+
+    public async Task<IReadOnlyList<MeterConditionItem>> HistoryAsync(Guid id, CancellationToken token)
+    {
+        if (!await db.Meters.AsNoTracking().AnyAsync(m => m.Id == id, token)) throw new NotFoundException("The meter");
+        var rows = await db.MeterConditionLogs.AsNoTracking().Where(l => l.MeterId == id).OrderByDescending(l => l.ChangedAt).ThenByDescending(l => l.CreatedAt).ToListAsync(token);
+        return rows.Select(l => new MeterConditionItem(l.Id, l.ChangedAt, l.FromState.ToString(), l.ToState.ToString(), l.Reason, l.ChangedBy)).ToList();
+    }
+
+    /// <summary>Writes the audit line for a change of condition: who, when, from what to what, and why.</summary>
+    private void Log(Meter meter, MeterStatus from, string reason) => db.MeterConditionLogs.Add(new MeterConditionLog
+    {
+        MeterId = meter.Id, FromState = from, ToState = meter.MeterState, Reason = reason,
+        ChangedByUserId = user.UserId, ChangedBy = user.Name ?? "Unknown", ChangedAt = clock.GetUtcNow().UtcDateTime,
+    });
+
     public async Task UnassignAsync(Guid assignmentId, UnassignMeterRequest request, CancellationToken token)
     {
         var assignment = await db.MeterAssignments.Include(a => a.Meter).FirstOrDefaultAsync(a => a.Id == assignmentId, token) ?? throw new NotFoundException("The meter assignment");
@@ -83,7 +121,10 @@ public sealed class MeterService(WaterWorksContext db) : IMeterService
 
         assignment.ToDate = request.ToDate;
         assignment.FinalReading = request.FinalReading;
+        var before = assignment.Meter.MeterState;
         assignment.Meter.MeterState = request.Defective ? MeterStatus.Defective : MeterStatus.Removed;
+        // Declaring it faulty on removal is part of the audit trail too.
+        if (request.Defective) Log(assignment.Meter, before, "Found faulty when taken off the consumer.");
         await db.SaveChangesAsync(token);
     }
 }

@@ -1,11 +1,13 @@
 using Microsoft.EntityFrameworkCore;
 using WaterWorks.Core.Common;
+using WaterWorks.Domain.Entities;
+using WaterWorks.Domain.Setup;
 using WaterWorks.Infrastructure;
 
 namespace WaterWorks.Core.Setup;
 
-/// <summary>The text a bill carries besides its figures: under the location's name, and at the foot.</summary>
-public sealed record BillSettings(string? Header, string? Footer);
+/// <summary>The text a statement carries besides its figures: under the location's name, under the customer, and at the foot.</summary>
+public sealed record BillSettings(string? Header, string? Footer, string? Notice = null);
 
 public interface IBillSettingsService
 {
@@ -15,14 +17,15 @@ public interface IBillSettingsService
 
 /// <summary>
 /// The location's name, address and tax numbers come from Admin's company details and are never copied here;
-/// only what Admin has no place for (the bill's header and footer lines) is kept by Water Works.
+/// only what Admin has no place for (the header, notice and footer lines of the statement) is kept by Water Works.
 /// </summary>
 public sealed class BillSettingsService(WaterWorksContext db) : IBillSettingsService
 {
     public async Task<BillSettings> GetAsync(CancellationToken token)
     {
         var profile = await db.LocationProfiles.AsNoTracking().FirstOrDefaultAsync(token);
-        return new BillSettings(profile?.BillHeader, profile?.BillFooter);
+        var notice = await db.LocationSettings.AsNoTracking().Where(s => s.Key == SettingKeys.BillNotice).Select(s => s.Value).FirstOrDefaultAsync(token);
+        return new BillSettings(profile?.BillHeader, profile?.BillFooter, string.IsNullOrWhiteSpace(notice) ? null : notice);
     }
 
     public async Task<BillSettings> SaveAsync(BillSettings settings, CancellationToken token)
@@ -30,7 +33,12 @@ public sealed class BillSettingsService(WaterWorksContext db) : IBillSettingsSer
         var profile = await db.LocationProfiles.FirstOrDefaultAsync(token) ?? throw new RuleException("Set up this location first.");
         profile.BillHeader = Text.Optional(settings.Header, "The header", 500);
         profile.BillFooter = Text.Optional(settings.Footer, "The footer", 500);
+        var notice = Text.Optional(settings.Notice, "The notice", 500);
+
+        var row = await db.LocationSettings.FirstOrDefaultAsync(s => s.Key == SettingKeys.BillNotice, token);
+        if (row is null) db.LocationSettings.Add(new LocationSetting { Key = SettingKeys.BillNotice, Value = notice ?? string.Empty, Description = "The lines a statement prints under the customer's details." });
+        else row.Value = notice ?? string.Empty;
         await db.SaveChangesAsync(token);
-        return new BillSettings(profile.BillHeader, profile.BillFooter);
+        return new BillSettings(profile.BillHeader, profile.BillFooter, notice);
     }
 }

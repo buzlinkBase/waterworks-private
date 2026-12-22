@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { Alert, Card, Input, Modal, Spin, Tag } from "antd";
-import { CopyOutlined, LockOutlined, UnlockOutlined } from "@ant-design/icons";
+import { CalendarOutlined, CopyOutlined, EditOutlined, LockOutlined, UnlockOutlined } from "@ant-design/icons";
 import { useParams } from "@tanstack/react-router";
 import { Button } from "@onepunch/ui/components/button/button";
 import { PermissionGate } from "@onepunch/ui/components/permission-gate/permission-gate";
+import { IconAction } from "@onepunch/ui/components/icon-action/icon-action";
 import { PageHeader } from "@/shared/components/page-header";
 import { formatDate } from "@/shared/utils/format";
 import { ScheduleModal } from "../components/schedule-modal";
@@ -76,10 +77,10 @@ export default function PeriodDetail() {
             { title: "Penalty", key: "penalty", render: (_, r) => (r.schedule ? formatDate(r.schedule.penaltyDate) : "—") },
             { title: "Disconnection", key: "cut", render: (_, r) => (r.schedule ? formatDate(r.schedule.disconnectionDate) : "—") },
             {
-              title: "", key: "edit", width: 110,
+              title: "", key: "edit", width: 56,
               render: (_, r) => !period.isLocked && (
                 <PermissionGate permission="waterworks:Billing Schedule:Edit">
-                  <Button type="link" onClick={() => setEditing(r)}>{r.schedule ? "Edit" : "Set dates"}</Button>
+                  <IconAction title={r.schedule ? "Edit" : "Set dates"} icon={r.schedule ? <EditOutlined /> : <CalendarOutlined />} write onClick={() => setEditing(r)} />
                 </PermissionGate>
               ),
             },

@@ -1,11 +1,14 @@
 import { useState } from "react";
 import { Card, Input, Modal, Select, Tag, Tooltip } from "antd";
+import { CloseCircleOutlined } from "@ant-design/icons";
 import { Button } from "@onepunch/ui/components/button/button";
 import { PermissionGate } from "@onepunch/ui/components/permission-gate/permission-gate";
+import { IconAction } from "@onepunch/ui/components/icon-action/icon-action";
+import { RowActions } from "@/shared/components/row-actions";
 import { PageHeader } from "@/shared/components/page-header";
 import { useCurrency } from "@/shared/hooks/use-currency";
 import { formatMoney } from "@/shared/utils/format";
-import { DecisionButtons } from "@/app/modules/approvals/components/decision-buttons";
+import { DecisionButtons, declineWord } from "@/app/modules/approvals/components/decision-buttons";
 import { RequestModal } from "../components/request-modal";
 import { useAdjustments, useApproveAdjustment, useCancelAdjustment, useRejectAdjustment } from "../hooks/use-adjustment-queries";
 import { CATEGORY_LABEL, type Adjustment, type AdjustmentStatus, type MemoKind } from "../models/adjustment.model";
@@ -54,18 +57,18 @@ export default function Adjustments() {
             { title: "Asked by", dataIndex: "requestedBy" },
             {
               title: "", key: "a", render: (_, r) => r.status !== "Pending" && r.status !== "PartlyApproved" ? null : (
-                <span className="flex flex-wrap items-center gap-2">
-                  {r.isMine && <PermissionGate permission="waterworks:Adjustment:Request"><Button size="small" onClick={() => cancel.mutate(r.id)}>Cancel request</Button></PermissionGate>}
+                <RowActions>
+                  {r.isMine && <PermissionGate permission="waterworks:Adjustment:Request"><IconAction title="Cancel request" icon={<CloseCircleOutlined />} write onClick={() => cancel.mutate(r.id)} /></PermissionGate>}
                   <PermissionGate permission="waterworks:Adjustment:Approve">
                     <DecisionButtons approval={r.approval} loading={approve.isPending} onApprove={(note) => approve.mutate({ id: r.id, note })} onReject={() => setRejecting(r)} />
                   </PermissionGate>
-                </span>
+                </RowActions>
               ),
             },
           ]} />
       </Card>
       <RequestModal open={asking} onClose={() => setAsking(false)} />
-      <Modal open={!!rejecting} title={rejecting ? `Reject the ${rejecting.kind.toLowerCase()} memo for ${rejecting.consumerName}` : ""} okText="Reject" onCancel={() => setRejecting(null)} afterClose={() => setReason("")}
+      <Modal open={!!rejecting} title={rejecting ? `${declineWord(rejecting.approval)} the ${rejecting.kind.toLowerCase()} memo for ${rejecting.consumerName}` : ""} okText={rejecting ? declineWord(rejecting.approval) : "Reject"} onCancel={() => setRejecting(null)} afterClose={() => setReason("")}
         okButtonProps={{ danger: true, disabled: !reason.trim(), loading: reject.isPending }}
         onOk={async () => { await reject.mutateAsync({ id: rejecting!.id, reason: reason.trim() }); setRejecting(null); }}>
         <Input.TextArea autoFocus rows={3} maxLength={500} placeholder="Why? (required)" value={reason} onChange={(e) => setReason(e.target.value)} />

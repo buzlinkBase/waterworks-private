@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { Menu, type MenuProps } from "antd";
+import { Menu, Tooltip, message, type MenuProps } from "antd";
+import { QuestionCircleOutlined, SearchOutlined, StarFilled, StarOutlined } from "@ant-design/icons";
 import { Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
 import { authApi } from "@onepunch/core/auth/api/auth.api";
 import { authStorage } from "@onepunch/core/auth/auth-storage";
@@ -27,6 +28,13 @@ import {
 } from "./navigation";
 import { TENANT_HUB_OPTIONS } from "./tenant-hub-options";
 import { ProductGate } from "@onepunch/ui/components/product-gate/product-gate";
+import { NextStep } from "./next-step";
+import { AfterPageName } from "./header-slot";
+import { ContextHelpDrawer } from "@/app/modules/help/components/context-help-drawer";
+import { CommandPalette } from "./command-palette/command-palette";
+import { collectPalettePages } from "./command-palette/palette-search";
+import { MAX_PINNED_PAGES, keepAvailable } from "@/core/stores/nav-shortcuts.util";
+import { useNavShortcutsStore, useUserShortcuts } from "@/core/stores/nav-shortcuts.store";
 
 /** How long sign-out waits for the server to revoke the shared sign-in before leaving anyway. */
 const LOGOUT_REVOKE_WAIT_MS = 1500;
@@ -43,28 +51,72 @@ export function MainLayout() {
   useApplyCompanyBrand();
   const { lockFor } = useSubscriptionState();
 
-  const menuItems = useMemo<MenuProps["items"]>(
+  // The menu as this person may see it: the one list the side menu, the search and the pins all read.
+  const visibleGroups = useMemo(
     () =>
-      WATERWORKS_NAV.flatMap((group): MenuItem[] => {
-        const pages = group.items
-          .filter((item) =>
-            canSeeNavItem(
-              item,
-              (...codes) => authStorage.hasAnyPermission(...codes),
-              (feature) => !lockFor([feature]),
-            ),
-          )
-          .map((item) => ({ key: item.path, icon: item.icon, label: item.label }));
-        if (pages.length === 0) return [];
-        if (group.flat) return pages;
-        return [{ key: group.label, icon: group.icon, label: group.label, children: pages }];
-      }),
+      WATERWORKS_NAV.map((group) => ({
+        ...group,
+        items: group.items.filter((item) =>
+          canSeeNavItem(
+            item,
+            (...codes) => authStorage.hasAnyPermission(...codes),
+            (feature) => !lockFor([feature]),
+          ),
+        ),
+      })).filter((group) => group.items.length > 0),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- user: re-filter on session change
     [user, lockFor],
   );
 
+  // Pinned and recent pages, kept per signed-in person and limited to what they can still open.
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const userKey = user?.email;
+  const pageLabels = useMemo(
+    () => new Map(collectPalettePages(visibleGroups).map((p) => [p.path, p.label])),
+    [visibleGroups],
+  );
+  const shortcuts = useUserShortcuts(userKey);
+  const visitPage = useNavShortcutsStore((s) => s.visit);
+  const togglePin = useNavShortcutsStore((s) => s.togglePin);
+  const pinnedPaths = useMemo(() => keepAvailable(shortcuts.pinned, new Set(pageLabels.keys())), [shortcuts.pinned, pageLabels]);
+  const recentPaths = useMemo(() => keepAvailable(shortcuts.recent, new Set(pageLabels.keys())), [shortcuts.recent, pageLabels]);
   const current = findNavItem(pathname);
   const group = findNavGroup(current);
+  // A page with sub-pages (a consumer, a bill run) counts as its menu page for pinning and recents.
+  const currentPath = current?.path;
+  useEffect(() => {
+    if (userKey && currentPath && pageLabels.has(currentPath)) visitPage(userKey, currentPath);
+  }, [userKey, pageLabels, currentPath, visitPage]);
+  const handleTogglePin = (path: string) => {
+    if (userKey && !togglePin(userKey, path)) message.info(`You can pin up to ${MAX_PINNED_PAGES} pages. Unpin one to add another.`);
+  };
+  const currentPagePinned = !!currentPath && pinnedPaths.includes(currentPath);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setPaletteOpen((open) => !open);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  const menuItems = useMemo<MenuProps["items"]>(() => {
+    const groups = visibleGroups.flatMap((g): MenuItem[] => {
+      const pages = g.items.map((item) => ({ key: item.path, icon: item.icon, label: item.label }));
+      if (g.flat) return pages;
+      return [{ key: g.label, icon: g.icon, label: g.label, children: pages }];
+    });
+    if (pinnedPaths.length === 0) return groups;
+    return [
+      { key: "pinned", type: "group", label: "Pinned", children: pinnedPaths.map((path) => ({ key: `pinned:${path}`, label: pageLabels.get(path), icon: <StarFilled /> })) },
+      { key: "pinned-divider", type: "divider" },
+      ...groups,
+    ];
+  }, [visibleGroups, pinnedPaths, pageLabels]);
 
   const [openKeys, setOpenKeys] = useState<string[]>(() =>
     group && !group.flat ? [group.label] : [],
@@ -107,16 +159,29 @@ export function MainLayout() {
           mode="inline"
           inlineIndent={16}
           className="app-menu"
-          selectedKeys={[current?.path ?? pathname]}
+          selectedKeys={[current?.path ?? pathname, `pinned:${current?.path ?? pathname}`]}
           openKeys={openKeys}
           onOpenChange={setOpenKeys}
           items={menuItems}
-          onClick={({ key }) => navigate({ to: key })}
+          onClick={({ key }) => navigate({ to: key.startsWith("pinned:") ? key.slice("pinned:".length) : key })}
         />
       }
       crumbs={crumbs}
       headerActions={
         <>
+          <button type="button" className="header-search" aria-label="Search pages and consumers" onClick={() => setPaletteOpen(true)}>
+            <SearchOutlined />
+            <span>Search…</span>
+            <kbd>Ctrl K</kbd>
+          </button>
+          <button type="button" className="header-collapse-trigger header-search-icon" aria-label="Search pages and consumers" onClick={() => setPaletteOpen(true)}>
+            <SearchOutlined />
+          </button>
+          <Tooltip title="Help for this screen">
+            <button type="button" className="header-collapse-trigger max-md:hidden!" aria-label="Help" onClick={() => setHelpOpen(true)}>
+              <QuestionCircleOutlined />
+            </button>
+          </Tooltip>
           <AppSwitcher current="waterworks" />
           <CompanySwitcher />
           <ThemeToggle />
@@ -133,7 +198,19 @@ export function MainLayout() {
     >
       <ProductGate current="waterworks">
         <Outlet />
+        <NextStep />
       </ProductGate>
+      {currentPath && pageLabels.has(currentPath) && (
+        <AfterPageName>
+          <Tooltip title={currentPagePinned ? "Unpin from sidebar" : "Pin to top of sidebar"}>
+            <button type="button" className="header-pin-trigger" aria-pressed={currentPagePinned} aria-label={currentPagePinned ? "Unpin this page" : "Pin this page"} onClick={() => handleTogglePin(currentPath)}>
+              {currentPagePinned ? <StarFilled /> : <StarOutlined />}
+            </button>
+          </Tooltip>
+        </AfterPageName>
+      )}
+      <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} groups={visibleGroups} onNavigate={(path) => navigate({ to: path })} pinnedPaths={pinnedPaths} recentPaths={recentPaths} onTogglePin={handleTogglePin} />
+      <ContextHelpDrawer open={helpOpen} onClose={() => setHelpOpen(false)} />
       <PlanRestrictionModal />
       <TermsAcceptanceGate />
     </AppShell>

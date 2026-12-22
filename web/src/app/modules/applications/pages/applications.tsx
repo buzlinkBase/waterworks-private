@@ -2,6 +2,8 @@ import { useState } from "react";
 import { Card, Input, Select, Steps, Table, Tabs, Tag } from "antd";
 import { Button } from "@onepunch/ui/components/button/button";
 import { PermissionGate } from "@onepunch/ui/components/permission-gate/permission-gate";
+import { IconAction } from "@onepunch/ui/components/icon-action/icon-action";
+import { EditOutlined } from "@ant-design/icons";
 import { Link } from "@tanstack/react-router";
 import { ActiveTag } from "@/shared/components/active-tag";
 import { PageHeader } from "@/shared/components/page-header";
@@ -100,7 +102,7 @@ function Fees({ onEdit, onNew }: { onEdit: (f: Fee) => void; onNew: () => void }
           { title: "Kind", dataIndex: "isDeposit", render: (v: boolean) => (v ? <Tag color="purple">Deposit</Tag> : <Tag>Fee</Tag>) },
           { title: "For", dataIndex: "classificationName", render: (v: string | null) => v ?? "Everyone" },
           { title: "Status", dataIndex: "isActive", render: (v: boolean) => <ActiveTag active={v} /> },
-          { title: "", key: "a", render: (_, f) => <PermissionGate permission="waterworks:Service Application:Manage"><Button size="small" onClick={() => onEdit(f)}>Change</Button></PermissionGate> },
+          { title: "", key: "a", render: (_, f) => <PermissionGate permission="waterworks:Service Application:Manage"><IconAction title="Change" icon={<EditOutlined />} write onClick={() => onEdit(f)} /></PermissionGate> },
         ]} />
     </Card>
   );

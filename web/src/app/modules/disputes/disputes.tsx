@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { Card, Checkbox, Input, Modal, Tabs, Tag, Typography } from "antd";
-import { PlusOutlined } from "@ant-design/icons";
+import { CheckCircleOutlined, PlusOutlined } from "@ant-design/icons";
 import { Button } from "@onepunch/ui/components/button/button";
 import { PermissionGate } from "@onepunch/ui/components/permission-gate/permission-gate";
+import { IconAction } from "@onepunch/ui/components/icon-action/icon-action";
 import { useHasPermission } from "@onepunch/core/hooks/use-has-permission";
 import { PageHeader } from "@/shared/components/page-header";
 import { useCurrency } from "@/shared/hooks/use-currency";
@@ -50,7 +51,7 @@ export default function DisputesPage() {
                   { title: "Outcome", dataIndex: "outcome", render: (v: string | null) => v ?? "" },
                   {
                     title: "", key: "act", render: (_, r) => r.status === "Open" && (
-                      <PermissionGate permission="waterworks:Dispute:Resolve"><Button type="link" onClick={() => { setClosing(r); setOutcome(""); setWithdrawn(false); }}>Close</Button></PermissionGate>
+                      <PermissionGate permission="waterworks:Dispute:Resolve"><IconAction title="Close the dispute" icon={<CheckCircleOutlined />} write onClick={() => { setClosing(r); setOutcome(""); setWithdrawn(false); }} /></PermissionGate>
                     ),
                   },
                 ]} />

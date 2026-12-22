@@ -1,9 +1,11 @@
 import { useState } from "react";
 import { Card, Input, Modal, Select, Switch, Tag } from "antd";
-import { Link } from "@tanstack/react-router";
+import { useNavigate } from "@tanstack/react-router";
+import { ArrowRightOutlined, SwapOutlined } from "@ant-design/icons";
+import { IconAction } from "@onepunch/ui/components/icon-action/icon-action";
+import { RowActions } from "@/shared/components/row-actions";
 import { authStorage } from "@onepunch/core/auth/auth-storage";
 import { useAuthUser } from "@onepunch/core/auth/use-auth-user";
-import { Button } from "@onepunch/ui/components/button/button";
 import { FitTable } from "@onepunch/ui/components/fit-table/fit-table";
 import { PageHeader } from "@/shared/components/page-header";
 import { useCurrency } from "@/shared/hooks/use-currency";
@@ -21,6 +23,7 @@ function waiting(hours: number): string {
 
 export default function ApprovalInbox() {
   useAuthUser();
+  const navigate = useNavigate();
   const manages = authStorage.hasAnyRole("Owner", "Admin");
   const currency = useCurrency();
   const [all, setAll] = useState(false);
@@ -48,10 +51,10 @@ export default function ApprovalInbox() {
             { title: "Waiting", key: "t", render: (_, r) => <Tag color={r.overdue ? "red" : "default"}>{waiting(r.waitingHours)}{r.overdue ? " · overdue" : ""}</Tag> },
             {
               title: "", key: "a", render: (_, r) => (
-                <span className="flex items-center gap-2">
-                  <Link to={r.path as "/adjustments"}>Open</Link>
-                  {manages && <Button size="small" onClick={() => setMoving(r)}>Reassign</Button>}
-                </span>
+                <RowActions>
+                  <IconAction title="Open" icon={<ArrowRightOutlined />} onClick={() => void navigate({ to: r.path as "/adjustments" })} />
+                  {manages && <IconAction title="Reassign" icon={<SwapOutlined />} write onClick={() => setMoving(r)} />}
+                </RowActions>
               ),
             },
           ]} />

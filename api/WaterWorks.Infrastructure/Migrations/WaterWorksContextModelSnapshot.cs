@@ -994,6 +994,9 @@ namespace WaterWorks.Infrastructure.Migrations
                     b.Property<Guid>("BillId")
                         .HasColumnType("char(36)");
 
+                    b.Property<Guid?>("ConsumerChargeId")
+                        .HasColumnType("char(36)");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime(6)");
 
@@ -1009,6 +1012,9 @@ namespace WaterWorks.Infrastructure.Migrations
                         .IsRequired()
                         .HasMaxLength(16)
                         .HasColumnType("varchar(16)");
+
+                    b.Property<Guid?>("PenaltyRuleId")
+                        .HasColumnType("char(36)");
 
                     b.Property<decimal>("Quantity")
                         .HasPrecision(12, 3)
@@ -1038,7 +1044,11 @@ namespace WaterWorks.Infrastructure.Migrations
 
                     b.HasIndex("BillId");
 
+                    b.HasIndex("TenantId", "ConsumerChargeId");
+
                     b.HasIndex("TenantId", "DeletedAt");
+
+                    b.HasIndex("TenantId", "PenaltyRuleId");
 
                     b.HasIndex("TenantId", "SourceLedgerEntryId");
 
@@ -1228,6 +1238,58 @@ namespace WaterWorks.Infrastructure.Migrations
                     b.HasIndex("TenantId", "CashierUserId", "SessionState");
 
                     b.ToTable("CashSessions");
+                });
+
+            modelBuilder.Entity("WaterWorks.Domain.Entities.ChargePreset", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(300)
+                        .HasColumnType("varchar(300)");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("varchar(16)");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("Values")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "DeletedAt");
+
+                    b.HasIndex("TenantId", "Kind", "SortOrder");
+
+                    b.ToTable("ChargePresets");
                 });
 
             modelBuilder.Entity("WaterWorks.Domain.Entities.Classification", b =>
@@ -1446,6 +1508,64 @@ namespace WaterWorks.Infrastructure.Migrations
                     b.ToTable("Consumers");
                 });
 
+            modelBuilder.Entity("WaterWorks.Domain.Entities.ConsumerCharge", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("char(36)");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<int?>("Bills")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("ConsumerId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)");
+
+                    b.Property<DateOnly>("StartDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ConsumerId");
+
+                    b.HasIndex("TenantId", "ConsumerId");
+
+                    b.HasIndex("TenantId", "DeletedAt");
+
+                    b.ToTable("ConsumerCharges");
+                });
+
             modelBuilder.Entity("WaterWorks.Domain.Entities.DisconnectionOrder", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1567,6 +1687,10 @@ namespace WaterWorks.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("char(36)");
 
+                    b.Property<string>("BeneficiaryName")
+                        .HasMaxLength(200)
+                        .HasColumnType("varchar(200)");
+
                     b.Property<Guid>("ConsumerId")
                         .HasColumnType("char(36)");
 
@@ -1598,6 +1722,10 @@ namespace WaterWorks.Infrastructure.Migrations
                         .IsRequired()
                         .HasMaxLength(16)
                         .HasColumnType("varchar(16)");
+
+                    b.Property<string>("IdNumber")
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
 
                     b.Property<string>("Notes")
                         .HasMaxLength(500)
@@ -1637,6 +1765,8 @@ namespace WaterWorks.Infrastructure.Migrations
 
                     b.HasIndex("TenantId", "DeletedAt");
 
+                    b.HasIndex("TenantId", "DiscountTypeId", "IdNumber");
+
                     b.HasIndex("TenantId", "EnrollmentState", "ValidTo");
 
                     b.ToTable("DiscountEnrollments");
@@ -1648,10 +1778,23 @@ namespace WaterWorks.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("char(36)");
 
+                    b.Property<string>("AppliesTo")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("varchar(24)");
+
+                    b.Property<bool>("CanStack")
+                        .HasColumnType("tinyint(1)");
+
                     b.Property<string>("Code")
                         .IsRequired()
                         .HasMaxLength(16)
                         .HasColumnType("varchar(16)");
+
+                    b.Property<string>("ConsumptionRule")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("varchar(24)");
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime(6)");
@@ -1659,8 +1802,26 @@ namespace WaterWorks.Infrastructure.Migrations
                     b.Property<DateTime?>("DeletedAt")
                         .HasColumnType("datetime(6)");
 
+                    b.Property<DateOnly?>("EffectiveFrom")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly?>("EffectiveTo")
+                        .HasColumnType("date");
+
                     b.Property<bool>("IsActive")
                         .HasColumnType("tinyint(1)");
+
+                    b.Property<string>("LabelTemplate")
+                        .HasMaxLength(200)
+                        .HasColumnType("varchar(200)");
+
+                    b.Property<string>("LegalBasis")
+                        .HasMaxLength(200)
+                        .HasColumnType("varchar(200)");
+
+                    b.Property<decimal?>("MaxAmountPerBill")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
 
                     b.Property<decimal?>("MaxConsumption")
                         .HasPrecision(18, 3)
@@ -1679,6 +1840,12 @@ namespace WaterWorks.Infrastructure.Migrations
                     b.Property<string>("RequiredDocuments")
                         .HasMaxLength(1000)
                         .HasColumnType("varchar(1000)");
+
+                    b.Property<bool>("RequiresIdNumber")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("int");
 
                     b.Property<string>("Status")
                         .IsRequired()
@@ -1705,6 +1872,48 @@ namespace WaterWorks.Infrastructure.Migrations
                     b.HasIndex("TenantId", "DeletedAt");
 
                     b.ToTable("DiscountTypes");
+                });
+
+            modelBuilder.Entity("WaterWorks.Domain.Entities.DiscountWaiver", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<Guid>("DiscountTypeId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
+                    b.Property<Guid>("SurchargeId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DiscountTypeId");
+
+                    b.HasIndex("SurchargeId");
+
+                    b.HasIndex("TenantId", "DeletedAt");
+
+                    b.HasIndex("TenantId", "DiscountTypeId", "SurchargeId")
+                        .IsUnique();
+
+                    b.ToTable("DiscountWaivers");
                 });
 
             modelBuilder.Entity("WaterWorks.Domain.Entities.ImportBatch", b =>
@@ -2101,6 +2310,68 @@ namespace WaterWorks.Infrastructure.Migrations
                     b.ToTable("MeterBrands");
                 });
 
+            modelBuilder.Entity("WaterWorks.Domain.Entities.MeterConditionLog", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTime>("ChangedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("ChangedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("varchar(200)");
+
+                    b.Property<Guid?>("ChangedByUserId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("FromState")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("varchar(16)");
+
+                    b.Property<Guid>("MeterId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("varchar(300)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<string>("ToState")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("varchar(16)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MeterId");
+
+                    b.HasIndex("TenantId", "DeletedAt");
+
+                    b.HasIndex("TenantId", "MeterId", "ChangedAt");
+
+                    b.ToTable("MeterConditionLogs");
+                });
+
             modelBuilder.Entity("WaterWorks.Domain.Entities.NumberSeries", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2378,11 +2649,20 @@ namespace WaterWorks.Infrastructure.Migrations
                         .HasPrecision(9, 2)
                         .HasColumnType("decimal(9,2)");
 
+                    b.Property<Guid?>("ClassificationId")
+                        .HasColumnType("char(36)");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime(6)");
 
                     b.Property<DateTime?>("DeletedAt")
                         .HasColumnType("datetime(6)");
+
+                    b.Property<DateOnly?>("EffectiveFrom")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly?>("EffectiveTo")
+                        .HasColumnType("date");
 
                     b.Property<int>("GraceDays")
                         .HasColumnType("int");
@@ -2390,15 +2670,35 @@ namespace WaterWorks.Infrastructure.Migrations
                     b.Property<bool>("IsEnabled")
                         .HasColumnType("tinyint(1)");
 
+                    b.Property<string>("LabelTemplate")
+                        .HasMaxLength(200)
+                        .HasColumnType("varchar(200)");
+
+                    b.Property<decimal?>("MaxAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
                     b.Property<string>("Method")
                         .IsRequired()
                         .HasMaxLength(16)
                         .HasColumnType("varchar(16)");
 
+                    b.Property<decimal?>("MinAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
+
                     b.Property<string>("Recurrence")
                         .IsRequired()
                         .HasMaxLength(16)
                         .HasColumnType("varchar(16)");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("int");
 
                     b.Property<string>("Status")
                         .IsRequired()
@@ -2416,7 +2716,11 @@ namespace WaterWorks.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("ClassificationId");
+
                     b.HasIndex("TenantId", "DeletedAt");
+
+                    b.HasIndex("TenantId", "Name");
 
                     b.ToTable("PenaltyRules");
                 });
@@ -2957,7 +3261,13 @@ namespace WaterWorks.Infrastructure.Migrations
                         .HasColumnType("char(36)");
 
                     b.Property<decimal>("Amount")
-                        .HasColumnType("decimal(65,30)");
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
+                    b.Property<string>("Base")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("varchar(16)");
 
                     b.Property<Guid?>("ClassificationId")
                         .HasColumnType("char(36)");
@@ -2968,12 +3278,32 @@ namespace WaterWorks.Infrastructure.Migrations
                     b.Property<DateTime?>("DeletedAt")
                         .HasColumnType("datetime(6)");
 
+                    b.Property<DateOnly?>("EffectiveFrom")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly?>("EffectiveTo")
+                        .HasColumnType("date");
+
                     b.Property<bool>("IsActive")
                         .HasColumnType("tinyint(1)");
 
+                    b.Property<decimal?>("MaxAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<string>("Method")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("varchar(16)");
+
+                    b.Property<decimal?>("MinAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
                     b.Property<string>("Name")
                         .IsRequired()
-                        .HasColumnType("longtext");
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
 
                     b.Property<int>("SortOrder")
                         .HasColumnType("int");
@@ -3211,6 +3541,17 @@ namespace WaterWorks.Infrastructure.Migrations
                     b.Navigation("Route");
                 });
 
+            modelBuilder.Entity("WaterWorks.Domain.Entities.ConsumerCharge", b =>
+                {
+                    b.HasOne("WaterWorks.Domain.Entities.Consumer", "Consumer")
+                        .WithMany()
+                        .HasForeignKey("ConsumerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Consumer");
+                });
+
             modelBuilder.Entity("WaterWorks.Domain.Entities.DisconnectionOrder", b =>
                 {
                     b.HasOne("WaterWorks.Domain.Entities.Consumer", "Consumer")
@@ -3239,6 +3580,25 @@ namespace WaterWorks.Infrastructure.Migrations
                     b.Navigation("Consumer");
 
                     b.Navigation("DiscountType");
+                });
+
+            modelBuilder.Entity("WaterWorks.Domain.Entities.DiscountWaiver", b =>
+                {
+                    b.HasOne("WaterWorks.Domain.Entities.DiscountType", "DiscountType")
+                        .WithMany("Waivers")
+                        .HasForeignKey("DiscountTypeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("WaterWorks.Domain.Entities.Surcharge", "Surcharge")
+                        .WithMany()
+                        .HasForeignKey("SurchargeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("DiscountType");
+
+                    b.Navigation("Surcharge");
                 });
 
             modelBuilder.Entity("WaterWorks.Domain.Entities.LedgerEntry", b =>
@@ -3281,6 +3641,17 @@ namespace WaterWorks.Infrastructure.Migrations
                     b.Navigation("Meter");
                 });
 
+            modelBuilder.Entity("WaterWorks.Domain.Entities.MeterConditionLog", b =>
+                {
+                    b.HasOne("WaterWorks.Domain.Entities.Meter", "Meter")
+                        .WithMany()
+                        .HasForeignKey("MeterId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Meter");
+                });
+
             modelBuilder.Entity("WaterWorks.Domain.Entities.Payment", b =>
                 {
                     b.HasOne("WaterWorks.Domain.Entities.CashSession", "CashSession")
@@ -3317,6 +3688,16 @@ namespace WaterWorks.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("Payment");
+                });
+
+            modelBuilder.Entity("WaterWorks.Domain.Entities.PenaltyRule", b =>
+                {
+                    b.HasOne("WaterWorks.Domain.Entities.Classification", "Classification")
+                        .WithMany()
+                        .HasForeignKey("ClassificationId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Classification");
                 });
 
             modelBuilder.Entity("WaterWorks.Domain.Entities.RateTier", b =>
@@ -3479,6 +3860,11 @@ namespace WaterWorks.Infrastructure.Migrations
             modelBuilder.Entity("WaterWorks.Domain.Entities.Consumer", b =>
                 {
                     b.Navigation("MeterAssignments");
+                });
+
+            modelBuilder.Entity("WaterWorks.Domain.Entities.DiscountType", b =>
+                {
+                    b.Navigation("Waivers");
                 });
 
             modelBuilder.Entity("WaterWorks.Domain.Entities.Payment", b =>

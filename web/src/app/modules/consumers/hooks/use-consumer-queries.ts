@@ -4,8 +4,8 @@ import type { AssignMeterRequest, CloseAccountRequest, ConsumerQuery, ConsumerRe
 
 export const CONSUMER_QUERY_KEY = ["waterworks", "consumers"] as const;
 
-export const useConsumers = (query: ConsumerQuery) =>
-  useQuery({ queryKey: [...CONSUMER_QUERY_KEY, "list", query], queryFn: () => consumerApi.search(query), placeholderData: keepPreviousData });
+export const useConsumers = (query: ConsumerQuery, options?: { enabled?: boolean }) =>
+  useQuery({ queryKey: [...CONSUMER_QUERY_KEY, "list", query], queryFn: () => consumerApi.search(query), placeholderData: keepPreviousData, enabled: options?.enabled ?? true });
 
 export const useConsumer = (id: string | undefined) =>
   useQuery({ queryKey: [...CONSUMER_QUERY_KEY, "detail", id], queryFn: () => consumerApi.get(id!), enabled: !!id });

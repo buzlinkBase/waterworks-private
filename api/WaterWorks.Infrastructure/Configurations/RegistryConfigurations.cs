@@ -99,6 +99,19 @@ public class MeterAssignmentConfig : IEntityTypeConfiguration<MeterAssignment>
     }
 }
 
+public class MeterConditionLogConfig : IEntityTypeConfiguration<MeterConditionLog>
+{
+    public void Configure(EntityTypeBuilder<MeterConditionLog> b)
+    {
+        b.Property(x => x.FromState).HasConversion<string>().HasMaxLength(16);
+        b.Property(x => x.ToState).HasConversion<string>().HasMaxLength(16);
+        b.Property(x => x.Reason).HasMaxLength(300);
+        b.Property(x => x.ChangedBy).HasMaxLength(200);
+        b.HasOne(x => x.Meter).WithMany().HasForeignKey(x => x.MeterId).OnDelete(DeleteBehavior.Restrict);
+        b.HasIndex(x => new { x.TenantId, x.MeterId, x.ChangedAt });
+    }
+}
+
 public class LedgerEntryConfig : IEntityTypeConfiguration<LedgerEntry>
 {
     public void Configure(EntityTypeBuilder<LedgerEntry> b)

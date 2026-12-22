@@ -2,6 +2,9 @@ import { useMemo, useState } from "react";
 import { Form, Input, Modal, Select } from "antd";
 import { useClassifications } from "@/app/modules/master-data/hooks/use-master-data-queries";
 import { useRoutes } from "@/app/modules/structure/hooks/use-structure-queries";
+import { AddClassification } from "@/app/modules/master-data/components/add-config";
+import { AddRoute } from "@/app/modules/structure/components/add-config";
+import { WithAdd } from "@/shared/components/with-add";
 import { useApply } from "../hooks/use-application-queries";
 
 /** Take an application for a new connection. The fees come from the fee schedule. */
@@ -36,10 +39,18 @@ export function ApplyModal({ open, onClose }: { open: boolean; onClose: () => vo
         <div className="grid gap-3 sm:grid-cols-2">
           <Form.Item label="Contact number"><Input value={contact} onChange={(e) => setContact(e.target.value)} maxLength={50} /></Form.Item>
           <Form.Item label="Email"><Input value={email} onChange={(e) => setEmail(e.target.value)} maxLength={200} /></Form.Item>
-          <Form.Item label="Classification"><Select value={classificationId ?? undefined} onChange={setClassificationId} options={(classifications ?? []).filter((c) => c.isActive).map((c) => ({ value: c.id, label: c.name }))} /></Form.Item>
+          <Form.Item label="Classification">
+            <WithAdd add={<AddClassification onCreated={setClassificationId} />}>
+              <Select value={classificationId ?? undefined} onChange={setClassificationId} options={(classifications ?? []).filter((c) => c.isActive).map((c) => ({ value: c.id, label: c.name }))} />
+            </WithAdd>
+          </Form.Item>
           <Form.Item label="Meter size"><Input value={size} onChange={(e) => setSize(e.target.value)} maxLength={32} placeholder="1/2" /></Form.Item>
         </div>
-        <Form.Item label="Route (where the connection will be read)"><Select showSearch optionFilterProp="label" value={routeId ?? undefined} onChange={setRouteId} options={routeOptions} /></Form.Item>
+        <Form.Item label="Route (where the connection will be read)">
+          <WithAdd add={<AddRoute onCreated={(id) => setRouteId(id)} />}>
+            <Select showSearch optionFilterProp="label" value={routeId ?? undefined} onChange={setRouteId} options={routeOptions} />
+          </WithAdd>
+        </Form.Item>
         <Form.Item label="Note"><Input.TextArea rows={2} maxLength={1000} value={notes} onChange={(e) => setNotes(e.target.value)} /></Form.Item>
       </Form>
     </Modal>

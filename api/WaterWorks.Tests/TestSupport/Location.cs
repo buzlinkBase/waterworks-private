@@ -62,7 +62,7 @@ public sealed class Location : IAsyncDisposable
         Structure = new StructureService(Db);
         Master = new MasterDataService(Db);
         Consumers = new ConsumerService(Db, Numbers);
-        Meters = new MeterService(Db);
+        Meters = new MeterService(Db, User, Time);
         Import = new ConsumerImportService(Db, Numbers, Time);
         Rates = new RateService(Db, Time);
         Periods = new PeriodService(Db, Time, User);

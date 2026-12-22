@@ -136,6 +136,26 @@ public class BillRunTests
     }
 
     [Fact]
+    public async Task NoRate_SaysWhetherTheDatesTheClassOrTheMeterSizeIsWhatIsMissing()
+    {
+        var s = await SetUpAsync();
+        await using var _ = s.L;
+
+        // The only rate set starts after the bill date (Dec 8, 2026): nothing is in force.
+        await s.L.Rates.SaveAsync(s.Rate.Id, Tariff(s.Residential) with { EffectiveFrom = new DateOnly(2027, 1, 1) }, default);
+        var late = await s.L.BillRuns.GenerateAsync(s.Whole, default);
+        var lateMessage = (await s.L.BillRuns.GetExceptionsAsync(late.Id, default)).First(e => e.ConsumerName == "Ana").Message;
+        lateMessage.Should().Contain("in force on 2026-12-08").And.Contain("first and last day");
+
+        // In force, but its price lists are for another meter size: the message names both sizes.
+        await s.L.Rates.SaveAsync(s.Rate.Id, new RateSetRequest("2026 tariff", RateMethod.WholeUsageBracket, RateScope.Location, null, Install, null, true,
+            [new RateTierRequest(s.Residential, "3/4", 10, 0m, 150m), new RateTierRequest(s.Residential, "3/4", null, 18m, 0m)]), default);
+        var wrongSize = await s.L.BillRuns.GenerateAsync(s.Whole, default);
+        var sizeMessage = (await s.L.BillRuns.GetExceptionsAsync(wrongSize.Id, default)).First(e => e.ConsumerName == "Ana").Message;
+        sizeMessage.Should().Contain("meter size 3/4").And.Contain("1/2 meter").And.Contain("or for any size");
+    }
+
+    [Fact]
     public async Task Generating_Again_ChangesNothingWhenNothingChanged()
     {
         var s = await SetUpAsync();

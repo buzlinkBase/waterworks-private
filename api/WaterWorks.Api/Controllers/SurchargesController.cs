@@ -17,4 +17,7 @@ public class SurchargesController(ISurchargeService surcharges) : ControllerBase
 
     [HttpPut("{id:guid}"), RequirePermission("waterworks:Rates:Edit")]
     public async Task<ActionResult<SurchargeDto>> Update(Guid id, SurchargeRequest request, CancellationToken token) => Ok(await surcharges.SaveAsync(id, request, token));
+
+    [HttpPost("{id:guid}/clone"), RequirePermission("waterworks:Rates:Create")]
+    public async Task<ActionResult<SurchargeDto>> Clone(Guid id, CancellationToken token) => Ok(await surcharges.CloneAsync(id, token));
 }

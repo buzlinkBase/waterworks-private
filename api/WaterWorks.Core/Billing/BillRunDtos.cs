@@ -19,12 +19,16 @@ public sealed record BillListItem(
 
 public sealed record BillLineDto(BillLineKind Kind, string Description, decimal Quantity, decimal Rate, decimal Amount);
 
+/// <summary>The consumer's bill before this one: what the statement's "previous bill details" show.</summary>
+public sealed record PreviousBillInfo(DateOnly BillDate, DateOnly DueDate, DateOnly PeriodFrom, DateOnly PeriodTo, decimal PreviousReading, decimal CurrentReading, decimal Consumption);
+
 public sealed record BillDetail(
     Guid Id, string? BillNumber, string State, string PeriodName, Guid ConsumerId, string AccountNo, string ConsumerName, string? Address,
     string Classification, string BarangayName, string ZoneName, string RouteName, string? MeterNo,
     decimal PreviousReading, decimal CurrentReading, decimal Consumption, DateOnly? ReadOn,
     string RateSetName, DateOnly BillDate, DateOnly DueDate, DateOnly PenaltyDate, DateOnly DisconnectionDate,
-    decimal CurrentCharges, decimal PreviousBalance, decimal TotalDue, IReadOnlyList<string> Warnings, IReadOnlyList<BillLineDto> Lines);
+    decimal CurrentCharges, decimal PreviousBalance, decimal TotalDue, IReadOnlyList<string> Warnings, IReadOnlyList<BillLineDto> Lines,
+    DateOnly PeriodFrom, DateOnly PeriodTo, PreviousBillInfo? Previous);
 
 public sealed record ExceptionDto(Guid ConsumerId, string AccountNo, string ConsumerName, string RouteName, string Kind, string Message);
 

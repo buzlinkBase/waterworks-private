@@ -21,12 +21,43 @@ public enum PenaltyRecurrence
 }
 
 /// <summary>
-/// The location's late-payment rule (one per location). A bill is overdue once the bill date of the next bill is
-/// past its penalty date plus the grace days; the penalty is then a line on that next bill.
+/// A late-payment penalty the location charges. There can be several, each with its own name, amount, grace days,
+/// window and scope. A bill is overdue once the bill date of the next bill is past its penalty date plus the
+/// grace days; the penalty is then a line on that next bill.
 /// </summary>
 [Audited]
 public class PenaltyRule : BaseEntity
 {
+    public const string DefaultLabel = "{name} on bill {bill} ({basis})";
+
+    /// <summary>The words printed on the bill for this penalty, and the name in the setup list.</summary>
+    public string Name { get; set; } = "Penalty";
+
+    /// <summary>Where it sits in the list and on the bill, lowest first.</summary>
+    public int SortOrder { get; set; }
+
+    /// <summary>
+    /// How the bill line reads. Tokens: {name}, {bill} (the overdue bill's number) and {basis} (how it was worked
+    /// out). Null: <see cref="DefaultLabel"/>.
+    /// </summary>
+    public string? LabelTemplate { get; set; }
+
+    /// <summary>Applies only to a bill run on or after this date. Null: from the beginning.</summary>
+    public DateOnly? EffectiveFrom { get; set; }
+
+    /// <summary>Applies only to a bill run on or before this date. Null: until changed.</summary>
+    public DateOnly? EffectiveTo { get; set; }
+
+    /// <summary>Only consumers of this classification are charged. Null: every consumer.</summary>
+    public Guid? ClassificationId { get; set; }
+    public virtual Classification? Classification { get; set; }
+
+    /// <summary>The least one penalty line may be, once it is worked out. Null: no floor.</summary>
+    public decimal? MinAmount { get; set; }
+
+    /// <summary>The most one penalty line may be. Null: no ceiling.</summary>
+    public decimal? MaxAmount { get; set; }
+
     public bool IsEnabled { get; set; }
     public PenaltyMethod Method { get; set; }
 

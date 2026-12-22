@@ -22,6 +22,9 @@ public class DiscountsController(IDiscountService discounts) : ControllerBase
     [HttpPut("types/{id:guid}"), RequirePermission("waterworks:Discount:Manage")]
     public async Task<ActionResult<DiscountTypeDto>> UpdateType(Guid id, DiscountTypeRequest request, CancellationToken token) => Ok(await discounts.SaveTypeAsync(id, request, token));
 
+    [HttpPost("types/{id:guid}/clone"), RequirePermission("waterworks:Discount:Manage")]
+    public async Task<ActionResult<DiscountTypeDto>> CloneType(Guid id, CancellationToken token) => Ok(await discounts.CloneTypeAsync(id, token));
+
     [HttpGet("enrollments"), RequirePermission("waterworks:Discount:View")]
     public async Task<ActionResult<PagedResult<EnrollmentDto>>> Search([FromQuery] EnrollmentQuery query, CancellationToken token) => Ok(await discounts.SearchAsync(query, token));
 
@@ -33,6 +36,9 @@ public class DiscountsController(IDiscountService discounts) : ControllerBase
 
     [HttpPut("enrollments/{id:guid}/documents"), RequirePermission("waterworks:Discount:Request")]
     public async Task<ActionResult<EnrollmentDto>> Documents(Guid id, DocumentsRequest request, CancellationToken token) => Ok(await discounts.SetDocumentsAsync(id, request, token));
+
+    [HttpPut("enrollments/{id:guid}/details"), RequirePermission("waterworks:Discount:Request")]
+    public async Task<ActionResult<EnrollmentDto>> Details(Guid id, DetailsRequest request, CancellationToken token) => Ok(await discounts.SetDetailsAsync(id, request, token));
 
     [HttpPost("enrollments/{id:guid}/approve"), RequirePermission("waterworks:Discount:Approve")]
     public async Task<ActionResult<EnrollmentDto>> Approve(Guid id, ApproveRequest request, CancellationToken token) => Ok(await discounts.ApproveAsync(id, request, token));

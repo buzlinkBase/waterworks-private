@@ -346,4 +346,62 @@ public class DiscountTests
         (await l.BillRuns.GenerateAsync(new GenerateRequest(periodId, BillRunScope.Location, null), default)).TotalCharges.Should().Be(378m);
         await l.BillRuns.PostAsync(run.Id, default);
     }
+
+    // ── Waived surcharges and charges set for one consumer, through a whole bill run ───────────────
+
+    [Fact]
+    public async Task ASeniorWhoseDiscountWaivesVat_GetsNoVatOnTheBill_AndTheLedgerIsChargedWhatTheBillSays()
+    {
+        var (l, ana, periodId) = await ReadyToBillAsync();
+        await using var _ = l;
+        var vat = await new WaterWorks.Core.Surcharges.SurchargeService(l.Db).SaveAsync(null, new WaterWorks.Core.Surcharges.SurchargeRequest("E-VAT", 12m, null, true, SurchargeMethod.Percent), default);
+        var type = await l.Discounts.SaveTypeAsync(null, SeniorType() with { WaivedSurchargeIds = [vat.Id] }, default);
+        var e = await l.EnrollByClerkAsync(new EnrollRequest(ana.Id, type.Id, ["Senior citizen ID", "Proof of residence"], null), default);
+        await l.Discounts.ApproveAsync(e.Id, new ApproveRequest(new DateOnly(2026, 1, 1), new DateOnly(2027, 6, 30)), default);
+
+        var run = await l.BillRuns.GenerateAsync(new GenerateRequest(periodId, BillRunScope.Location, null), default);
+        var bill = await l.BillRuns.GetBillAsync((await l.BillRuns.GetBillsAsync(run.Id, new BillQuery(), default)).Items.Single().Id, default);
+
+        bill.Lines.Select(x => (x.Kind, x.Amount)).Should().Equal((BillLineKind.Water, 378m), (BillLineKind.Discount, -18.90m));
+        await l.BillRuns.PostAsync(run.Id, default);
+        (await l.Consumers.GetAsync(ana.Id, true, default)).Balance.Should().Be(359.10m);
+    }
+
+    [Fact]
+    public async Task ADiscountThatDoesNotWaiveVat_LeavesVatOnTheBill()
+    {
+        var (l, ana, periodId) = await ReadyToBillAsync();
+        await using var _ = l;
+        await new WaterWorks.Core.Surcharges.SurchargeService(l.Db).SaveAsync(null, new WaterWorks.Core.Surcharges.SurchargeRequest("E-VAT", 12m, null, true, SurchargeMethod.Percent), default);
+        await EnrollAsync(l, ana.Id, new DateOnly(2026, 1, 1), new DateOnly(2027, 6, 30));
+
+        var run = await l.BillRuns.GenerateAsync(new GenerateRequest(periodId, BillRunScope.Location, null), default);
+
+        run.TotalCharges.Should().Be(378m - 18.90m + 45.36m);
+    }
+
+    [Fact]
+    public async Task AnInstallment_IsOnTheBill_CountedFromPostedBills_AndNotDoubledByMakingTheBillsAgain()
+    {
+        var (l, ana, periodId) = await ReadyToBillAsync();
+        await using var _ = l;
+        var charges = new WaterWorks.Core.ConsumerCharges.ConsumerChargeService(l.Db);
+        await charges.SaveAsync(null, new WaterWorks.Core.ConsumerCharges.ConsumerChargeRequest(ana.Id, "Installment", 100m, 3, new DateOnly(2026, 12, 1)), default);
+
+        var first = await l.BillRuns.GenerateAsync(new GenerateRequest(periodId, BillRunScope.Location, null), default);
+        var again = await l.BillRuns.GenerateAsync(new GenerateRequest(periodId, BillRunScope.Location, null), default);
+        var bill = await l.BillRuns.GetBillAsync((await l.BillRuns.GetBillsAsync(again.Id, new BillQuery(), default)).Items.Single().Id, default);
+
+        again.Id.Should().Be(first.Id);
+        bill.Lines.Single(x => x.Kind == BillLineKind.ConsumerCharge).Description.Should().Be("Installment (1 of 3)");
+        again.TotalCharges.Should().Be(478m);
+        (await charges.ListAsync(ana.Id, default)).Single().Billed.Should().Be(0, "a draft does not count");
+
+        await l.BillRuns.PostAsync(again.Id, default);
+
+        (await charges.ListAsync(ana.Id, default)).Single().Billed.Should().Be(1);
+        (await l.Consumers.GetAsync(ana.Id, true, default)).Balance.Should().Be(478m);
+        var changed = () => charges.SaveAsync((charges.ListAsync(ana.Id, default).Result).Single().Id, new WaterWorks.Core.ConsumerCharges.ConsumerChargeRequest(ana.Id, "Installment", 120m, 3, new DateOnly(2026, 12, 1)), default);
+        await changed.Should().ThrowAsync<RuleException>().WithMessage("*already carried*");
+    }
 }

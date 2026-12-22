@@ -1,6 +1,9 @@
 import { useState } from "react";
-import { Card, DatePicker, Form, Modal, Popconfirm, Select, Tag } from "antd";
+import { Card, DatePicker, Form, Modal, Select, Tag } from "antd";
 import dayjs from "dayjs";
+import { DeleteOutlined } from "@ant-design/icons";
+import { ConfirmAction } from "@onepunch/ui/components/confirm-action/confirm-action";
+import { IconAction } from "@onepunch/ui/components/icon-action/icon-action";
 import { Button } from "@onepunch/ui/components/button/button";
 import { FitTable } from "@onepunch/ui/components/fit-table/fit-table";
 import { useHasPermission } from "@onepunch/core/hooks/use-has-permission";
@@ -28,7 +31,7 @@ export default function ApprovalDelegationsPage() {
             { title: "Now", key: "n", render: (_, d) => (d.active ? <Tag color="green">Active</Tag> : "—") },
             {
               title: "", key: "a", render: (_, d) => d.canRemove && (
-                <Popconfirm title="Remove this delegation?" onConfirm={() => remove.mutate(d.id)}><Button size="small" danger>Remove</Button></Popconfirm>
+                <ConfirmAction verb="Remove" subject="delegation" onConfirm={() => remove.mutate(d.id)}><IconAction title="Remove" icon={<DeleteOutlined />} danger write /></ConfirmAction>
               ),
             },
           ]} />

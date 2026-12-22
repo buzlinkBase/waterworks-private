@@ -6,7 +6,7 @@ export type EnrollmentStatus = "Pending" | "Approved" | "Rejected" | "Revoked" |
 
 export interface DiscountType {
   id: string; code: string; name: string; method: DiscountMethod; value: number; maxConsumption: number | null;
-  requiredDocuments: string[]; validityMonths: number; isActive: boolean;
+  requiredDocuments: string[]; validityMonths: number; isActive: boolean; requiresIdNumber?: boolean; legalBasis?: string | null;
 }
 export type DiscountTypeRequest = Omit<DiscountType, "id">;
 
@@ -15,6 +15,7 @@ export interface Enrollment {
   requiredDocuments: string[]; documentsReceived: string[]; missingDocuments: string[];
   validFrom: string | null; validTo: string | null; daysLeft: number | null; endsSoon: boolean;
   notes: string | null; requestedBy: string; decidedAt: string | null; decidedBy: string | null; decisionReason: string | null; approval: ApprovalInfo | null;
+  idNumber: string | null; beneficiaryName: string | null;
 }
 export type EnrollmentPage = PagedResult<Enrollment>;
 export interface EnrollmentQuery { search?: string; status?: string; endingSoon?: boolean; page: number; pageSize: number }

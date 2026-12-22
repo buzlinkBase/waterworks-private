@@ -1,8 +1,10 @@
 import { useState } from "react";
 import { Card, DatePicker, Input, Select, Tag } from "antd";
 import dayjs from "dayjs";
-import { Button } from "@onepunch/ui/components/button/button";
+import { PrinterOutlined, RollbackOutlined } from "@ant-design/icons";
 import { PermissionGate } from "@onepunch/ui/components/permission-gate/permission-gate";
+import { IconAction } from "@onepunch/ui/components/icon-action/icon-action";
+import { RowActions } from "@/shared/components/row-actions";
 import { PageHeader } from "@/shared/components/page-header";
 import { useCurrency } from "@/shared/hooks/use-currency";
 import { formatDate, formatMoney } from "@/shared/utils/format";
@@ -50,10 +52,10 @@ export default function Payments() {
             { title: "Status", dataIndex: "status", render: (v: Payment["status"], p) => (v === "Posted" ? <Tag color="green">Posted</Tag> : <Tag color="red" title={p.reversalReason ?? undefined}>Reversed</Tag>) },
             {
               title: "", key: "a", render: (_, p) => (
-                <span className="flex gap-2">
-                  <Button size="small" onClick={() => void openFile(cashieringApi.receiptUrl(p.id))}>Receipt</Button>
-                  {p.status === "Posted" && <PermissionGate permission="waterworks:Cashiering:Reverse"><Button size="small" danger onClick={() => setReversing(p)}>Reverse</Button></PermissionGate>}
-                </span>
+                <RowActions>
+                  <IconAction title="Receipt" icon={<PrinterOutlined />} onClick={() => void openFile(cashieringApi.receiptUrl(p.id))} />
+                  {p.status === "Posted" && <PermissionGate permission="waterworks:Cashiering:Reverse"><IconAction title="Reverse the payment" icon={<RollbackOutlined />} danger write onClick={() => setReversing(p)} /></PermissionGate>}
+                </RowActions>
               ),
             },
           ]} />

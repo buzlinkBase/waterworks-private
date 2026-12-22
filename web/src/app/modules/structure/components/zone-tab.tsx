@@ -1,12 +1,14 @@
 import { useMemo, useState } from "react";
 import { Button, Select } from "antd";
-import { PlusOutlined } from "@ant-design/icons";
+import { EditOutlined, PlusOutlined } from "@ant-design/icons";
 import { z } from "zod";
 import { PermissionGate } from "@onepunch/ui/components/permission-gate/permission-gate";
+import { IconAction } from "@onepunch/ui/components/icon-action/icon-action";
 import { ActiveTag } from "@/shared/components/active-tag";
 import { EditModal } from "@/shared/components/edit-modal";
 import { SelectField, SwitchField, TextField } from "@/shared/components/form-fields";
 import { useBarangays, useSaveZone, useZones } from "../hooks/use-structure-queries";
+import { AddBarangay } from "./add-config";
 import type { ZoneDto } from "../models/structure.model";
 import { FitTable } from "@onepunch/ui/components/fit-table/fit-table";
 
@@ -51,10 +53,10 @@ export function ZoneTab() {
           { title: "Routes", dataIndex: "routeCount", width: 100, align: "right" },
           { title: "Status", dataIndex: "isActive", width: 120, render: (v: boolean) => <ActiveTag active={v} /> },
           {
-            title: "", key: "edit", width: 90,
+            title: "", key: "edit", width: 56,
             render: (_, row) => (
               <PermissionGate permission="waterworks:Structure:Edit">
-                <Button type="link" onClick={() => setEditing(row)}>Edit</Button>
+                <IconAction title="Edit" icon={<EditOutlined />} write onClick={() => setEditing(row)} />
               </PermissionGate>
             ),
           },
@@ -74,7 +76,8 @@ export function ZoneTab() {
       >
         {(control) => (
           <>
-            <SelectField control={control} name="barangayId" label="Barangay" required options={options} placeholder="Choose the barangay" />
+            <SelectField control={control} name="barangayId" label="Barangay" required options={options} placeholder="Choose the barangay"
+              renderAdd={(choose) => <AddBarangay onCreated={choose} />} />
             <TextField control={control} name="code" label="Code" required maxLength={16} />
             <TextField control={control} name="name" label="Name" required maxLength={100} />
             <SwitchField control={control} name="isActive" label="Status" />

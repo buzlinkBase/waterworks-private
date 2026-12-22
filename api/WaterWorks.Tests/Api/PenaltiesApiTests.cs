@@ -15,22 +15,33 @@ public class PenaltiesApiTests : IClassFixture<ApiFactory>
     }
 
     [Fact]
-    public async Task TheRule_IsReadAndSaved_WithTheSettingsPermissions_AndABadValueIs400()
+    public async Task Penalties_AreListedAddedChangedAndCloned_WithTheSettingsPermissions_AndABadValueIs400()
     {
         var tenant = Guid.NewGuid();
         var manager = _factory.ClientFor(tenant, "waterworks:Location Settings:View", "waterworks:Location Settings:Edit");
         var viewer = _factory.ClientFor(tenant, "waterworks:Location Settings:View");
 
-        var off = (await (await manager.GetAsync("/api/v1/penalties/rule")).Content.ReadFromJsonAsync<JsonElement>(ApiFactory.Json)).GetProperty("data");
-        off.GetProperty("isEnabled").GetBoolean().Should().BeFalse();
+        (await (await manager.GetAsync("/api/v1/penalties")).Content.ReadFromJsonAsync<JsonElement>(ApiFactory.Json)).GetProperty("data").GetArrayLength().Should().Be(0);
 
-        var body = new { isEnabled = true, method = "Percent", value = 10, graceDays = 5, recurrence = "Once", capPercent = (decimal?)null };
-        (await viewer.PutAsJsonAsync("/api/v1/penalties/rule", body)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
-        var saved = await manager.PutAsJsonAsync("/api/v1/penalties/rule", body);
+        var body = new { name = "Late fee", isEnabled = true, method = "Percent", value = 10, graceDays = 5, recurrence = "Once", capPercent = (decimal?)null, labelTemplate = "{name} for {bill}" };
+        (await viewer.PostAsJsonAsync("/api/v1/penalties", body)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        var saved = await manager.PostAsJsonAsync("/api/v1/penalties", body);
         saved.StatusCode.Should().Be(HttpStatusCode.OK, await saved.Content.ReadAsStringAsync());
-        (await (await viewer.GetAsync("/api/v1/penalties/rule")).Content.ReadFromJsonAsync<JsonElement>(ApiFactory.Json)).GetProperty("data").GetProperty("graceDays").GetInt32().Should().Be(5);
+        var id = (await saved.Content.ReadFromJsonAsync<JsonElement>(ApiFactory.Json)).GetProperty("data").GetProperty("id").GetGuid();
 
-        (await manager.PutAsJsonAsync("/api/v1/penalties/rule", body with { value = 500 })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        (await _factory.ClientFor(Guid.NewGuid(), "waterworks:Location Settings:View").GetAsync("/api/v1/penalties/rule")).StatusCode.Should().Be(HttpStatusCode.OK);
+        var list = (await (await viewer.GetAsync("/api/v1/penalties")).Content.ReadFromJsonAsync<JsonElement>(ApiFactory.Json)).GetProperty("data");
+        list.GetArrayLength().Should().Be(1);
+        list[0].GetProperty("graceDays").GetInt32().Should().Be(5);
+
+        (await manager.PutAsJsonAsync($"/api/v1/penalties/{id}", body with { value = 500 })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await manager.PutAsJsonAsync($"/api/v1/penalties/{id}", body with { labelTemplate = "{nope}" })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await manager.PostAsJsonAsync("/api/v1/penalties", body)).StatusCode.Should().Be(HttpStatusCode.BadRequest, "names are unique");
+
+        var copy = await manager.PostAsync($"/api/v1/penalties/{id}/clone", null);
+        copy.StatusCode.Should().Be(HttpStatusCode.OK);
+        var made = (await copy.Content.ReadFromJsonAsync<JsonElement>(ApiFactory.Json)).GetProperty("data");
+        (made.GetProperty("name").GetString(), made.GetProperty("isEnabled").GetBoolean()).Should().Be(("Late fee (copy)", false));
+
+        (await _factory.ClientFor(Guid.NewGuid(), "waterworks:Location Settings:View").GetAsync("/api/v1/penalties")).StatusCode.Should().Be(HttpStatusCode.OK);
     }
 }

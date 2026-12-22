@@ -1,9 +1,11 @@
 import { useState } from "react";
 import { Alert, Card, Col, Descriptions, Row, Spin, Statistic, Table, Tag, Typography } from "antd";
-import { DownloadOutlined, EditOutlined, PlusOutlined, StopOutlined } from "@ant-design/icons";
+import { DisconnectOutlined, DownloadOutlined, EditOutlined, PlusOutlined, StopOutlined } from "@ant-design/icons";
 import { useNavigate, useParams } from "@tanstack/react-router";
 import { Button } from "@onepunch/ui/components/button/button";
 import { PermissionGate } from "@onepunch/ui/components/permission-gate/permission-gate";
+import { IconAction } from "@onepunch/ui/components/icon-action/icon-action";
+import { ConsumerChargesCard } from "../components/consumer-charges-card";
 import { PageHeader } from "@/shared/components/page-header";
 import { useCurrency } from "@/shared/hooks/use-currency";
 import { formatDate, formatMoney, formatReading } from "@/shared/utils/format";
@@ -120,10 +122,10 @@ export default function ConsumerDetail() {
                 { title: "Removed", dataIndex: "toDate", render: (v: string | null) => (v ? formatDate(v) : <Tag color="green">On this consumer</Tag>) },
                 { title: "Final reading", dataIndex: "finalReading", align: "right", render: formatReading },
                 {
-                  title: "", key: "remove", width: 110,
+                  title: "", key: "remove", width: 56,
                   render: (_, row) => row.toDate === null && (
                     <PermissionGate permission="waterworks:Meter:Edit">
-                      <Button type="link" onClick={() => setRemoving(row)}>Take off</Button>
+                      <IconAction title="Take off" icon={<DisconnectOutlined />} write onClick={() => setRemoving(row)} />
                     </PermissionGate>
                   ),
                 },
@@ -131,6 +133,8 @@ export default function ConsumerDetail() {
             />
           </Card>
         </Col>
+
+        <Col xs={24}><ConsumerChargesCard consumerId={consumer.id} /></Col>
 
         {consumer.ledger !== null && (
           <Col xs={24}>

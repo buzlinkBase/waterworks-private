@@ -75,6 +75,69 @@ public class MeterTests
     }
 
     [Fact]
+    public async Task AFaultyMeter_GoesBackInStock_WhenRepaired_AndCanBeAssignedAgain()
+    {
+        var (l, consumer, meter) = await SetUpAsync();
+        await using var _ = l;
+        await l.Meters.AssignAsync(consumer.Id, new AssignMeterRequest(meter.Id, Day, 100), default);
+        var assignment = (await l.Consumers.GetAsync(consumer.Id, false, default)).Meters.Single();
+        await l.Meters.UnassignAsync(assignment.AssignmentId, new UnassignMeterRequest(Day.AddDays(30), 140, Defective: true), default);
+        var blocked = () => l.Meters.AssignAsync(consumer.Id, new AssignMeterRequest(meter.Id, Day.AddDays(31), 140), default);
+        await blocked.Should().ThrowAsync<RuleException>().WithMessage("*marked defective*");
+
+        var good = await l.Meters.SetConditionAsync(meter.Id, new MeterConditionRequest(false, "Repaired by the plumber"), default);
+
+        good.State.Should().Be("InStock");
+        await l.Meters.AssignAsync(consumer.Id, new AssignMeterRequest(meter.Id, Day.AddDays(31), 140), default);
+        var notFaulty = () => l.Meters.SetConditionAsync(meter.Id, new MeterConditionRequest(false, "Repaired by the plumber"), default);
+        await notFaulty.Should().ThrowAsync<RuleException>().WithMessage("*not marked faulty*");
+        var onConsumer = () => l.Meters.SetConditionAsync(meter.Id, new MeterConditionRequest(true, "Stuck dial"), default);
+        await onConsumer.Should().ThrowAsync<RuleException>().WithMessage("*Remove it from the consumer*");
+    }
+
+    [Fact]
+    public async Task AMeterInStock_CanBeMarkedFaulty()
+    {
+        var (l, _, meter) = await SetUpAsync();
+        await using var _ = l;
+
+        (await l.Meters.SetConditionAsync(meter.Id, new MeterConditionRequest(true, "Stuck dial"), default)).State.Should().Be("Defective");
+        var twice = () => l.Meters.SetConditionAsync(meter.Id, new MeterConditionRequest(true, "Stuck dial"), default);
+        await twice.Should().ThrowAsync<RuleException>().WithMessage("*already marked faulty*");
+    }
+
+    [Fact]
+    public async Task EveryChangeOfCondition_IsKeptWithWhoWhenAndWhy_NewestFirst()
+    {
+        var (l, consumer, meter) = await SetUpAsync();
+        await using var _ = l;
+        await l.Meters.AssignAsync(consumer.Id, new AssignMeterRequest(meter.Id, Day, 100), default);
+        var assignment = (await l.Consumers.GetAsync(consumer.Id, false, default)).Meters.Single();
+        await l.Meters.UnassignAsync(assignment.AssignmentId, new UnassignMeterRequest(Day.AddDays(30), 140, Defective: true), default);
+        l.User.Name = "supervisor@example.com";
+        await l.Meters.SetConditionAsync(meter.Id, new MeterConditionRequest(false, "  Repaired by the plumber "), default);
+
+        var history = await l.Meters.HistoryAsync(meter.Id, default);
+
+        history.Should().HaveCount(2);
+        (history[0].From, history[0].To, history[0].Reason, history[0].By).Should().Be(("Defective", "InStock", "Repaired by the plumber", "supervisor@example.com"));
+        (history[1].From, history[1].To, history[1].By).Should().Be(("Installed", "Defective", "cashier@example.com"));
+        history[0].At.Should().Be(new DateTime(2026, 12, 18, 8, 0, 0, DateTimeKind.Utc));
+    }
+
+    [Fact]
+    public async Task ChangingTheCondition_NeedsAReason_AndLeavesNoTraceWhenRefused()
+    {
+        var (l, _, meter) = await SetUpAsync();
+        await using var _ = l;
+
+        var noReason = () => l.Meters.SetConditionAsync(meter.Id, new MeterConditionRequest(true, "  "), default);
+
+        await noReason.Should().ThrowAsync<RuleException>();
+        (await l.Meters.HistoryAsync(meter.Id, default)).Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task RemovalRules_DateAndReadingCannotGoBackwards()
     {
         var (l, consumer, meter) = await SetUpAsync();

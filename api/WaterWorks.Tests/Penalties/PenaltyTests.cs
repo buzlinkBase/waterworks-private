@@ -16,8 +16,8 @@ public class PenaltyTests
 {
     private static readonly TariffTier[] Tiers = [new(10, 0m, 150m), new(null, 18m, 0m)];
 
-    private static PenaltyRuleDto Rule(PenaltyMethod method = PenaltyMethod.Percent, decimal value = 10m, int grace = 0, PenaltyRecurrence recurrence = PenaltyRecurrence.Once, decimal? cap = null, bool enabled = true) =>
-        new(enabled, method, value, grace, recurrence, cap);
+    private static PenaltyRequest Rule(PenaltyMethod method = PenaltyMethod.Percent, decimal value = 10m, int grace = 0, PenaltyRecurrence recurrence = PenaltyRecurrence.Once, decimal? cap = null, bool enabled = true) =>
+        new("Penalty", enabled, method, value, grace, recurrence, cap);
 
     // ── The step ───────────────────────────────────────────────────────────────────────────────────
 
@@ -46,16 +46,16 @@ public class PenaltyTests
     public async Task TheRule_IsOffUntilTheLocationSetsIt_AndIsValidated()
     {
         await using var l = await Location.CreateAsync();
-        (await l.Penalties.GetAsync(default)).IsEnabled.Should().BeFalse();
+        (await l.Penalties.ListAsync(default)).Should().BeEmpty();
 
-        var saved = await l.Penalties.SaveAsync(Rule(grace: 5, cap: 50m), default);
+        var saved = await l.SaveRuleAsync(Rule(grace: 5, cap: 50m));
         (saved.IsEnabled, saved.Value, saved.GraceDays, saved.CapPercent).Should().Be((true, 10m, 5, 50m));
-        (await l.Penalties.SaveAsync(Rule(value: 12.5m), default)).Value.Should().Be(12.5m);
-        (await l.Db.PenaltyRules.CountAsync()).Should().Be(1, "one rule per location, changed in place");
+        (await l.SaveRuleAsync(Rule(value: 12.5m))).Value.Should().Be(12.5m);
+        (await l.Db.PenaltyRules.CountAsync()).Should().Be(1, "saving with the rule's id changes it in place");
 
         foreach (var bad in new[] { Rule(value: 0m), Rule(value: 101m), Rule(PenaltyMethod.Flat, 0m), Rule(grace: -1), Rule(grace: 400), Rule(cap: 0m) })
         {
-            var act = () => l.Penalties.SaveAsync(bad, default);
+            var act = () => l.SaveRuleAsync(bad);
             await act.Should().ThrowAsync<RuleException>();
         }
     }
@@ -65,7 +65,7 @@ public class PenaltyTests
     internal sealed record Setup(Location L, ConsumerDetail Ana, RouteDto Route, ChannelDto Cash);
 
     /// <summary>Ana has a 21 m³ bill for December 2026 (378.00), posted. The next bill runs are set up by <see cref="BillMonthAsync"/>.</summary>
-    internal static async Task<Setup> SetUpAsync(PenaltyRuleDto? rule = null, bool none = false, Location? existing = null)
+    internal static async Task<Setup> SetUpAsync(PenaltyRequest? rule = null, bool none = false, Location? existing = null)
     {
         var l = existing ?? await Location.CreateAsync();
         var route = await l.AddRouteAsync();
@@ -75,14 +75,14 @@ public class PenaltyTests
         var residential = (await l.ResidentialAsync()).Id;
         await l.Rates.SaveAsync(null, new RateSetRequest("2026", RateMethod.WholeUsageBracket, RateScope.Location, null, new DateOnly(2026, 1, 1), null, true,
             [new RateTierRequest(residential, null, 10m, 0m, 150m), new RateTierRequest(residential, null, null, 18m, 0m)]), default);
-        if (!none) await l.Penalties.SaveAsync(rule ?? Default, default);
+        if (!none) await l.SaveRuleAsync(rule ?? Default);
         var setup = new Setup(l, ana, route, (await l.Cashiering.GetChannelsAsync(default)).Single(c => c.Code == "CASH"));
         var december = await BillMonthAsync(setup, 2026, 12, reading: 121m);
         await l.BillRuns.PostAsync(december.Id, default);
         return setup;
     }
 
-    private static readonly PenaltyRuleDto Default = Rule();
+    private static readonly PenaltyRequest Default = Rule();
 
     /// <summary>Makes a month's bills (not posted): bill date the 8th, penalty date the 25th.</summary>
     internal static async Task<RunSummary> BillMonthAsync(Setup s, int year, int month, decimal reading)
@@ -133,7 +133,7 @@ public class PenaltyTests
         await using var _ = s.L;
         (await OnlyBillAsync(s.L, await BillMonthAsync(s, 2027, 1, 130m))).Lines.Should().NotContain(l => l.Kind == BillLineKind.Penalty);
 
-        await s.L.Penalties.SaveAsync(Rule(enabled: false), default);
+        await s.L.SaveRuleAsync(Rule(enabled: false));
         (await OnlyBillAsync(s.L, await BillMonthAsync(s, 2027, 2, 140m))).Lines.Should().NotContain(l => l.Kind == BillLineKind.Penalty);
     }
 

@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Alert, Button, Card, Dropdown, Input, Progress, Select, Spin, Typography } from "antd";
+import { Alert, Card, Dropdown, Input, Progress, Select, Spin, Typography } from "antd";
 import type { InputRef } from "antd";
-import { LockOutlined } from "@ant-design/icons";
+import { EyeInvisibleOutlined, LockOutlined } from "@ant-design/icons";
+import { IconAction } from "@onepunch/ui/components/icon-action/icon-action";
 import { PageHeader } from "@/shared/components/page-header";
 import { formatReading } from "@/shared/utils/format";
 import { FlagTags } from "../components/flag-tags";
@@ -165,13 +166,13 @@ export default function ReadingEntry() {
                 },
                 { title: "Status", dataIndex: "state", width: 100, render: (v: ReadingState) => <StateTag state={v} /> },
                 {
-                  title: "", key: "unread", width: 110,
+                  title: "", key: "unread", width: 56,
                   render: (_, r) => editable(r) && (
                     <Dropdown
                       trigger={["click"]}
                       menu={{ items: UNREAD_REASONS.map((reason) => ({ key: reason, label: reason })), onClick: ({ key }) => void save(r, "", key) }}
                     >
-                      <Button size="small" type="link">Not read</Button>
+                      <span className="inline-flex"><IconAction title="Not read" icon={<EyeInvisibleOutlined />} write /></span>
                     </Dropdown>
                   ),
                 },

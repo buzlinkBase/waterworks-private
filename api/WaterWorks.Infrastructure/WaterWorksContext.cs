@@ -34,6 +34,7 @@ public class WaterWorksContext : DbContext, ICurrentTenantContext
     public DbSet<Consumer> Consumers => Set<Consumer>();
     public DbSet<Meter> Meters => Set<Meter>();
     public DbSet<MeterAssignment> MeterAssignments => Set<MeterAssignment>();
+    public DbSet<MeterConditionLog> MeterConditionLogs => Set<MeterConditionLog>();
     public DbSet<LedgerEntry> LedgerEntries => Set<LedgerEntry>();
     public DbSet<ImportBatch> ImportBatches => Set<ImportBatch>();
     public DbSet<RateSet> RateSets => Set<RateSet>();
@@ -50,11 +51,14 @@ public class WaterWorksContext : DbContext, ICurrentTenantContext
     public DbSet<AccountClosure> AccountClosures => Set<AccountClosure>();
     public DbSet<BillDispute> BillDisputes => Set<BillDispute>();
     public DbSet<Surcharge> Surcharges => Set<Surcharge>();
+    public DbSet<ChargePreset> ChargePresets => Set<ChargePreset>();
     public DbSet<ServiceApplication> ServiceApplications => Set<ServiceApplication>();
     public DbSet<ServiceApplicationFee> ServiceApplicationFees => Set<ServiceApplicationFee>();
     public DbSet<Adjustment> Adjustments => Set<Adjustment>();
     public DbSet<PenaltyRule> PenaltyRules => Set<PenaltyRule>();
     public DbSet<DiscountType> DiscountTypes => Set<DiscountType>();
+    public DbSet<DiscountWaiver> DiscountWaivers => Set<DiscountWaiver>();
+    public DbSet<ConsumerCharge> ConsumerCharges => Set<ConsumerCharge>();
     public DbSet<DiscountEnrollment> DiscountEnrollments => Set<DiscountEnrollment>();
     public DbSet<CashSession> CashSessions => Set<CashSession>();
     public DbSet<Payment> Payments => Set<Payment>();

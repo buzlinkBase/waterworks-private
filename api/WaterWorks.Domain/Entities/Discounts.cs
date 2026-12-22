@@ -11,6 +11,25 @@ public enum DiscountMethod
     Fixed = 1,
 }
 
+public enum DiscountBase
+{
+    /// <summary>The water charge only.</summary>
+    WaterCharge = 0,
+
+    /// <summary>The water charge and the surcharges on the bill.</summary>
+    WaterAndSurcharges = 1,
+}
+
+/// <summary>What the "most consumption" of a discount means.</summary>
+public enum DiscountConsumptionRule
+{
+    /// <summary>The discount is given only on a bill of at most that many m³.</summary>
+    OnlyIfBillAtMost = 0,
+
+    /// <summary>The discount is taken only on the water charge of the first that many m³; the rest of the water is charged in full.</summary>
+    FirstCubicMetersOnly = 1,
+}
+
 /// <summary>
 /// A kind of discount the location gives (senior citizen, lifeline, a negotiated one). Data, not code: the
 /// rate or amount, the most consumption it applies to, and the documents a consumer must show.
@@ -28,13 +47,58 @@ public class DiscountType : BaseEntity
     /// <summary>The discount applies only to a bill of at most this many m³. Null: no limit.</summary>
     public decimal? MaxConsumption { get; set; }
 
+    /// <summary>How <see cref="MaxConsumption"/> limits the discount.</summary>
+    public DiscountConsumptionRule ConsumptionRule { get; set; } = DiscountConsumptionRule.OnlyIfBillAtMost;
+
+    /// <summary>The surcharges a consumer holding this discount is not charged (VAT, for the discounts that are exempt from it).</summary>
+    public virtual ICollection<DiscountWaiver> Waivers { get; set; } = [];
+
     /// <summary>One document per line. All must be on file before an enrollment can be approved.</summary>
     public string? RequiredDocuments { get; set; }
 
     /// <summary>How long an approval lasts by default, in months (the renewal date).</summary>
     public int ValidityMonths { get; set; } = 12;
 
+    /// <summary>What the percentage or amount is taken from.</summary>
+    public DiscountBase AppliesTo { get; set; } = DiscountBase.WaterCharge;
+
+    /// <summary>The order discounts are taken in on one bill, lowest first.</summary>
+    public int SortOrder { get; set; }
+
+    /// <summary>False: given only when no discount came before it on the bill, and none comes after it.</summary>
+    public bool CanStack { get; set; } = true;
+
+    /// <summary>The most this discount may take off one bill. Null: no ceiling.</summary>
+    public decimal? MaxAmountPerBill { get; set; }
+
+    /// <summary>
+    /// How the bill line reads. Tokens: {name}, {code} and {value} (5% or the amount). Null: the name, with the
+    /// percentage after it for a percentage discount.
+    /// </summary>
+    public string? LabelTemplate { get; set; }
+
+    /// <summary>The law or ordinance the discount comes from, for the record (for example "RA 9994"). Free text; not used in billing.</summary>
+    public string? LegalBasis { get; set; }
+
+    /// <summary>The applicant's ID number (Senior citizen ID, PWD ID) must be recorded before the enrollment can be approved.</summary>
+    public bool RequiresIdNumber { get; set; }
+
+    /// <summary>The type can be given on bills run on or after this date. Null: from the beginning.</summary>
+    public DateOnly? EffectiveFrom { get; set; }
+
+    /// <summary>The type can be given on bills run on or before this date. Null: until changed.</summary>
+    public DateOnly? EffectiveTo { get; set; }
+
     public bool IsActive { get; set; } = true;
+}
+
+/// <summary>A surcharge that a discount type waives: a consumer who is given the discount is not charged it.</summary>
+public class DiscountWaiver : BaseEntity
+{
+    public Guid DiscountTypeId { get; set; }
+    public virtual DiscountType DiscountType { get; set; } = null!;
+    public Guid SurchargeId { get; set; }
+    public virtual Surcharge Surcharge { get; set; } = null!;
 }
 
 public enum EnrollmentStatus
@@ -61,6 +125,12 @@ public class DiscountEnrollment : BaseEntity
 
     /// <summary>The documents on file, one per line.</summary>
     public string? DocumentsReceived { get; set; }
+
+    /// <summary>The number on the ID shown (Senior citizen ID, PWD ID). One ID can hold one active enrollment of a type across the location.</summary>
+    public string? IdNumber { get; set; }
+
+    /// <summary>Who the discount is for when it isn't the account holder (the senior or person with a disability in the household). Null: the account holder.</summary>
+    public string? BeneficiaryName { get; set; }
 
     public DateOnly? ValidFrom { get; set; }
     public DateOnly? ValidTo { get; set; }

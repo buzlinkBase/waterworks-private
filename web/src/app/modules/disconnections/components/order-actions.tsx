@@ -1,9 +1,11 @@
 import { useState } from "react";
-import { DatePicker, Form, Input, InputNumber, Modal, Space } from "antd";
+import { DatePicker, Form, Input, InputNumber, Modal } from "antd";
+import { ApiOutlined, CloseCircleOutlined, CloseOutlined, DisconnectOutlined } from "@ant-design/icons";
 import dayjs from "dayjs";
-import { Button } from "@onepunch/ui/components/button/button";
+import { IconAction } from "@onepunch/ui/components/icon-action/icon-action";
+import { RowActions } from "@/shared/components/row-actions";
 import { PermissionGate } from "@onepunch/ui/components/permission-gate/permission-gate";
-import { DecisionButtons } from "@/app/modules/approvals/components/decision-buttons";
+import { DecisionButtons, declineWord } from "@/app/modules/approvals/components/decision-buttons";
 import { useApproveOrder, useCancelOrder, useDisconnect, useReconnect, useRejectOrder, useRequestReconnection } from "../hooks/use-disconnection-queries";
 import type { Order } from "../models/disconnection.model";
 
@@ -18,14 +20,14 @@ export function OrderActions({ order: o }: { order: Order }) {
   const close = () => setMode(null);
   return (
     <>
-      <Space size="small" wrap>
+      <RowActions>
         {o.status === "Pending" && <PermissionGate permission="waterworks:Disconnection:Approve"><DecisionButtons approval={o.approval} loading={approve.isPending} onApprove={(note) => approve.mutate({ id: o.id, note })} onReject={() => setMode("reject")} /></PermissionGate>}
-        {o.status === "Approved" && <PermissionGate permission="waterworks:Disconnection:Approve"><Button size="small" danger onClick={() => setMode("reject")}>Reject</Button></PermissionGate>}
-        {(o.status === "Pending" || o.status === "Approved") && o.isMine && <PermissionGate permission="waterworks:Disconnection:Request"><Button size="small" onClick={() => cancel.mutate(o.id)}>Cancel</Button></PermissionGate>}
-        {o.status === "Approved" && <PermissionGate permission="waterworks:Disconnection:Execute"><Button size="small" type="primary" onClick={() => setMode("disconnect")}>Mark disconnected</Button></PermissionGate>}
-        {o.status === "Disconnected" && <PermissionGate permission="waterworks:Disconnection:Request"><Button size="small" type="primary" loading={ask.isPending} onClick={() => ask.mutate(o.id)}>Request reconnection</Button></PermissionGate>}
-        {o.status === "Reconnecting" && <PermissionGate permission="waterworks:Disconnection:Execute"><Button size="small" type="primary" disabled={o.balance > 0} title={o.balance > 0 ? "Everything owed must be paid first" : undefined} onClick={() => setMode("reconnect")}>Mark reconnected</Button></PermissionGate>}
-      </Space>
+        {o.status === "Approved" && <PermissionGate permission="waterworks:Disconnection:Approve"><IconAction title="Reject" icon={<CloseOutlined />} danger write onClick={() => setMode("reject")} /></PermissionGate>}
+        {(o.status === "Pending" || o.status === "Approved") && o.isMine && <PermissionGate permission="waterworks:Disconnection:Request"><IconAction title="Cancel the order" icon={<CloseCircleOutlined />} write onClick={() => cancel.mutate(o.id)} /></PermissionGate>}
+        {o.status === "Approved" && <PermissionGate permission="waterworks:Disconnection:Execute"><IconAction title="Mark disconnected" icon={<DisconnectOutlined />} write onClick={() => setMode("disconnect")} /></PermissionGate>}
+        {o.status === "Disconnected" && <PermissionGate permission="waterworks:Disconnection:Request"><IconAction title="Request reconnection" icon={<ApiOutlined />} write loading={ask.isPending} onClick={() => ask.mutate(o.id)} /></PermissionGate>}
+        {o.status === "Reconnecting" && <PermissionGate permission="waterworks:Disconnection:Execute"><IconAction title={o.balance > 0 ? "Everything owed must be paid first" : "Mark reconnected"} icon={<ApiOutlined />} write disabled={o.balance > 0} onClick={() => setMode("reconnect")} /></PermissionGate>}
+      </RowActions>
       <RejectModal order={o} open={mode === "reject"} onClose={close} />
       <DisconnectModal order={o} open={mode === "disconnect"} onClose={close} />
       <ReconnectModal order={o} open={mode === "reconnect"} onClose={close} />
@@ -39,7 +41,7 @@ function RejectModal({ order: o, open, onClose }: ModalProps) {
   const reject = useRejectOrder();
   const [reason, setReason] = useState("");
   return (
-    <Modal open={open} title={`Reject ${o.orderNumber} · ${o.consumerName}`} okText="Reject" onCancel={onClose} afterClose={() => setReason("")}
+    <Modal open={open} title={`${declineWord(o.approval)} ${o.orderNumber} · ${o.consumerName}`} okText={declineWord(o.approval)} onCancel={onClose} afterClose={() => setReason("")}
       okButtonProps={{ danger: true, disabled: !reason.trim(), loading: reject.isPending }}
       onOk={async () => { await reject.mutateAsync({ id: o.id, reason: reason.trim() }); onClose(); }}>
       <Input.TextArea autoFocus rows={3} maxLength={500} placeholder="Why? (required)" value={reason} onChange={(e) => setReason(e.target.value)} />

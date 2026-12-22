@@ -1,19 +1,21 @@
 import { useMemo, useState } from "react";
 import { Button, Card, Input, Select, Tag } from "antd";
-import { PlusOutlined } from "@ant-design/icons";
+import { CheckCircleOutlined, EditOutlined, HistoryOutlined, PlusOutlined, WarningOutlined } from "@ant-design/icons";
 import { Link } from "@tanstack/react-router";
 import { z } from "zod";
 import { PermissionGate } from "@onepunch/ui/components/permission-gate/permission-gate";
+import { IconAction } from "@onepunch/ui/components/icon-action/icon-action";
+import { RowActions } from "@/shared/components/row-actions";
 import { EditModal } from "@/shared/components/edit-modal";
 import { PageHeader } from "@/shared/components/page-header";
 import { SelectField, TextField } from "@/shared/components/form-fields";
+import { AddMeterBrand } from "@/app/modules/master-data/components/add-config";
 import { useMeterBrands } from "@/app/modules/master-data/hooks/use-master-data-queries";
+import { ConditionModal, HistoryModal, STATE_COLOR, STATE_LABEL } from "../components/meter-condition-modals";
 import { useMeters, useSaveMeter } from "../hooks/use-meter-queries";
 import type { MeterListItem, MeterQuery, MeterState } from "../models/meter.model";
 import { FitTable } from "@onepunch/ui/components/fit-table/fit-table";
 
-const STATE_COLOR: Record<MeterState, string> = { InStock: "blue", Installed: "green", Removed: "default", Defective: "red" };
-const STATE_LABEL: Record<MeterState, string> = { InStock: "In stock", Installed: "Installed", Removed: "Removed", Defective: "Faulty" };
 
 const schema = z.object({
   meterNo: z.string().trim().min(1, "Meter number is required").max(50, "At most 50 characters"),
@@ -29,6 +31,9 @@ export default function MeterList() {
   const { data: brands } = useMeterBrands();
   const save = useSaveMeter();
   const [editing, setEditing] = useState<MeterListItem | "new" | null>(null);
+  // A repaired meter, or one wrongly called faulty, goes back in stock; a spare that fails is marked faulty. Both ask for a reason.
+  const [condition, setCondition] = useState<{ meter: MeterListItem; defective: boolean } | null>(null);
+  const [historyOf, setHistoryOf] = useState<MeterListItem | null>(null);
   const brandOptions = useMemo(
     () => (brands ?? []).filter((b) => b.isActive || (editing && editing !== "new" && editing.brandId === b.id)).map((b) => ({ value: b.id, label: b.name })),
     [brands, editing],
@@ -76,11 +81,16 @@ export default function MeterList() {
                 : "—",
             },
             {
-              title: "", key: "edit", width: 90,
+              title: "", key: "edit", width: 130,
               render: (_, row) => (
-                <PermissionGate permission="waterworks:Meter:Edit">
-                  <Button type="link" onClick={() => setEditing(row)}>Edit</Button>
-                </PermissionGate>
+                <RowActions>
+                  <PermissionGate permission="waterworks:Meter:Edit">
+                    <IconAction title="Edit" icon={<EditOutlined />} write onClick={() => setEditing(row)} />
+                    {row.state === "Defective" && <IconAction title="Mark as good" icon={<CheckCircleOutlined />} write onClick={() => setCondition({ meter: row, defective: false })} />}
+                    {(row.state === "InStock" || row.state === "Removed") && <IconAction title="Mark faulty" icon={<WarningOutlined />} danger write onClick={() => setCondition({ meter: row, defective: true })} />}
+                  </PermissionGate>
+                  <IconAction title="History" icon={<HistoryOutlined />} onClick={() => setHistoryOf(row)} />
+                </RowActions>
               ),
             },
           ]}
@@ -101,12 +111,15 @@ export default function MeterList() {
         {(control) => (
           <>
             <TextField control={control} name="meterNo" label="Meter number" required maxLength={50} />
-            <SelectField control={control} name="brandId" label="Brand" options={brandOptions} allowClear placeholder="Choose" />
+            <SelectField control={control} name="brandId" label="Brand" options={brandOptions} allowClear placeholder="Choose"
+              renderAdd={(choose) => <AddMeterBrand onCreated={choose} />} />
             <TextField control={control} name="size" label="Size" maxLength={16} placeholder='e.g. 1/2"' />
             <TextField control={control} name="remarks" label="Remarks" maxLength={500} />
           </>
         )}
       </EditModal>
+      <ConditionModal target={condition} onClose={() => setCondition(null)} />
+      <HistoryModal meter={historyOf} onClose={() => setHistoryOf(null)} />
     </>
   );
 }

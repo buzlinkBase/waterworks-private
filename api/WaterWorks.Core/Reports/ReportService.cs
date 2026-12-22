@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using WaterWorks.Core.Billing;
 using WaterWorks.Core.Common;
 using WaterWorks.Core.Documents;
 using WaterWorks.Core.Exports;
@@ -7,12 +8,12 @@ using WaterWorks.Infrastructure;
 
 namespace WaterWorks.Core.Reports;
 
-public sealed record ReportQuery(Guid? PeriodId = null, DateOnly? From = null, DateOnly? To = null);
+public sealed record ReportQuery(Guid? PeriodId = null, DateOnly? From = null, DateOnly? To = null, Guid? ConsumerId = null);
 
 /// <summary>A report as a plain table, so one screen and one Excel export serve every report.</summary>
 public sealed record ReportResult(string Key, string Title, string Subtitle, IReadOnlyList<string> Columns, IReadOnlyList<IReadOnlyList<object?>> Rows, IReadOnlyList<object?>? Totals);
 
-public sealed record ReportInfo(string Key, string Title, string Description, bool NeedsPeriod, bool NeedsDates);
+public sealed record ReportInfo(string Key, string Title, string Description, bool NeedsPeriod, bool NeedsDates, bool NeedsConsumer = false);
 
 public interface IReportService
 {
@@ -32,6 +33,12 @@ public sealed class ReportService(WaterWorksContext db, TimeProvider clock) : IR
         new("collections", "Collections", "Payments received by day and channel.", false, true),
         new("adjustments", "Credit and debit memos", "Memos requested in the dates, by type and status.", false, true),
         new("disconnected", "Disconnected consumers", "Who is cut off now, since when, and what they owe.", false, false),
+        new("consumer-ledger", "Consumer ledger", "One consumer's bills month by month, with what was paid on each and what is left.", false, true, true),
+        new("ledger", "Ledger", "Every line in one consumer's ledger (bills, payments, penalties, memos, reversals) with the running balance.", false, true, true),
+        new("payments", "Payment register", "Every payment received in the dates, with receipt number, consumer, channel and status.", false, true),
+        new("revenue-by-class", "Revenue by classification", "Bills, water used and each kind of charge by consumer classification for a month.", true, false),
+        new("top-consumption", "Highest water use", "The 50 consumers who used the most water in a month.", true, false),
+        new("zero-consumption", "Zero consumption", "Bills for a month where no water was recorded: a stopped meter, an empty house or a wrong reading.", true, false),
     ];
 
     public async Task<ReportResult> RunAsync(string key, ReportQuery q, CancellationToken token) => key switch
@@ -42,6 +49,12 @@ public sealed class ReportService(WaterWorksContext db, TimeProvider clock) : IR
         "collections" => await CollectionsAsync(q, token),
         "adjustments" => await AdjustmentsAsync(q, token),
         "disconnected" => await DisconnectedAsync(token),
+        "consumer-ledger" => await ConsumerLedgerAsync(q, token),
+        "ledger" => await LedgerAsync(q, token),
+        "payments" => await PaymentRegisterAsync(q, token),
+        "revenue-by-class" => await RevenueByClassAsync(q, token),
+        "top-consumption" => await TopConsumptionAsync(q, token),
+        "zero-consumption" => await ZeroConsumptionAsync(q, token),
         _ => throw new NotFoundException("The report"),
     };
 
@@ -162,6 +175,144 @@ public sealed class ReportService(WaterWorksContext db, TimeProvider clock) : IR
             .Select(g => (IReadOnlyList<object?>)[g.Key.Kind.ToString(), g.Key.AdjustmentState.ToString(), g.Count(), g.Sum(a => a.Amount)]).ToList();
         IReadOnlyList<object?> totals = ["", "Total", Sum(rows, 2), Sum(rows, 3)];
         return new ReportResult("adjustments", "Credit and debit memos", $"{from:yyyy-MM-dd} to {to:yyyy-MM-dd}", ["Type", "Status", "Memos", "Amount"], rows, totals);
+    }
+
+    // ── Consumer ledger ────────────────────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// The billing sheet of one consumer: a row for each posted bill with what it charged, what was paid on it (date, amount, receipt
+    /// numbers) and what is left of it. What is left is read with the same oldest-first rule as the cashier, so it agrees with the counter.
+    /// </summary>
+    private async Task<ReportResult> ConsumerLedgerAsync(ReportQuery q, CancellationToken token)
+    {
+        var id = q.ConsumerId ?? throw new RuleException("Choose the consumer.");
+        var consumer = await db.Consumers.AsNoTracking().Where(c => c.Id == id).Select(c => new { c.AccountNo, c.Name }).FirstOrDefaultAsync(token) ?? throw new NotFoundException("The consumer");
+        var today = LocalClock.Today(clock);
+        var to = q.To ?? today;
+        var from = q.From ?? new DateOnly(to.Year, to.Month, 1).AddMonths(-11);
+        if (to < from) throw new RuleException("The end date can't be before the start date.");
+        if (to.DayNumber - from.DayNumber > 1100) throw new RuleException("Choose at most three years.");
+
+        var bills = await db.Bills.AsNoTracking().Include(b => b.Lines).Include(b => b.BillingPeriod)
+            .Where(b => b.ConsumerId == id && b.BillState != BillStatus.Draft && b.BillDate >= from && b.BillDate <= to).OrderBy(b => b.BillDate).ToListAsync(token);
+        var ledger = await db.LedgerEntries.AsNoTracking().Where(l => l.ConsumerId == id)
+            .Select(l => new LedgerRow(l.Id, l.EntryDate, l.CreatedAt, l.Kind, l.Description, l.Reference, l.Debit, l.Credit, l.ReversesEntryId)).ToListAsync(token);
+        var due = Receivables.Compute(id, ledger);
+        var open = due.OpenItems.ToDictionary(i => i.LedgerEntryId, i => i.Open);
+
+        var numbers = bills.Select(b => b.BillNumber).Where(n => n != null).ToHashSet();
+        var entriesOf = ledger.Where(l => l.Reference != null && numbers.Contains(l.Reference) && l.Kind is LedgerEntryKind.Bill or LedgerEntryKind.Penalty)
+            .GroupBy(l => l.Reference!).ToDictionary(g => g.Key, g => g.Select(l => l.Id).ToList());
+        var entryIds = entriesOf.Values.SelectMany(v => v).ToList();
+        var paid = (await db.PaymentAllocations.AsNoTracking().Where(a => entryIds.Contains(a.LedgerEntryId) && a.Payment.PaymentState == PaymentStatus.Posted)
+            .Select(a => new { a.LedgerEntryId, a.Amount, a.Payment.TransactionDate, a.Payment.ReceiptNumber }).ToListAsync(token));
+
+        var rows = bills.Select(b =>
+        {
+            var ids = b.BillNumber is { } n && entriesOf.TryGetValue(n, out var list) ? list : [];
+            var payments = paid.Where(p => ids.Contains(p.LedgerEntryId)).ToList();
+            decimal Of(BillLineKind kind) => b.Lines.Where(l => l.Kind == kind).Sum(l => l.Amount);
+            return (IReadOnlyList<object?>)[b.BillingPeriod.Name, b.BillNumber ?? "", b.MeterNo ?? "", b.CurrentReading, b.Consumption, Of(BillLineKind.Water), Of(BillLineKind.Surcharge),
+                -Of(BillLineKind.Discount), Of(BillLineKind.Penalty), b.CurrentCharges, b.PreviousBalance, b.TotalDue, b.DueDate,
+                payments.Count == 0 ? null : payments.Max(p => p.TransactionDate), payments.Sum(p => p.Amount),
+                string.Join(", ", payments.Select(p => p.ReceiptNumber).Distinct()), ids.Sum(x => open.GetValueOrDefault(x))];
+        }).ToList();
+        IReadOnlyList<object?> totals = ["Total", "", "", null, Sum(rows, 4), Sum(rows, 5), Sum(rows, 6), Sum(rows, 7), Sum(rows, 8), Sum(rows, 9), null, null, null, null, Sum(rows, 14), "", Sum(rows, 16)];
+        return new ReportResult("consumer-ledger", "Consumer ledger", $"{consumer.AccountNo} · {consumer.Name} · {from:yyyy-MM-dd} to {to:yyyy-MM-dd} · owes {due.Balance:N2} in all",
+            ["Period", "Bill no.", "Meter no.", "Present reading", "Consumption (m³)", "Water charge", "Surcharges", "Discounts", "Penalty", "Current charges", "Previous balance", "Total due", "Due date", "Date paid", "Amount paid", "OR no.", "Balance left"],
+            rows, totals);
+    }
+
+    // ── Ledger ─────────────────────────────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// The raw ledger of one consumer, line by line, with the balance after each line. What came before the first date shows as one
+    /// "Balance brought forward" line, so the running balance always ends at what the consumer owes on the last date.
+    /// </summary>
+    private async Task<ReportResult> LedgerAsync(ReportQuery q, CancellationToken token)
+    {
+        var id = q.ConsumerId ?? throw new RuleException("Choose the consumer.");
+        var consumer = await db.Consumers.AsNoTracking().Where(c => c.Id == id).Select(c => new { c.AccountNo, c.Name }).FirstOrDefaultAsync(token) ?? throw new NotFoundException("The consumer");
+        var to = q.To ?? LocalClock.Today(clock);
+        var from = q.From ?? new DateOnly(to.Year, to.Month, 1).AddMonths(-11);
+        if (to < from) throw new RuleException("The end date can't be before the start date.");
+        if (to.DayNumber - from.DayNumber > 1100) throw new RuleException("Choose at most three years.");
+
+        var entries = await db.LedgerEntries.AsNoTracking().Where(l => l.ConsumerId == id && l.EntryDate <= to)
+            .OrderBy(l => l.EntryDate).ThenBy(l => l.CreatedAt)
+            .Select(l => new { l.EntryDate, l.Kind, l.Description, l.Reference, l.Debit, l.Credit }).ToListAsync(token);
+
+        var rows = new List<IReadOnlyList<object?>>();
+        var before = entries.Where(e => e.EntryDate < from).ToList();
+        var balance = before.Sum(e => e.Debit) - before.Sum(e => e.Credit);
+        if (before.Count > 0) rows.Add([from, "", "Balance brought forward", "", null, null, balance]);
+        foreach (var e in entries.Where(e => e.EntryDate >= from))
+        {
+            balance += e.Debit - e.Credit;
+            rows.Add([e.EntryDate, e.Kind.ToString(), e.Description, e.Reference ?? "", e.Debit, e.Credit, balance]);
+        }
+        var shown = entries.Where(e => e.EntryDate >= from).ToList();
+        IReadOnlyList<object?> totals = ["Total", "", "", "", shown.Sum(e => e.Debit), shown.Sum(e => e.Credit), balance];
+        return new ReportResult("ledger", "Ledger", $"{consumer.AccountNo} · {consumer.Name} · {from:yyyy-MM-dd} to {to:yyyy-MM-dd} · owes {balance:N2}",
+            ["Date", "Type", "Description", "Reference", "Debit", "Credit", "Balance"], rows, totals);
+    }
+
+    // ── Payment register ───────────────────────────────────────────────────────────────────────────
+
+    private async Task<ReportResult> PaymentRegisterAsync(ReportQuery q, CancellationToken token)
+    {
+        var (from, to) = Dates(q);
+        var payments = await db.Payments.AsNoTracking().Where(p => p.TransactionDate >= from && p.TransactionDate <= to)
+            .OrderBy(p => p.TransactionDate).ThenBy(p => p.CreatedAt)
+            .Select(p => new { p.TransactionDate, p.ReceiptNumber, p.Consumer.AccountNo, Consumer = p.Consumer.Name, Channel = p.Channel.Name, p.Reference, p.Amount, p.AdvanceAmount, p.PaymentState })
+            .ToListAsync(token);
+        var rows = payments.Select(p => (IReadOnlyList<object?>)[p.TransactionDate, p.ReceiptNumber, p.AccountNo, p.Consumer, p.Channel, p.Reference ?? "", p.Amount, p.AdvanceAmount, p.PaymentState.ToString()]).ToList();
+        var posted = payments.Where(p => p.PaymentState == PaymentStatus.Posted).ToList();
+        IReadOnlyList<object?> totals = ["Posted total", "", "", "", "", "", posted.Sum(p => p.Amount), posted.Sum(p => p.AdvanceAmount), ""];
+        return new ReportResult("payments", "Payment register", $"{from:yyyy-MM-dd} to {to:yyyy-MM-dd} · {rows.Count} payment{(rows.Count == 1 ? "" : "s")}",
+            ["Date", "Receipt no.", "Account no.", "Consumer", "Channel", "Reference", "Amount", "Advance", "Status"], rows, totals);
+    }
+
+    // ── Revenue by classification ──────────────────────────────────────────────────────────────────
+
+    private async Task<ReportResult> RevenueByClassAsync(ReportQuery q, CancellationToken token)
+    {
+        var period = await PeriodAsync(q, token);
+        var bills = await db.Bills.AsNoTracking().Where(b => b.BillingPeriodId == period.Id && b.BillState != BillStatus.Draft)
+            .Select(b => new { b.Classification, b.Consumption, b.CurrentCharges, b.TotalDue, Lines = b.Lines.Select(l => new { l.Kind, l.Amount }).ToList() }).ToListAsync(token);
+        var rows = bills.GroupBy(b => b.Classification).OrderBy(g => g.Key).Select(g =>
+        {
+            decimal Of(BillLineKind k) => g.Sum(b => b.Lines.Where(l => l.Kind == k).Sum(l => l.Amount));
+            return (IReadOnlyList<object?>)[g.Key, g.Count(), g.Sum(b => b.Consumption), Of(BillLineKind.Water), Of(BillLineKind.Surcharge), -Of(BillLineKind.Discount), Of(BillLineKind.Penalty),
+                g.Sum(b => b.CurrentCharges), g.Sum(b => b.TotalDue)];
+        }).ToList();
+        IReadOnlyList<object?> totals = ["Total", Sum(rows, 1), Sum(rows, 2), Sum(rows, 3), Sum(rows, 4), Sum(rows, 5), Sum(rows, 6), Sum(rows, 7), Sum(rows, 8)];
+        return new ReportResult("revenue-by-class", "Revenue by classification", $"{period.Name} · posted and released bills",
+            ["Classification", "Bills", "Consumption (m³)", "Water charge", "Surcharges", "Discounts", "Penalty", "Current charges", "Total due"], rows, totals);
+    }
+
+    // ── Highest water use / zero consumption ───────────────────────────────────────────────────────
+
+    private async Task<ReportResult> TopConsumptionAsync(ReportQuery q, CancellationToken token)
+    {
+        var period = await PeriodAsync(q, token);
+        var rows = (await db.Bills.AsNoTracking().Where(b => b.BillingPeriodId == period.Id && b.BillState != BillStatus.Draft)
+            .OrderByDescending(b => b.Consumption).Take(50)
+            .Select(b => new { b.AccountNo, b.ConsumerName, b.Classification, b.ZoneName, b.MeterNo, b.Consumption, b.CurrentCharges }).ToListAsync(token))
+            .Select((b, i) => (IReadOnlyList<object?>)[i + 1, b.AccountNo, b.ConsumerName, b.Classification, b.ZoneName, b.MeterNo ?? "", b.Consumption, b.CurrentCharges]).ToList();
+        return new ReportResult("top-consumption", "Highest water use", $"{period.Name} · top {rows.Count}",
+            ["Rank", "Account no.", "Consumer", "Classification", "Zone", "Meter no.", "Consumption (m³)", "Current charges"], rows, null);
+    }
+
+    private async Task<ReportResult> ZeroConsumptionAsync(ReportQuery q, CancellationToken token)
+    {
+        var period = await PeriodAsync(q, token);
+        var rows = (await db.Bills.AsNoTracking().Where(b => b.BillingPeriodId == period.Id && b.BillState != BillStatus.Draft && b.Consumption == 0 && b.MeterNo != null)
+            .OrderBy(b => b.ZoneName).ThenBy(b => b.RouteName).ThenBy(b => b.AccountNo)
+            .Select(b => new { b.AccountNo, b.ConsumerName, b.ZoneName, b.RouteName, b.MeterNo, b.PreviousReading, b.CurrentReading, b.CurrentCharges }).ToListAsync(token))
+            .Select(b => (IReadOnlyList<object?>)[b.AccountNo, b.ConsumerName, b.ZoneName, b.RouteName, b.MeterNo, b.PreviousReading, b.CurrentReading, b.CurrentCharges]).ToList();
+        return new ReportResult("zero-consumption", "Zero consumption", $"{period.Name} · {rows.Count} bill{(rows.Count == 1 ? "" : "s")}",
+            ["Account no.", "Consumer", "Zone", "Route", "Meter no.", "Previous reading", "Present reading", "Current charges"], rows, null);
     }
 
     // ── Disconnected ───────────────────────────────────────────────────────────────────────────────

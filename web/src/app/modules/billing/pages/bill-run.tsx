@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { Alert, Card, Checkbox, Col, Input, Popconfirm, Row, Select, Spin, Statistic, Tabs, Tag, notification } from "antd";
-import { FileExcelOutlined, PrinterOutlined, ReloadOutlined } from "@ant-design/icons";
-import { Link, useParams } from "@tanstack/react-router";
+import { ArrowRightOutlined, CalendarOutlined, FileExcelOutlined, PrinterOutlined, ReloadOutlined } from "@ant-design/icons";
+import { useNavigate, useParams } from "@tanstack/react-router";
 import { Button } from "@onepunch/ui/components/button/button";
 import { PermissionGate } from "@onepunch/ui/components/permission-gate/permission-gate";
+import { IconAction } from "@onepunch/ui/components/icon-action/icon-action";
 import { PageHeader } from "@/shared/components/page-header";
 import { useCurrency } from "@/shared/hooks/use-currency";
 import { formatMoney, formatReading } from "@/shared/utils/format";
@@ -17,6 +18,7 @@ import { FitTable } from "@onepunch/ui/components/fit-table/fit-table";
 
 export default function BillRun() {
   const { id } = useParams({ strict: false }) as { id: string };
+  const navigate = useNavigate();
   const currency = useCurrency();
   const { data: run, isLoading, isError } = useRun(id);
   const [query, setQuery] = useState<BillQuery>({ page: 1, pageSize: 25 });
@@ -137,11 +139,11 @@ export default function BillRun() {
                       { title: "Problem", dataIndex: "kind", render: (v: string) => <Tag color="red">{EXCEPTION_LABEL[v] ?? v}</Tag> },
                       { title: "Details", dataIndex: "message" },
                       {
-                        title: "", key: "fix", width: 130,
-                        render: (_, e) => (e.kind === "NoMeter" ? <Link to="/consumers/$id" params={{ id: e.consumerId }}>Open consumer</Link>
-                          : e.kind === "NoSchedule" ? <Link to="/periods/$id" params={{ id: run.periodId }}>Set the schedule</Link>
-                          : e.kind === "NoRate" ? <Link to="/rates">Open rates</Link>
-                          : <Link to="/readings/review">Open readings</Link>),
+                        title: "", key: "fix", width: 56,
+                        render: (_, e) => e.kind === "NoMeter" ? <IconAction title="Open consumer" icon={<ArrowRightOutlined />} onClick={() => void navigate({ to: "/consumers/$id", params: { id: e.consumerId } })} />
+                          : e.kind === "NoSchedule" ? <IconAction title="Set the schedule" icon={<CalendarOutlined />} onClick={() => void navigate({ to: "/periods/$id", params: { id: run.periodId } })} />
+                          : e.kind === "NoRate" ? <IconAction title="Open rates" icon={<ArrowRightOutlined />} onClick={() => void navigate({ to: "/rates" })} />
+                          : <IconAction title="Open readings" icon={<ArrowRightOutlined />} onClick={() => void navigate({ to: "/readings/review" })} />,
                       },
                     ]}
                   />

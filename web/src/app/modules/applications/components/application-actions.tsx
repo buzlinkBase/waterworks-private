@@ -1,9 +1,11 @@
 import { useState } from "react";
-import { Checkbox, DatePicker, Form, Input, InputNumber, Modal, Radio, Select, Space } from "antd";
+import { Checkbox, DatePicker, Form, Input, InputNumber, Modal, Radio, Select } from "antd";
+import { CloseCircleOutlined, CloseOutlined, FileSearchOutlined, PoweroffOutlined, ToolOutlined } from "@ant-design/icons";
 import dayjs from "dayjs";
-import { Button } from "@onepunch/ui/components/button/button";
+import { IconAction } from "@onepunch/ui/components/icon-action/icon-action";
+import { RowActions } from "@/shared/components/row-actions";
 import { PermissionGate } from "@onepunch/ui/components/permission-gate/permission-gate";
-import { DecisionButtons } from "@/app/modules/approvals/components/decision-buttons";
+import { DecisionButtons, declineWord } from "@/app/modules/approvals/components/decision-buttons";
 import { useMeters } from "@/app/modules/meters/hooks/use-meter-queries";
 import { useActivate, useApproveApplication, useCancelApplication, useInspect, useInstall, useRejectApplication } from "../hooks/use-application-queries";
 import type { Application } from "../models/application.model";
@@ -19,14 +21,14 @@ export function ApplicationActions({ application: a }: { application: Applicatio
   const close = () => setMode(null);
   return (
     <>
-      <Space size="small" wrap>
-        {a.status === "Applied" && <PermissionGate permission="waterworks:Service Application:Inspect"><Button size="small" type="primary" onClick={() => setMode("inspect")}>Inspect</Button></PermissionGate>}
+      <RowActions>
+        {a.status === "Applied" && <PermissionGate permission="waterworks:Service Application:Inspect"><IconAction title="Inspect" icon={<FileSearchOutlined />} write onClick={() => setMode("inspect")} /></PermissionGate>}
         {a.status === "Inspected" && <PermissionGate permission="waterworks:Service Application:Approve"><DecisionButtons approval={a.approval} loading={approve.isPending} onApprove={(note) => approve.mutate({ id: a.id, note })} onReject={() => setMode("reject")} /></PermissionGate>}
-        {a.status === "Applied" && <PermissionGate permission="waterworks:Service Application:Approve"><Button size="small" danger onClick={() => setMode("reject")}>Reject</Button></PermissionGate>}
-        {a.status === "Approved" && a.feesPaid && <PermissionGate permission="waterworks:Service Application:Install"><Button size="small" type="primary" onClick={() => setMode("install")}>Install meter</Button></PermissionGate>}
-        {a.status === "Installed" && <PermissionGate permission="waterworks:Service Application:Install"><Button size="small" type="primary" loading={activate.isPending} onClick={() => activate.mutate(a.id)}>Activate</Button></PermissionGate>}
-        {(a.status === "Applied" || a.status === "Inspected") && <PermissionGate permission="waterworks:Service Application:Create"><Button size="small" onClick={() => cancel.mutate(a.id)}>Cancel</Button></PermissionGate>}
-      </Space>
+        {a.status === "Applied" && <PermissionGate permission="waterworks:Service Application:Approve"><IconAction title="Reject" icon={<CloseOutlined />} danger write onClick={() => setMode("reject")} /></PermissionGate>}
+        {a.status === "Approved" && a.feesPaid && <PermissionGate permission="waterworks:Service Application:Install"><IconAction title="Install meter" icon={<ToolOutlined />} write onClick={() => setMode("install")} /></PermissionGate>}
+        {a.status === "Installed" && <PermissionGate permission="waterworks:Service Application:Install"><IconAction title="Activate" icon={<PoweroffOutlined />} write loading={activate.isPending} onClick={() => activate.mutate(a.id)} /></PermissionGate>}
+        {(a.status === "Applied" || a.status === "Inspected") && <PermissionGate permission="waterworks:Service Application:Create"><IconAction title="Cancel the application" icon={<CloseCircleOutlined />} write onClick={() => cancel.mutate(a.id)} /></PermissionGate>}
+      </RowActions>
       <InspectModal application={a} open={mode === "inspect"} onClose={close} />
       <RejectModal application={a} open={mode === "reject"} onClose={close} />
       <InstallModal application={a} open={mode === "install"} onClose={close} />
@@ -65,7 +67,7 @@ function RejectModal({ application: a, open, onClose }: ModalProps) {
   const reject = useRejectApplication();
   const [reason, setReason] = useState("");
   return (
-    <Modal open={open} title={`Reject ${a.applicationNumber} · ${a.applicantName}`} okText="Reject" onCancel={onClose} afterClose={() => setReason("")}
+    <Modal open={open} title={`${declineWord(a.approval)} ${a.applicationNumber} · ${a.applicantName}`} okText={declineWord(a.approval)} onCancel={onClose} afterClose={() => setReason("")}
       okButtonProps={{ danger: true, disabled: !reason.trim(), loading: reject.isPending }}
       onOk={async () => { await reject.mutateAsync({ id: a.id, reason: reason.trim() }); onClose(); }}>
       <Input.TextArea autoFocus rows={3} maxLength={500} placeholder="Why? (required)" value={reason} onChange={(e) => setReason(e.target.value)} />

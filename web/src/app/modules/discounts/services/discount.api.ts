@@ -9,9 +9,10 @@ export const discountApi = {
   createType: (body: DiscountTypeRequest) => httpClient.postUnwrapped<DiscountType>(`${ENDPOINT}/types`, body),
   updateType: (id: string, body: DiscountTypeRequest) => httpClient.putUnwrapped<DiscountType>(`${ENDPOINT}/types/${id}`, body),
   enrollments: (params: EnrollmentQuery) => httpClient.getUnwrapped<EnrollmentPage>(`${ENDPOINT}/enrollments`, { params }),
-  enroll: (body: { consumerId: string; discountTypeId: string; documentsReceived: string[]; notes: string | null }) =>
+  enroll: (body: { consumerId: string; discountTypeId: string; documentsReceived: string[]; notes: string | null; idNumber: string | null; beneficiaryName: string | null }) =>
     httpClient.postUnwrapped<Enrollment>(`${ENDPOINT}/enrollments`, body),
   setDocuments: (id: string, documents: string[]) => httpClient.putUnwrapped<Enrollment>(`${ENDPOINT}/enrollments/${id}/documents`, { documents }),
+  setDetails: (id: string, body: { idNumber: string | null; beneficiaryName: string | null }) => httpClient.putUnwrapped<Enrollment>(`${ENDPOINT}/enrollments/${id}/details`, body),
   approve: (id: string, body: { validFrom: string | null; validTo: string | null; note: string | null }) => httpClient.postUnwrapped<Enrollment>(`${ENDPOINT}/enrollments/${id}/approve`, body),
   reject: (id: string, reason: string) => httpClient.postUnwrapped<Enrollment>(`${ENDPOINT}/enrollments/${id}/reject`, { reason }),
   revoke: (id: string, reason: string) => httpClient.postUnwrapped<Enrollment>(`${ENDPOINT}/enrollments/${id}/revoke`, { reason }),

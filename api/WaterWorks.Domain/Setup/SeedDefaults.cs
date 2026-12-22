@@ -59,8 +59,13 @@ public static class SettingKeys
     public const string DisputeHoldPenalty = "disputes.hold-penalty";
     public const string DisputeHoldDisconnection = "disputes.hold-disconnection";
     public const string AgingBuckets = "aging.buckets";
+    public const string BillNotice = "bill.notice";
     public const string DisconnectionNoticeDays = "disconnection.notice-days";
     public const string DisconnectionNoDays = "disconnection.no-disconnect-days";
     public const string OwnerAdminOverride = "approvals.owner-admin-override";
     public const string ApprovalReminderHours = "approvals.reminder-hours";
+    public const string ChargePresetsSeeded = "charges.presets-seeded";
+    public const string LabelPenalty = "labels.penalty";
+    public const string LabelDiscount = "labels.discount";
+    public const string LabelSurcharge = "labels.surcharge";
 }

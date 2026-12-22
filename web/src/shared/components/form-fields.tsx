@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { DatePicker, Form, Input, InputNumber, Select, Switch, type SelectProps } from "antd";
 import dayjs from "dayjs";
 import { useController, type Control, type FieldValues, type Path } from "react-hook-form";
+import { WithAdd } from "./with-add";
 
 interface BaseProps<T extends FieldValues> {
   control: Control<T>;
@@ -89,22 +90,29 @@ export function NumberField<T extends FieldValues>(
 }
 
 export function SelectField<T extends FieldValues>(
-  props: BaseProps<T> & { options: SelectProps["options"]; placeholder?: string; allowClear?: boolean; disabled?: boolean },
+  props: BaseProps<T> & {
+    options: SelectProps["options"]; placeholder?: string; allowClear?: boolean; disabled?: boolean;
+    /** A "+" beside the select to set up a new entry; `choose` selects it once it exists. */
+    renderAdd?: (choose: (id: string) => void) => ReactNode;
+  },
 ) {
   return (
     <Field {...props}>
-      {(f) => (
-        <Select
-          showSearch
-          optionFilterProp="label"
-          value={(f.value as string | null | undefined) ?? undefined}
-          onChange={(v) => f.onChange(v ?? null)}
-          options={props.options}
-          placeholder={props.placeholder}
-          allowClear={props.allowClear}
-          disabled={props.disabled}
-        />
-      )}
+      {(f) => {
+        const select = (
+          <Select
+            showSearch
+            optionFilterProp="label"
+            value={(f.value as string | null | undefined) ?? undefined}
+            onChange={(v) => f.onChange(v ?? null)}
+            options={props.options}
+            placeholder={props.placeholder}
+            allowClear={props.allowClear}
+            disabled={props.disabled}
+          />
+        );
+        return props.renderAdd ? <WithAdd add={props.renderAdd((id) => f.onChange(id))}>{select}</WithAdd> : select;
+      }}
     </Field>
   );
 }

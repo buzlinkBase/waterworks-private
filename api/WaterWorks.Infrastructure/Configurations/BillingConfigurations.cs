@@ -126,6 +126,8 @@ public class BillLineConfig : IEntityTypeConfiguration<BillLine>
     {
         b.Property(x => x.Kind).HasConversion<string>().HasMaxLength(16);
         b.HasIndex(x => new { x.TenantId, x.SourceLedgerEntryId });
+        b.HasIndex(x => new { x.TenantId, x.PenaltyRuleId });
+        b.HasIndex(x => new { x.TenantId, x.ConsumerChargeId });
         b.Property(x => x.Description).HasMaxLength(300);
         b.Property(x => x.Quantity).HasPrecision(12, 3);
         b.Property(x => x.Rate).HasPrecision(18, 4);

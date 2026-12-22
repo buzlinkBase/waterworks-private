@@ -47,6 +47,27 @@ public sealed class RateBook
         return null;
     }
 
+    /// <summary>
+    /// Why no rate was found, in words the person fixing it can act on: no set in force on the date, no price list for the class,
+    /// or price lists only for other meter sizes. Called only after <see cref="TryResolve"/> returned null.
+    /// </summary>
+    public string WhyNone(RatingKey key, DateOnly date, string className)
+    {
+        var applicable = _sets.Where(r => r.Scope switch
+        {
+            RateScope.Consumer => r.ScopeId == key.ConsumerId,
+            RateScope.Route => r.ScopeId == key.RouteId,
+            RateScope.Zone => r.ScopeId == key.ZoneId,
+            RateScope.Barangay => r.ScopeId == key.BarangayId,
+            _ => true,
+        }).ToList();
+        if (applicable.Count == 0) return $"No active rate set is in force on {date:yyyy-MM-dd}, the bill date. Check the first and last day of your rate sets.";
+        var sizes = applicable.SelectMany(r => r.Tiers).Where(t => t.ClassificationId == key.ClassificationId).Select(t => t.MeterSize).Distinct().ToList();
+        if (sizes.Count == 0) return $"{string.Join(", ", applicable.Select(r => r.Name))} is in force on {date:yyyy-MM-dd} but has no price list for {className}. Add one on the Rates page.";
+        var wanted = key.MeterSize is null ? "no meter size" : $"a {key.MeterSize} meter";
+        return $"The rate set has price lists for {className} only for meter size {string.Join(", ", sizes.Select(s => s ?? "any"))}, and this consumer has {wanted}. Add a list for that size, or for any size.";
+    }
+
     /// <summary>A price list for the classification and the meter's size; a list for exactly that size beats one for any size.</summary>
     public static IReadOnlyList<TariffTier>? PickTiers(IEnumerable<RateTier> tiers, Guid classificationId, string? meterSize)
     {

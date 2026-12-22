@@ -49,3 +49,8 @@ public sealed record MeterListItem(
 public sealed record MeterRequest(string? MeterNo, Guid? BrandId, string? Size, string? Remarks);
 public sealed record AssignMeterRequest(Guid MeterId, DateOnly FromDate, decimal InitialReading);
 public sealed record UnassignMeterRequest(DateOnly ToDate, decimal? FinalReading, bool Defective = false);
+
+/// <summary>Sets a meter faulty, or back to good (in stock) once it is repaired or was wrongly called faulty.</summary>
+public sealed record MeterConditionRequest(bool Defective, string? Reason);
+
+public sealed record MeterConditionItem(Guid Id, DateTime At, string From, string To, string Reason, string By);

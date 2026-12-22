@@ -3,11 +3,18 @@ using WaterWorks.Domain.Entities;
 namespace WaterWorks.Core.Billing;
 
 public sealed record BillInput(decimal Consumption, RateMethod Method, IReadOnlyList<TariffTier> Tiers, decimal PreviousBalance, IReadOnlyList<DiscountInput>? Discounts = null, IReadOnlyList<PenaltyInput>? Penalties = null,
-    decimal? FlatAmount = null, IReadOnlyList<SurchargeInput>? Surcharges = null);
+    decimal? FlatAmount = null, IReadOnlyList<SurchargeInput>? Surcharges = null, IReadOnlyList<ConsumerChargeInput>? ConsumerCharges = null);
 
-public sealed record SurchargeInput(string Name, decimal Amount);
+/// <summary>
+/// A surcharge as the bill needs it: a fixed amount, a percentage of the water charge (with an optional floor and ceiling), or an amount
+/// for each cubic metre. <paramref name="Id"/> is what a discount names when it waives the surcharge.
+/// </summary>
+public sealed record SurchargeInput(string Name, decimal Amount, SurchargeMethod Method = SurchargeMethod.Fixed, decimal? Min = null, decimal? Max = null, Guid? Id = null, ChargeBase Base = ChargeBase.Water);
 
-public sealed record ComputedLine(BillLineKind Kind, string Description, decimal Quantity, decimal Rate, decimal Amount, Guid? SourceLedgerEntryId = null);
+/// <summary>A charge set for this consumer, already worked out for this bill: its line reads, for example, "Installment (3 of 6)".</summary>
+public sealed record ConsumerChargeInput(Guid Id, string Description, decimal Amount);
+
+public sealed record ComputedLine(BillLineKind Kind, string Description, decimal Quantity, decimal Rate, decimal Amount, Guid? SourceLedgerEntryId = null, Guid? PenaltyRuleId = null, Guid? ConsumerChargeId = null);
 
 /// <summary>The bill as worked out: every line, the charges of this bill, what was owed before, and the total due.</summary>
 public sealed record BillComputation(IReadOnlyList<ComputedLine> Lines, decimal CurrentCharges, decimal PreviousBalance, decimal TotalDue);
@@ -40,13 +47,50 @@ public sealed class WaterChargeStep : IBillStep
     }
 }
 
-/// <summary>Fixed add-on charges (garbage, sewer, maintenance), one line each.</summary>
+/// <summary>
+/// Add-on charges (garbage, sewer, VAT, power), one line each: a fixed amount, a percentage of the water charge (before or after
+/// discounts), or an amount for each cubic metre. A surcharge a discount of this bill waives is left off.
+/// </summary>
 public sealed class SurchargeStep : IBillStep
 {
     public void Apply(BillContext context)
     {
-        foreach (var s in context.Input.Surcharges ?? [])
-            context.Lines.Add(new ComputedLine(BillLineKind.Surcharge, s.Name, 1, s.Amount, s.Amount));
+        var water = context.Lines.Where(l => l.Kind == BillLineKind.Water).Sum(l => l.Amount);
+        foreach (var line in Lines(context.Input, water, ChargePlan.NetWater(context.Input, water))) context.Lines.Add(line);
+    }
+
+    /// <summary>The surcharge lines for a given water charge. Also what a discount on "water and surcharges" is taken from.</summary>
+    public static IReadOnlyList<ComputedLine> Lines(BillInput input, decimal water, decimal netWater)
+    {
+        var lines = new List<ComputedLine>();
+        var waived = ChargePlan.Waived(input);
+        foreach (var s in input.Surcharges ?? [])
+        {
+            if (s.Id is { } id && waived.Contains(id)) continue;
+            if (s.Method == SurchargeMethod.Fixed) { lines.Add(new ComputedLine(BillLineKind.Surcharge, s.Name, 1, s.Amount, s.Amount)); continue; }
+            if (s.Method == SurchargeMethod.PerCubicMeter)
+            {
+                var perMeter = Math.Round(input.Consumption * s.Amount, 2, MidpointRounding.AwayFromZero);
+                if (perMeter > 0) lines.Add(new ComputedLine(BillLineKind.Surcharge, $"{s.Name} ({input.Consumption:0.##} m³ × {s.Amount:0.##})", input.Consumption, s.Amount, perMeter));
+                continue;
+            }
+            var amount = Math.Round((s.Base == ChargeBase.NetWater ? netWater : water) * s.Amount / 100m, 2, MidpointRounding.AwayFromZero);
+            if (s.Min is { } min) amount = Math.Max(amount, min);
+            if (s.Max is { } max) amount = Math.Min(amount, max);
+            if (amount <= 0) continue;
+            lines.Add(new ComputedLine(BillLineKind.Surcharge, $"{s.Name} ({s.Amount:0.##}%)", 1, s.Amount, amount));
+        }
+        return lines;
+    }
+}
+
+/// <summary>The charges set for this consumer (installments, promissory notes), one line each. What each line says and its amount are worked out before the bill.</summary>
+public sealed class ConsumerChargeStep : IBillStep
+{
+    public void Apply(BillContext context)
+    {
+        foreach (var c in context.Input.ConsumerCharges ?? [])
+            context.Lines.Add(new ComputedLine(BillLineKind.ConsumerCharge, c.Description, 1, c.Amount, c.Amount, ConsumerChargeId: c.Id));
     }
 }
 
@@ -68,7 +112,7 @@ public sealed class PreviousBalanceStep : IBillStep
 /// </summary>
 public static class BillCalculator
 {
-    public static readonly IReadOnlyList<IBillStep> DefaultSteps = [new WaterChargeStep(), new DiscountStep(), new PenaltyStep(), new SurchargeStep(), new PreviousBalanceStep()];
+    public static readonly IReadOnlyList<IBillStep> DefaultSteps = [new WaterChargeStep(), new DiscountStep(), new PenaltyStep(), new SurchargeStep(), new ConsumerChargeStep(), new PreviousBalanceStep()];
 
     public static BillComputation Compute(BillInput input, IReadOnlyList<IBillStep>? steps = null)
     {

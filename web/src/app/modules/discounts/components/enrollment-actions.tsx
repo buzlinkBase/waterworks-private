@@ -1,13 +1,15 @@
 import { useState } from "react";
-import { Checkbox, DatePicker, Form, Input, Modal, Space } from "antd";
+import { Checkbox, DatePicker, Form, Input, Modal } from "antd";
+import { FileOutlined, IdcardOutlined, ReloadOutlined, StopOutlined } from "@ant-design/icons";
 import dayjs from "dayjs";
-import { Button } from "@onepunch/ui/components/button/button";
+import { IconAction } from "@onepunch/ui/components/icon-action/icon-action";
+import { RowActions } from "@/shared/components/row-actions";
 import { PermissionGate } from "@onepunch/ui/components/permission-gate/permission-gate";
-import { DecisionButtons } from "@/app/modules/approvals/components/decision-buttons";
-import { useApprove, useReject, useRenew, useRevoke, useSetDocuments } from "../hooks/use-discount-queries";
+import { DecisionButtons, declineWord } from "@/app/modules/approvals/components/decision-buttons";
+import { useApprove, useReject, useRenew, useRevoke, useSetDetails, useSetDocuments } from "../hooks/use-discount-queries";
 import type { Enrollment } from "../models/discount.model";
 
-type Mode = "documents" | "approve" | "reject" | "revoke" | "renew" | null;
+type Mode = "documents" | "details" | "approve" | "reject" | "revoke" | "renew" | null;
 
 /** The buttons of one enrollment row, by what can be done to it now. */
 export function EnrollmentActions({ enrollment: e }: { enrollment: Enrollment }) {
@@ -16,17 +18,21 @@ export function EnrollmentActions({ enrollment: e }: { enrollment: Enrollment })
   const closed = e.status === "Rejected" || e.status === "Revoked";
   return (
     <>
-      <Space size="small">
+      <RowActions>
+        {e.status === "Pending" && (
+          <PermissionGate permission="waterworks:Discount:Request"><IconAction title="ID details" icon={<IdcardOutlined />} write onClick={() => setMode("details")} /></PermissionGate>
+        )}
         {!closed && e.requiredDocuments.length > 0 && (
-          <PermissionGate permission="waterworks:Discount:Request"><Button size="small" onClick={() => setMode("documents")}>Documents</Button></PermissionGate>
+          <PermissionGate permission="waterworks:Discount:Request"><IconAction title="Documents" icon={<FileOutlined />} write onClick={() => setMode("documents")} /></PermissionGate>
         )}
         <PermissionGate permission="waterworks:Discount:Approve">
           {e.status === "Pending" && <DecisionButtons approval={e.approval} ownForm onApprove={() => setMode("approve")} onReject={() => setMode("reject")} />}
-          {(e.status === "Approved" || e.status === "Expired") && <Button size="small" onClick={() => setMode("renew")}>Renew</Button>}
-          {(e.status === "Approved" || e.status === "Expired") && <Button size="small" danger onClick={() => setMode("revoke")}>Revoke</Button>}
+          {(e.status === "Approved" || e.status === "Expired") && <IconAction title="Renew" icon={<ReloadOutlined />} write onClick={() => setMode("renew")} />}
+          {(e.status === "Approved" || e.status === "Expired") && <IconAction title="Revoke" icon={<StopOutlined />} danger write onClick={() => setMode("revoke")} />}
         </PermissionGate>
-      </Space>
+      </RowActions>
       <DocumentsModal enrollment={e} open={mode === "documents"} onClose={close} />
+      <DetailsModal enrollment={e} open={mode === "details"} onClose={close} />
       <ApproveModal enrollment={e} open={mode === "approve"} onClose={close} />
       <RenewModal enrollment={e} open={mode === "renew"} onClose={close} />
       <ReasonModal enrollment={e} kind="reject" open={mode === "reject"} onClose={close} />
@@ -45,6 +51,21 @@ function DocumentsModal({ enrollment: e, open, onClose }: ModalProps) {
       okButtonProps={{ loading: save.isPending }} onOk={async () => { await save.mutateAsync({ id: e.id, documents: docs }); onClose(); }}>
       <p className="mt-0 text-gray-500">Tick what has been shown for {e.typeName}.</p>
       <Checkbox.Group className="flex flex-col gap-1" value={docs} onChange={(v) => setDocs(v as string[])} options={e.requiredDocuments} />
+    </Modal>
+  );
+}
+
+function DetailsModal({ enrollment: e, open, onClose }: ModalProps) {
+  const save = useSetDetails();
+  const [idNumber, setIdNumber] = useState(e.idNumber ?? "");
+  const [beneficiary, setBeneficiary] = useState(e.beneficiaryName ?? "");
+  return (
+    <Modal open={open} title={`ID details of ${e.consumerName}`} okText="Save" onCancel={onClose} afterOpenChange={(o) => { if (o) { setIdNumber(e.idNumber ?? ""); setBeneficiary(e.beneficiaryName ?? ""); } }}
+      okButtonProps={{ loading: save.isPending }} onOk={async () => { await save.mutateAsync({ id: e.id, idNumber: idNumber.trim() || null, beneficiaryName: beneficiary.trim() || null }); onClose(); }}>
+      <Form layout="vertical">
+        <Form.Item label="ID number" extra={`The number on the ID shown for ${e.typeName}. One ID can back one active enrollment.`}><Input maxLength={50} value={idNumber} onChange={(ev) => setIdNumber(ev.target.value)} /></Form.Item>
+        <Form.Item label="Discount is for" extra="Empty: the account holder."><Input maxLength={200} value={beneficiary} onChange={(ev) => setBeneficiary(ev.target.value)} /></Form.Item>
+      </Form>
     </Modal>
   );
 }
@@ -92,7 +113,7 @@ function ReasonModal({ enrollment: e, kind, open, onClose }: ModalProps & { kind
   const [reason, setReason] = useState("");
   const action = kind === "reject" ? reject : revoke;
   return (
-    <Modal open={open} title={`${kind === "reject" ? "Reject" : "Revoke"} ${e.typeName} for ${e.consumerName}`} okText={kind === "reject" ? "Reject" : "Revoke"} onCancel={onClose} afterClose={() => setReason("")}
+    <Modal open={open} title={`${kind === "reject" ? declineWord(e.approval) : "Revoke"} ${e.typeName} for ${e.consumerName}`} okText={kind === "reject" ? declineWord(e.approval) : "Revoke"} onCancel={onClose} afterClose={() => setReason("")}
       okButtonProps={{ danger: true, disabled: !reason.trim(), loading: action.isPending }}
       onOk={async () => { await action.mutateAsync({ id: e.id, reason: reason.trim() }); onClose(); }}>
       <Input.TextArea autoFocus rows={3} maxLength={500} placeholder="Why? (required)" value={reason} onChange={(ev) => setReason(ev.target.value)} />
