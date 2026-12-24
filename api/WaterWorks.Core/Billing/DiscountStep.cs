@@ -7,7 +7,7 @@ namespace WaterWorks.Core.Billing;
 /// <summary>
 /// A discount that is valid for a consumer on the bill date, as the bill needs it. The first five values
 /// are all a plain discount needs; the rest are how the location shaped it. <see cref="Waives"/> are the
-/// surcharges a consumer holding the discount is not charged (VAT, for the discounts exempt from it).
+/// surcharges a consumer holding the discount is not charged (a garbage fee, for example; never VAT).
 /// </summary>
 public sealed record DiscountInput(
     string Name, DiscountMethod Method, decimal Value, decimal? MaxConsumption, DateOnly? ValidTo,
@@ -18,8 +18,8 @@ public sealed record DiscountInput(
 /// <summary>
 /// Takes the valid discounts off the bill, each as its own negative line, in the order the location set. A
 /// discount comes off the water charge, or the water charge and the surcharges. It never takes more than what is
-/// left of its base, nor more than its own ceiling. A discount that doesn't stack is given only if none came
-/// before it, and ends the chain. Penalties are never discounted. A consumption limit either keeps the discount
+/// left of its base, nor more than its own ceiling. A discount that doesn't stack is given only alone: which
+/// one the consumer gets is settled before the steps run, by <see cref="DiscountChoice"/>. Penalties are never discounted. A consumption limit either keeps the discount
 /// off a bill above it, or limits it to the water charge of the first cubic metres.
 /// </summary>
 public sealed class DiscountStep : IBillStep
@@ -51,7 +51,7 @@ public sealed class DiscountStep : IBillStep
 
         foreach (var d in discounts)
         {
-            if (d.ConsumptionRule == DiscountConsumptionRule.OnlyIfBillAtMost && d.MaxConsumption is { } max && input.Consumption > max) continue;
+            if (ChargePlan.OverLimit(d, input)) continue;
             if (!d.CanStack && given > 0) continue;
 
             // Limited to the first cubic metres: only that part of the water charge can be discounted.
@@ -86,16 +86,39 @@ public sealed class DiscountStep : IBillStep
     }
 }
 
+/// <summary>
+/// No double discount: a consumer with a discount that doesn't combine gets either it alone, another such one alone,
+/// or all the ones that combine, whichever makes the lowest bill (surcharges and VAT included).
+/// </summary>
+public static class DiscountChoice
+{
+    /// <param name="chargesWith">The charges of the bill when only these discounts are given.</param>
+    public static IReadOnlyList<DiscountInput>? Best(BillInput input, Func<IReadOnlyList<DiscountInput>, decimal> chargesWith)
+    {
+        if (input.Discounts is not { Count: > 1 } all || all.All(d => d.CanStack)) return input.Discounts;
+
+        // In the location's order, so on a tie its first choice wins (MinBy keeps the first of equals).
+        var eligible = all.Where(d => !ChargePlan.OverLimit(d, input)).ToList();
+        var together = eligible.Where(d => d.CanStack).ToList();
+        var options = eligible.Where(d => !d.CanStack || d == together[0]).Select(d => d.CanStack ? together : new List<DiscountInput> { d }).ToList();
+        return options.Count == 0 ? [] : options.MinBy(chargesWith);
+    }
+}
+
 /// <summary>What the discounts of a bill decide about its other charges, worked out once from the input so every step agrees.</summary>
 public static class ChargePlan
 {
+    /// <summary>The bill uses more water than this discount allows, so it isn't given at all.</summary>
+    public static bool OverLimit(DiscountInput d, BillInput input) =>
+        d.ConsumptionRule == DiscountConsumptionRule.OnlyIfBillAtMost && d.MaxConsumption is { } max && input.Consumption > max;
+
     /// <summary>The discounts whose conditions are met on this bill (the consumption limit, and not stacking after another), in billing order.</summary>
     public static IReadOnlyList<DiscountInput> Given(BillInput input)
     {
         var given = new List<DiscountInput>();
         foreach (var d in input.Discounts ?? [])
         {
-            if (d.ConsumptionRule == DiscountConsumptionRule.OnlyIfBillAtMost && d.MaxConsumption is { } max && input.Consumption > max) continue;
+            if (ChargePlan.OverLimit(d, input)) continue;
             if (!d.CanStack && given.Count > 0) continue;
             given.Add(d);
             if (!d.CanStack) break;

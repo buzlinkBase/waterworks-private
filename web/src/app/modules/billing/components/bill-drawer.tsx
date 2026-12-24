@@ -1,5 +1,5 @@
 import { Descriptions, Drawer, Spin, Table, Tag, Typography } from "antd";
-import { PrinterOutlined } from "@ant-design/icons";
+import { DeleteOutlined, PrinterOutlined } from "@ant-design/icons";
 import { Button } from "@onepunch/ui/components/button/button";
 import { PermissionGate } from "@onepunch/ui/components/permission-gate/permission-gate";
 import { useCurrency } from "@/shared/hooks/use-currency";
@@ -8,12 +8,12 @@ import { openFile } from "@/shared/utils/open-file";
 import { WARNING_COLOR } from "../constants/label.const";
 import { useBill } from "../hooks/use-billing-queries";
 import { billingApi } from "../services/billing.api";
-import type { BillLine } from "../models/billing.model";
+import type { BillDetail, BillLine } from "../models/billing.model";
 
-interface Props { billId: string | null; onClose: () => void }
+interface Props { billId: string | null; onClose: () => void; onRemove: (bill: BillDetail) => void }
 
 /** One bill as the consumer will read it: the readings, every line that makes up the charge, the total, and the dates. */
-export function BillDrawer({ billId, onClose }: Props) {
+export function BillDrawer({ billId, onClose, onRemove }: Props) {
   const currency = useCurrency();
   const { data: bill, isLoading } = useBill(billId);
 
@@ -22,9 +22,14 @@ export function BillDrawer({ billId, onClose }: Props) {
       open={billId !== null} onClose={onClose} width={560} destroyOnHidden
       title={bill ? `${bill.consumerName} · ${bill.periodName}` : "Bill"}
       extra={bill && (
-        <PermissionGate permission="waterworks:Bill:Print">
-          <Button icon={<PrinterOutlined />} onClick={() => void openFile(billingApi.url(`bills/${bill.id}/pdf`))}>Print</Button>
-        </PermissionGate>
+        <div className="flex gap-2">
+          <PermissionGate permission="waterworks:Bill:Print">
+            <Button icon={<PrinterOutlined />} onClick={() => void openFile(billingApi.url(`bills/${bill.id}/pdf`))}>Print</Button>
+          </PermissionGate>
+          <PermissionGate permission="waterworks:Bill Run:Post">
+            <Button danger icon={<DeleteOutlined />} onClick={() => onRemove(bill)}>Remove bill</Button>
+          </PermissionGate>
+        </div>
       )}
     >
       {isLoading || !bill ? (

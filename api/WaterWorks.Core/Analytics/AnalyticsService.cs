@@ -55,8 +55,10 @@ public interface IAnalyticsService
 /// Figures for the dashboard and the analytics page. Revenue counts posted and released bills only (drafts can still change)
 /// and collections count posted payments only (a reversed payment is money that never stayed).
 /// </summary>
-public sealed class AnalyticsService(WaterWorksContext db, IAgingService aging, TimeProvider clock) : IAnalyticsService
+public sealed class AnalyticsService(IUnitOfWorkService uow, IAgingService aging, TimeProvider clock) : IAnalyticsService
 {
+    private readonly WaterWorksContext db = uow.Context;
+
     public const int MaxMonths = 36;
 
     public async Task<DashboardDto> DashboardAsync(CancellationToken token)

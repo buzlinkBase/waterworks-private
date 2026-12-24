@@ -15,6 +15,7 @@ public class LocationProfileConfig : IEntityTypeConfiguration<LocationProfile>
         b.Property(x => x.SetupError).HasMaxLength(1000);
         b.Property(x => x.BillHeader).HasMaxLength(500);
         b.Property(x => x.BillFooter).HasMaxLength(500);
+        b.Property(x => x.MigrationCompletedBy).HasMaxLength(200);
         b.HasIndex(x => x.TenantId).IsUnique();
     }
 }

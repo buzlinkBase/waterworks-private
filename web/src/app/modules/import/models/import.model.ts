@@ -1,36 +1,38 @@
-/** One line of the consumers file, every cell as text (the API reads numbers and dates itself). */
-export interface ConsumerImportRow {
-  row: number;
-  accountNo: string | null; name: string | null; address: string | null; contactNo: string | null; email: string | null; careOf: string | null;
-  classification: string | null; barangay: string | null; zone: string | null; route: string | null; sequence: string | null; state: string | null;
-  latitude: string | null; longitude: string | null;
-  meterNo: string | null; meterBrand: string | null; meterSize: string | null; initialReading: string | null; meterInstalledDate: string | null;
-  openingBalance: string | null; balanceDate: string | null;
-}
+/** One line of a file: its cells as text, by column. The API reads numbers and dates itself. */
+export interface ImportRow { row: number; cells: Record<string, string | null> }
 
-export type ImportField = Exclude<keyof ConsumerImportRow, "row">;
-
-export interface ConsumerImportRequest {
+export interface ImportRequest {
   key: string;
   fileName: string | null;
-  createMissingStructure: boolean;
   skipInvalid: boolean;
+  rows: ImportRow[];
+  /** The consumer imports only. */
+  createMissingStructure: boolean;
   balanceDate: string | null;
-  rows: ConsumerImportRow[];
 }
 
 export interface ImportRowProblem { row: number; account: string | null; name: string | null; errors: string[]; warnings: string[] }
 
+/** What a file holds for one payment app. */
+export interface AppTotal { name: string; count: number; amount: number }
+
+/** A payment that would post, and what it does to the consumer's balance. */
+export interface PaymentLine {
+  row: number; appName: string; reference: string; date: string; accountNo: string; consumerName: string;
+  amount: number; balanceBefore: number; balanceAfter: number; advance: number;
+}
+
+/** What loading would do. The optional figures come with the consumer imports. */
 export interface ImportPreview {
-  total: number; valid: number; invalid: number;
-  newBarangays: number; newZones: number; newRoutes: number; newMeterBrands: number;
-  meters: number; openingBalances: number; openingBalanceTotal: number;
-  problemsTruncated: boolean; problems: ImportRowProblem[];
+  total: number; valid: number; invalid: number; unchanged: number; problems: ImportRowProblem[];
+  newBarangays?: number; newZones?: number; newRoutes?: number; newMeterBrands?: number;
+  meters?: number; openingBalances?: number; openingBalanceTotal?: number;
+  paymentTotal?: number; byApp?: AppTotal[]; payments?: PaymentLine[];
 }
 
 export interface ImportResult {
-  batchId: string; repeated: boolean; total: number; imported: number; skipped: number;
-  barangaysCreated: number; zonesCreated: number; routesCreated: number; meterBrandsCreated: number;
-  metersCreated: number; openingBalances: number; openingBalanceTotal: number;
-  problemsTruncated: boolean; problems: ImportRowProblem[];
+  repeated: boolean; total: number; imported: number; skipped: number; unchanged: number; problems: ImportRowProblem[];
+  barangaysCreated?: number; zonesCreated?: number; routesCreated?: number; meterBrandsCreated?: number;
+  metersCreated?: number; openingBalances?: number; openingBalanceTotal?: number;
+  paymentTotal?: number; byApp?: AppTotal[]; firstNumber?: string; lastNumber?: string;
 }

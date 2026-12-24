@@ -20,7 +20,7 @@ public class LocationSetupServiceTests
     }
 
     private static LocationSetupService Service(WaterWorksContext db, FakeTenantProvider tenant, TimeProvider? clock = null) =>
-        new(db, tenant, clock ?? TimeProvider.System, NullLogger<LocationSetupService>.Instance);
+        new(new WaterWorks.Core.UnitOfWorkService(db), tenant, clock ?? TimeProvider.System, NullLogger<LocationSetupService>.Instance);
 
     [Fact]
     public async Task ALocationNobodySetUp_ReadsAsNotStarted_AndNeedsSetup()

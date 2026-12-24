@@ -5,9 +5,9 @@ import { collectPalettePages, searchPalettePages } from "./palette-search";
 const pages = collectPalettePages(WATERWORKS_NAV);
 
 describe("palette search", () => {
-  it("lists every page of the menu with its group, and none for the flat Home group", () => {
+  it("lists every page of the menu with its group, and none for the flat first group", () => {
     expect(pages.find((p) => p.path === "/charges")).toMatchObject({ label: "Charges", breadcrumb: "1 · Setup" });
-    expect(pages.find((p) => p.path === "/home")?.breadcrumb).toBe("");
+    expect(pages.find((p) => p.path === "/dashboard")?.breadcrumb).toBe("");
     expect(pages).toHaveLength(WATERWORKS_NAV.flatMap((g) => g.items).length);
   });
 

@@ -7,7 +7,7 @@ namespace WaterWorks.Tests.Disconnections;
 
 public class DisputeAndAgingTests
 {
-    private static DisputeService Disputes(Location l) => new(l.Db, l.User, l.Time);
+    private static DisputeService Disputes(Location l) => new(l.Uow, l.User, l.Time);
 
     [Fact]
     public async Task ADisputedBill_IsHeldFromDisconnection_UntilItIsClosed()
@@ -55,7 +55,7 @@ public class DisputeAndAgingTests
     {
         var c = await DisconnectionTests.SetUpAsync();
         await using var _ = c.L;
-        var aging = new AgingService(c.L.Db, c.L.Time);
+        var aging = new AgingService(c.L.Uow, c.L.Time);
         var report = await aging.GetAsync(null, default);
         report.Buckets.Should().Equal("0–30 days", "31–60 days", "61–90 days", "Over 90 days");
         report.Total.Should().Be(378m);

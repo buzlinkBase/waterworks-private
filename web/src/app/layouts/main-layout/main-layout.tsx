@@ -26,6 +26,7 @@ import {
   findNavItem,
   WATERWORKS_NAV,
 } from "./navigation";
+import { useMigration } from "@/app/modules/migration/hooks/use-migration";
 import { TENANT_HUB_OPTIONS } from "./tenant-hub-options";
 import { ProductGate } from "@onepunch/ui/components/product-gate/product-gate";
 import { NextStep } from "./next-step";
@@ -50,6 +51,8 @@ export function MainLayout() {
   // The company's brand color and badge, set on the Company page in Admin, for every app.
   useApplyCompanyBrand();
   const { lockFor } = useSubscriptionState();
+  const { data: migration } = useMigration();
+  const migrating = !!migration && migration.completedAt === null;
 
   // The menu as this person may see it: the one list the side menu, the search and the pins all read.
   const visibleGroups = useMemo(
@@ -57,6 +60,7 @@ export function MainLayout() {
       WATERWORKS_NAV.map((group) => ({
         ...group,
         items: group.items.filter((item) =>
+          (item.path !== "/migration" || migrating) &&
           canSeeNavItem(
             item,
             (...codes) => authStorage.hasAnyPermission(...codes),
@@ -65,7 +69,7 @@ export function MainLayout() {
         ),
       })).filter((group) => group.items.length > 0),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- user: re-filter on session change
-    [user, lockFor],
+    [user, lockFor, migrating],
   );
 
   // Pinned and recent pages, kept per signed-in person and limited to what they can still open.

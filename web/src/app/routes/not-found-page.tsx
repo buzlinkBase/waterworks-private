@@ -11,7 +11,7 @@ export function NotFoundPage() {
       subTitle="The page you are looking for does not exist."
       extra={
         <Button type="primary" onClick={() => navigate({ to: "/home" })}>
-          Back to Home
+          Back to Water Works
         </Button>
       }
     />

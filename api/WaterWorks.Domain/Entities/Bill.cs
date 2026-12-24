@@ -55,10 +55,11 @@ public enum BillExceptionKind
 /// <summary>
 /// A bill run: one billing period for one scope (the whole location, a barangay, a zone or a route).
 /// The run keeps no status of its own: it is what its bills are (draft, posted, released). Generating
-/// again replaces the drafts and adds bills for consumers who became billable; posted bills stay.
+/// again replaces the drafts and adds bills for consumers who became billable; posted bills stay. Removing
+/// a run is a real delete, so the same place and period can be billed anew.
 /// </summary>
 [Audited]
-public class BillRun : BaseEntity
+public class BillRun : BaseEntity, IDisableSoftDelete
 {
     public Guid BillingPeriodId { get; set; }
     public virtual BillingPeriod BillingPeriod { get; set; } = null!;
@@ -72,7 +73,8 @@ public class BillRun : BaseEntity
 /// <summary>
 /// One consumer's bill for a period. The consumer's name, address, meter and the rate used are copied
 /// onto it, so a bill reads the same years later whatever has changed since. Drafts are replaced when a
-/// run is generated again (a real delete); a posted bill is never deleted.
+/// run is generated again (a real delete); a posted bill goes only when its whole run is
+/// removed, which cancels it in the ledger first.
 /// </summary>
 [Audited]
 public class Bill : BaseEntity, IDisableSoftDelete

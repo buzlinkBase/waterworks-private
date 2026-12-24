@@ -23,8 +23,10 @@ public interface IChargePresetService
 /// then on the list is its data: add, change, remove. The values must pass the same checks as a saved charge, so
 /// a preset can never fill a form with something that can't be saved.
 /// </summary>
-public sealed class ChargePresetService(WaterWorksContext db) : IChargePresetService
+public sealed class ChargePresetService(IUnitOfWorkService uow) : IChargePresetService
 {
+    private readonly WaterWorksContext db = uow.Context;
+
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { Converters = { new JsonStringEnumConverter() } };
     private const int MaxPresets = 100;
 
@@ -72,7 +74,7 @@ public sealed class ChargePresetService(WaterWorksContext db) : IChargePresetSer
         if (await db.ChargePresets.AnyAsync(p => p.Kind == request.Kind && p.Title == title && p.Id != preset.Id, token)) throw new RuleException($"There is already a preset titled {title}.");
 
         preset.Title = title; preset.Description = description; preset.Values = values; preset.SortOrder = request.SortOrder;
-        await db.SaveChangesAsync(token);
+        await uow.CommitChangesAsync("", token);
         return await ListAsync(token);
     }
 
@@ -80,7 +82,7 @@ public sealed class ChargePresetService(WaterWorksContext db) : IChargePresetSer
     {
         var preset = await db.ChargePresets.FirstOrDefaultAsync(p => p.Id == id, token) ?? throw new NotFoundException("The preset");
         db.ChargePresets.Remove(preset);
-        await db.SaveChangesAsync(token);
+        await uow.CommitChangesAsync("", token);
         return await ListAsync(token);
     }
 
@@ -115,11 +117,18 @@ public sealed class ChargePresetService(WaterWorksContext db) : IChargePresetSer
         if (have >= ChargePresetCatalog.Version) return;
 
         var existing = await db.ChargePresets.ToListAsync(token);
-        foreach (var (kind, title, description) in ChargePresetCatalog.Retired)
-            foreach (var old in existing.Where(p => p.Kind == kind && p.Title == title && p.Description == description).ToList())
+        foreach (var old in ChargePresetCatalog.Retired)
+            foreach (var preset in existing.Where(p => IsUnedited(p, old)).ToList())
             {
-                db.ChargePresets.Remove(old);
-                existing.Remove(old);
+                db.ChargePresets.Remove(preset);
+                existing.Remove(preset);
+            }
+        foreach (var old in ChargePresetCatalog.Changed)
+            foreach (var preset in existing.Where(p => IsUnedited(p, old)))
+            {
+                var now = ChargePresetCatalog.Starters.Single(s => s.Kind == old.Kind && s.Title == old.Title);
+                preset.Description = now.Description;
+                preset.Values = JsonSerializer.Serialize(now.Values, Json);
             }
 
         var order = existing.Count == 0 ? 0 : existing.Max(p => p.SortOrder) + 1;
@@ -128,6 +137,15 @@ public sealed class ChargePresetService(WaterWorksContext db) : IChargePresetSer
 
         if (setting is null) db.LocationSettings.Add(new LocationSetting { Key = SettingKeys.ChargePresetsSeeded, Value = ChargePresetCatalog.Version.ToString(), Description = "The version of the starting charge presets this location has been given." });
         else setting.Value = ChargePresetCatalog.Version.ToString();
-        await db.SaveChangesAsync(token);
+        await uow.CommitChangesAsync("", token);
+    }
+
+    // Read and written again before comparing, so a preset stored before a field existed still equals the starter it came from.
+    private static bool IsUnedited(ChargePreset preset, ChargePresetCatalog.Old old)
+    {
+        if (preset.Kind != old.Kind || preset.Title != old.Title || preset.Description != old.Description) return false;
+        if (old.Values is null) return true;
+        try { return JsonSerializer.Serialize(JsonSerializer.Deserialize(preset.Values, old.Values.GetType(), Json), old.Values.GetType(), Json) == JsonSerializer.Serialize(old.Values, old.Values.GetType(), Json); }
+        catch (JsonException) { return false; }
     }
 }

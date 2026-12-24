@@ -21,8 +21,10 @@ public interface IAccountClosureService
     Task<ClosureDto?> GetAsync(Guid consumerId, CancellationToken token);
 }
 
-public sealed class AccountClosureService(WaterWorksContext db, ICurrentUser user, TimeProvider clock) : IAccountClosureService
+public sealed class AccountClosureService(IUnitOfWorkService uow, ICurrentUser user, TimeProvider clock) : IAccountClosureService
 {
+    private readonly WaterWorksContext db = uow.Context;
+
     public async Task<ClosurePreview> PreviewAsync(Guid consumerId, CancellationToken token)
     {
         var c = await db.Consumers.AsNoTracking().FirstOrDefaultAsync(x => x.Id == consumerId, token) ?? throw new NotFoundException("The consumer");
@@ -71,7 +73,7 @@ public sealed class AccountClosureService(WaterWorksContext db, ICurrentUser use
         };
         db.AccountClosures.Add(closure);
         consumer.ConsumerState = ConsumerStatus.Closed;
-        await db.SaveChangesAsync(token);
+        await uow.CommitChangesAsync("", token);
         return new ClosureDto(closure.Id, consumerId, date, reason, closure.BalanceBefore, closure.DepositHeld, closure.DepositApplied, closure.DepositRefunded, closure.FinalReading, closure.ClosedBy);
     }
 

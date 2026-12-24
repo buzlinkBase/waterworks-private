@@ -1,5 +1,6 @@
 using BuzlinkRepository;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using WaterWorks.Infrastructure;
 
 namespace WaterWorks.Tests.TestSupport;
@@ -23,7 +24,9 @@ public class TestDatabase
     {
         var options = new DbContextOptionsBuilder<WaterWorksContext>()
             .UseInMemoryDatabase(_name)
-            .AddInterceptors(new SoftDeleteInterceptor(), new ApplyTenantInterceptor(tenant))
+            // In-memory EF has no transactions. What needs one is tested in UnitOfWorkTests.
+            .ConfigureWarnings(w => w.Ignore(InMemoryEventId.TransactionIgnoredWarning))
+            .AddWaterWorksInterceptors(tenant)
             .Options;
         return new WaterWorksContext(options, tenant);
     }

@@ -12,3 +12,7 @@ public sealed record ClassificationDto(Guid Id, string Code, string Name, int So
 public sealed record ClassificationRequest(string? Code, string? Name, int SortOrder = 0, bool IsActive = true);
 public sealed record MeterBrandDto(Guid Id, string Code, string Name, bool IsActive);
 public sealed record MeterBrandRequest(string? Code, string? Name, bool IsActive = true);
+
+/// <summary>A payment app or center where the location is a biller, such as GCash.</summary>
+public sealed record PaymentAppDto(Guid Id, string Code, string Name, int SortOrder, bool IsActive);
+public sealed record PaymentAppRequest(string? Code, string? Name, int SortOrder = 0, bool IsActive = true);

@@ -40,7 +40,7 @@ public enum PaymentStatus
 }
 
 /// <summary>
-/// One payment received at the counter, with its official receipt number. The ledger has the matching
+/// One payment, received at the counter with its official receipt number, or loaded from a payment app's file. The ledger has the matching
 /// credit. A payment is never edited or deleted: a mistake is reversed, which writes the opposite entry.
 /// </summary>
 [Audited]
@@ -48,8 +48,13 @@ public class Payment : BaseEntity
 {
     public Guid ConsumerId { get; set; }
     public virtual Consumer Consumer { get; set; } = null!;
-    public Guid CashSessionId { get; set; }
-    public virtual CashSession CashSession { get; set; } = null!;
+
+    /// <summary>The session it was received in. None for a payment app's payment: it never was in a drawer.</summary>
+    public Guid? CashSessionId { get; set; }
+    public virtual CashSession? CashSession { get; set; }
+
+    /// <summary>The upload a payment app's payment came with.</summary>
+    public Guid? ImportBatchId { get; set; }
     public Guid ChannelId { get; set; }
     public virtual PaymentChannel Channel { get; set; } = null!;
 
@@ -73,6 +78,9 @@ public class Payment : BaseEntity
 
     public PaymentStatus PaymentState { get; set; } = PaymentStatus.Posted;
     public string ReceivedBy { get; set; } = string.Empty;
+
+    /// <summary>The cashier who received it, or whoever uploaded it.</summary>
+    public Guid? ReceivedByUserId { get; set; }
     public Guid LedgerEntryId { get; set; }
 
     public DateTime? ReversedAt { get; set; }

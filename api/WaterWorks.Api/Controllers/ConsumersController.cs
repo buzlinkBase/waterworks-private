@@ -25,8 +25,16 @@ public class ConsumersController(IConsumerService consumers, IMeterService meter
         Ok(await consumers.GetAsync(id, User.HasAnyPermission(LedgerView), token));
 
     [HttpPost, RequirePermission("waterworks:Consumer:Create")]
-    public async Task<ActionResult<ConsumerDetail>> Create(ConsumerRequest request, CancellationToken token) =>
-        Ok(Scrub(await consumers.CreateAsync(request, token)));
+    public async Task<ActionResult<ConsumerDetail>> Create(ConsumerRequest request, CancellationToken token)
+    {
+        // A beginning entry is the same two actions as on their own pages, so it takes the same permissions.
+        if (request.Opening is { } o)
+        {
+            if (!string.IsNullOrWhiteSpace(o.MeterNo) && !User.HasAnyPermission("waterworks:Meter:Edit")) return Forbid();
+            if (o.Balance is { } balance && balance != 0 && !User.HasAnyPermission("waterworks:Data Import:Run")) return Forbid();
+        }
+        return Ok(Scrub(await consumers.CreateAsync(request, token)));
+    }
 
     [HttpPut("{id:guid}"), RequirePermission("waterworks:Consumer:Edit")]
     public async Task<ActionResult<ConsumerDetail>> Update(Guid id, ConsumerRequest request, CancellationToken token) =>

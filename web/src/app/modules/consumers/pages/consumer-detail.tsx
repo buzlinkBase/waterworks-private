@@ -86,6 +86,7 @@ export default function ConsumerDetail() {
               </Descriptions.Item>
               {consumer.flatRateAmount !== null && <Descriptions.Item label="Billing">Flat rate {formatMoney(consumer.flatRateAmount, currency)} a month, no meter reading</Descriptions.Item>}
               {consumer.penaltyExempt && <Descriptions.Item label="Penalty">Exempt from late-payment penalties</Descriptions.Item>}
+              {consumer.vatExempt && <Descriptions.Item label="VAT">Exempt from VAT</Descriptions.Item>}
               {consumer.notes && <Descriptions.Item label="Notes" span={2}>{consumer.notes}</Descriptions.Item>}
             </Descriptions>
           </Card>
@@ -118,7 +119,7 @@ export default function ConsumerDetail() {
                 { title: "Brand", dataIndex: "brandName", render: (v: string | null) => v ?? "—" },
                 { title: "Size", dataIndex: "size", render: (v: string | null) => v ?? "—" },
                 { title: "Installed", dataIndex: "fromDate", render: formatDate },
-                { title: "Initial reading", dataIndex: "initialReading", align: "right", render: formatReading },
+                { title: "Starting reading", dataIndex: "initialReading", align: "right", render: formatReading },
                 { title: "Removed", dataIndex: "toDate", render: (v: string | null) => (v ? formatDate(v) : <Tag color="green">On this consumer</Tag>) },
                 { title: "Final reading", dataIndex: "finalReading", align: "right", render: formatReading },
                 {
@@ -141,9 +142,11 @@ export default function ConsumerDetail() {
             <Card
               title="Ledger"
               extra={
-                <PermissionGate permission="waterworks:Data Import:Run">
-                  <Button icon={<PlusOutlined />} onClick={() => setBalancing(true)}>Opening balance</Button>
-                </PermissionGate>
+                !consumer.ledger.some((l) => l.kind === "Opening") && (
+                  <PermissionGate permission="waterworks:Data Import:Run">
+                    <Button icon={<PlusOutlined />} onClick={() => setBalancing(true)}>Opening balance</Button>
+                  </PermissionGate>
+                )
               }
             >
               <Table<LedgerLine>

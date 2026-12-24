@@ -30,14 +30,16 @@ public interface ICashieringService
 }
 
 public sealed class CashieringService(
-    WaterWorksContext db, INumberSeriesService numbers, IReceivablesService receivables, ICurrentUser user, TimeProvider clock) : ICashieringService
+    IUnitOfWorkService uow, INumberSeriesService numbers, IReceivablesService receivables, ICurrentUser user, TimeProvider clock) : ICashieringService
 {
+    private readonly WaterWorksContext db = uow.Context;
+
     private const decimal MaxAmount = 100_000_000m;
     private DateOnly Today => LocalClock.Today(clock);
 
     public async Task<IReadOnlyList<ChannelDto>> GetChannelsAsync(CancellationToken token) =>
         await db.PaymentChannels.AsNoTracking().Where(c => c.IsActive).OrderBy(c => c.SortOrder).ThenBy(c => c.Name)
-            .Select(c => new ChannelDto(c.Id, c.Code, c.Name, c.IsCash)).ToListAsync(token);
+            .Select(c => new ChannelDto(c.Id, c.Code, c.Name, c.IsCash, c.IsBiller)).ToListAsync(token);
 
     // ── Sessions ───────────────────────────────────────────────────────────────────────────────────
 
@@ -59,7 +61,7 @@ public sealed class CashieringService(
             OpenedAt = clock.GetUtcNow().UtcDateTime, OpeningFloat = request.OpeningFloat,
         };
         db.CashSessions.Add(session);
-        await db.SaveChangesAsync(token);
+        await uow.CommitChangesAsync("", token);
         return await ToDtoAsync(session, token);
     }
 
@@ -79,7 +81,7 @@ public sealed class CashieringService(
         session.CountedCash = request.CountedCash;
         session.Variance = variance;
         session.Notes = notes;
-        await db.SaveChangesAsync(token);
+        await uow.CommitChangesAsync("", token);
         return await ToDtoAsync(session, token);
     }
 
@@ -156,6 +158,7 @@ public sealed class CashieringService(
         var session = await OpenSessionOfCallerAsync(token) ?? throw new RuleException("Open your cash session before receiving payments.");
         var consumer = await db.Consumers.AsNoTracking().FirstOrDefaultAsync(c => c.Id == request.ConsumerId, token) ?? throw new RuleException("Choose the consumer.");
         var channel = await db.PaymentChannels.AsNoTracking().FirstOrDefaultAsync(c => c.Id == request.ChannelId && c.IsActive, token) ?? throw new RuleException("Choose how the payment is made.");
+        if (channel.IsBiller) throw new RuleException($"{channel.Name} payments are uploaded from the Payments page.");
 
         if (request.Amount <= 0) throw new RuleException("Enter the amount received.");
         if (decimal.Round(request.Amount, 2) != request.Amount) throw new RuleException("The amount can have at most two decimals.");
@@ -165,31 +168,17 @@ public sealed class CashieringService(
 
         var date = await CheckDateAsync(request.TransactionDate, canBackdate, token);
 
-        // Set against the oldest unpaid items; whatever is left is held as credit for the next bills.
         var due = await receivables.GetDueAsync(consumer.Id, token);
-        var (applied, advance) = Receivables.Apply(due.OpenItems, request.Amount);
-
         var receipt = await numbers.NextAsync(NumberSeriesCodes.OfficialReceipt, token);
-        var ledgerId = Guid.CreateVersion7();
-        var payment = new Payment
+        var posted = PaymentPosting.Post(new Payment
         {
-            Id = Guid.CreateVersion7(), ConsumerId = consumer.Id, CashSessionId = session.Id, ChannelId = channel.Id, TransactionDate = date,
-            Amount = request.Amount, AdvanceAmount = advance, ReceiptNumber = receipt, Reference = reference,
-            PayorName = Text.Optional(request.PayorName, "The payor", 200), IdempotencyKey = key, ReceivedBy = session.CashierName, LedgerEntryId = ledgerId,
-        };
-        db.Payments.Add(payment);
-        db.LedgerEntries.Add(new LedgerEntry
-        {
-            Id = ledgerId, ConsumerId = consumer.Id, EntryDate = date, Kind = LedgerEntryKind.Payment, Credit = request.Amount,
-            Description = $"Payment · OR {receipt}", Reference = receipt,
-        });
-        db.PaymentAllocations.AddRange(applied.Select(a => new PaymentAllocation
-        {
-            Id = Guid.CreateVersion7(), PaymentId = payment.Id, LedgerEntryId = a.Item.LedgerEntryId, Amount = a.Amount,
-            Description = a.Item.Reference is { } r ? $"{a.Item.Description} ({r})" : a.Item.Description,
-        }));
+            ConsumerId = consumer.Id, CashSessionId = session.Id, ChannelId = channel.Id, TransactionDate = date,
+            Amount = request.Amount, ReceiptNumber = receipt, Reference = reference,
+            PayorName = Text.Optional(request.PayorName, "The payor", 200), IdempotencyKey = key, ReceivedBy = session.CashierName, ReceivedByUserId = session.CashierUserId,
+        }, due.OpenItems, $"Payment · OR {receipt}");
+        db.AddRange(posted.Rows);
 
-        try { await db.SaveChangesAsync(token); }
+        try { await uow.CommitChangesAsync("", token); }
         catch (DbUpdateConcurrencyException) { throw new RuleException(NumberSeriesService.ConcurrencyMessage); }
         catch (DbUpdateException)
         {
@@ -198,7 +187,7 @@ public sealed class CashieringService(
             if (await db.Payments.AnyAsync(p => p.IdempotencyKey == key, token)) return await ReceiveAsync(request, token, canBackdate);
             throw;
         }
-        return await GetPaymentAsync(payment.Id, token);
+        return await GetPaymentAsync(posted.Payment.Id, token);
     }
 
     /// <summary>Today unless the location allows backdating (a setting, in days); never a future date.</summary>
@@ -225,22 +214,28 @@ public sealed class CashieringService(
     public async Task<PaymentDto> ReverseAsync(Guid paymentId, ReversePaymentRequest request, CancellationToken token)
     {
         var reason = Text.Required(request.Reason, "The reason", 500);
-        var session = await OpenSessionOfCallerAsync(token) ?? throw new RuleException("Open your cash session first: a refund comes out of your drawer.");
         var payment = await db.Payments.Include(p => p.Consumer).FirstOrDefaultAsync(p => p.Id == paymentId, token) ?? throw new NotFoundException("The payment");
-        if (payment.PaymentState == PaymentStatus.Reversed) throw new RuleException($"OR {payment.ReceiptNumber} was already reversed.");
+        // A payment app's payment was never in a drawer, so nothing comes out of one.
+        var uploaded = payment.CashSessionId is null;
+        var number = uploaded ? payment.ReceiptNumber : $"OR {payment.ReceiptNumber}";
+        if (payment.PaymentState == PaymentStatus.Reversed) throw new RuleException($"{number} was already reversed.");
+
+        var session = uploaded ? null : await OpenSessionOfCallerAsync(token) ?? throw new RuleException("Open your cash session first: a refund comes out of your drawer.");
 
         // The opposite entry, linked to the original: together they drop out of what is owed and what was paid.
         db.LedgerEntries.Add(new LedgerEntry
         {
             ConsumerId = payment.ConsumerId, EntryDate = Today, Kind = LedgerEntryKind.Reversal, Debit = payment.Amount,
-            Description = $"Reversal of OR {payment.ReceiptNumber}: {reason}", Reference = payment.ReceiptNumber, ReversesEntryId = payment.LedgerEntryId,
+            Description = $"Reversal of {number}: {reason}", Reference = payment.ReceiptNumber, ReversesEntryId = payment.LedgerEntryId,
         });
         payment.PaymentState = PaymentStatus.Reversed;
         payment.ReversedAt = clock.GetUtcNow().UtcDateTime;
         payment.ReversedBy = user.UserId;
-        payment.ReversedInSessionId = session.Id;
+        payment.ReversedInSessionId = session?.Id;
+        // The app's reference is free again, so the payment can be uploaded for the right account.
+        if (uploaded) payment.IdempotencyKey = $"reversed:{payment.Id:N}";
         payment.ReversalReason = reason;
-        await db.SaveChangesAsync(token);
+        await uow.CommitChangesAsync("", token);
         return await GetPaymentAsync(paymentId, token);
     }
 
@@ -258,14 +253,14 @@ public sealed class CashieringService(
         var page = Math.Max(1, query.Page);
         var size = Math.Clamp(query.PageSize, 1, 100);
         var q = db.Payments.AsNoTracking().AsQueryable();
-        if (!allCashiers) q = q.Where(p => p.CashSession.CashierUserId == user.UserId);
+        if (!allCashiers) q = q.Where(p => p.ReceivedByUserId == user.UserId);
         if (query.From is { } from) q = q.Where(p => p.TransactionDate >= from);
         if (query.To is { } to) q = q.Where(p => p.TransactionDate <= to);
         if (query.SessionId is { } session) q = q.Where(p => p.CashSessionId == session);
         if (query.ChannelId is { } channel) q = q.Where(p => p.ChannelId == channel);
         if (query.State is { } state) q = q.Where(p => p.PaymentState == state);
         if (Text.Clean(query.Search) is { } search)
-            q = q.Where(p => p.Consumer.Name.Contains(search) || p.Consumer.AccountNo.Contains(search) || p.ReceiptNumber.Contains(search));
+            q = q.Where(p => p.Consumer.Name.Contains(search) || p.Consumer.AccountNo.Contains(search) || p.ReceiptNumber.Contains(search) || (p.Reference != null && p.Reference.Contains(search)));
 
         var total = await q.CountAsync(token);
         var rows = await q.Include(p => p.Consumer).Include(p => p.Channel).Include(p => p.Allocations)
@@ -278,7 +273,7 @@ public sealed class CashieringService(
         if (to < from) throw new RuleException("The last day can't be before the first.");
         if (to.DayNumber - from.DayNumber > 366) throw new RuleException("Choose at most a year.");
         var rows = await db.Payments.AsNoTracking().Where(p => p.PaymentState == PaymentStatus.Posted && p.TransactionDate >= from && p.TransactionDate <= to)
-            .GroupBy(p => new { p.TransactionDate, ChannelName = p.Channel.Name, p.CashSession.CashierName })
+            .GroupBy(p => new { p.TransactionDate, ChannelName = p.Channel.Name, CashierName = p.ReceivedBy })
             .Select(g => new { g.Key.TransactionDate, g.Key.ChannelName, g.Key.CashierName, N = g.Count(), Amount = g.Sum(p => p.Amount) }).ToListAsync(token);
         var ordered = rows.OrderBy(r => r.TransactionDate).ThenBy(r => r.ChannelName).ThenBy(r => r.CashierName)
             .Select(r => new CollectionRow(r.TransactionDate, r.ChannelName, r.CashierName, r.N, r.Amount)).ToList();
@@ -289,5 +284,5 @@ public sealed class CashieringService(
     private static PaymentDto ToDto(Payment p, decimal? balanceAfter, bool repeated) =>
         new(p.Id, p.ReceiptNumber, p.ConsumerId, p.Consumer.AccountNo, p.Consumer.Name, p.Channel.Name, p.Channel.IsCash, p.TransactionDate, p.Amount, p.AdvanceAmount,
             p.Reference, p.PayorName, p.PaymentState.ToString(), p.ReceivedBy, p.CreatedAt,
-            p.Allocations.Select(a => new AllocationDto(a.Description, a.Amount)).ToList(), balanceAfter, p.ReversedAt, p.ReversalReason, repeated);
+            p.Allocations.Select(a => new AllocationDto(a.Description, a.Amount)).ToList(), balanceAfter, p.ReversedAt, p.ReversalReason, repeated, p.Channel.IsBiller);
 }

@@ -17,7 +17,7 @@ public enum SurchargeMethod
 /// <summary>What a percentage surcharge is a percentage of.</summary>
 public enum ChargeBase
 {
-    /// <summary>The water charge before any discount (how VAT is normally worked out).</summary>
+    /// <summary>The water charge before any discount.</summary>
     Water = 0,
 
     /// <summary>The water charge after the discounts that apply to the water charge.</summary>
@@ -53,4 +53,10 @@ public class Surcharge : BaseEntity
     public virtual Classification? Classification { get; set; }
     public int SortOrder { get; set; }
     public bool IsActive { get; set; } = true;
+
+    /// <summary>
+    /// The location's VAT: one surcharge every location starts with, charged to every consumer who isn't
+    /// <see cref="Consumer.VatExempt"/>. Set by the setup, never by a request, and never limited to a classification.
+    /// </summary>
+    public bool IsVat { get; set; }
 }

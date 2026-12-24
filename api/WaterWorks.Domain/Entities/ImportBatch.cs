@@ -23,4 +23,17 @@ public class ImportBatch : BaseEntity
 public static class ImportKinds
 {
     public const string Consumers = "consumers";
+    public const string ConsumerMeters = "consumer-meters";
+    public const string ConsumerBalances = "consumer-balances";
+    public const string Structure = "structure";
+    public const string Classifications = "classifications";
+    public const string MeterBrands = "meter-brands";
+    public const string Meters = "meters";
+    public const string Surcharges = "surcharges";
+    public const string Penalties = "penalties";
+    public const string Discounts = "discounts";
+    /// <summary>Payments made through payment apps.</summary>
+    public const string BillerPayments = "biller-payments";
+    /// <summary>A template only: the file fills in the new rate set form, which saves it.</summary>
+    public const string Rates = "rates";
 }

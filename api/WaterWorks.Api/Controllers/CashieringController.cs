@@ -65,7 +65,7 @@ public class CashieringController(ICashieringService cashiering, IBillSettingsSe
         var name = User.FindFirst("tenantName")?.Value;
         var text = await settings.GetAsync(token);
         var options = new BillDocumentOptions(string.IsNullOrWhiteSpace(name) ? "Water Works" : name, text.Header, text.Footer);
-        return File(ReceiptPdf.Render(payment, options), "application/pdf", $"or-{payment.ReceiptNumber}.pdf");
+        return File(ReceiptPdf.Render(payment, options), "application/pdf", $"{(payment.IsBiller ? "" : "or-")}{payment.ReceiptNumber}.pdf");
     }
 
     [HttpGet("collections"), RequirePermission("waterworks:Cashiering:Export")]

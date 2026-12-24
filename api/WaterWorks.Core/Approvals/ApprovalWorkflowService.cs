@@ -31,8 +31,10 @@ public interface IApprovalWorkflowService
     Task<ApprovalOptions> GetOptionsAsync(CancellationToken token);
 }
 
-public sealed class ApprovalWorkflowService(WaterWorksContext db, IMemberDirectory directory) : IApprovalWorkflowService
+public sealed class ApprovalWorkflowService(IUnitOfWorkService uow, IMemberDirectory directory) : IApprovalWorkflowService
 {
+    private readonly WaterWorksContext db = uow.Context;
+
     private const int MaxSteps = 10;
     private const int MaxHours = 24 * 30;
     private static readonly string[] SystemRoleNames = ["Owner", "Admin", "Location Manager", "Billing Officer", "Meter Reader", "Cashier", "Technician"];
@@ -74,7 +76,7 @@ public sealed class ApprovalWorkflowService(WaterWorksContext db, IMemberDirecto
 
         workflow.Name = name; workflow.MinAmount = minAmount; workflow.IsActive = request.IsActive;
         for (var i = 0; i < steps.Count; i++) db.ApprovalWorkflowSteps.Add(ToStep(workflow.Id, i + 1, steps[i]));
-        await db.SaveChangesAsync(token);
+        await uow.CommitChangesAsync("", token);
         return await OneAsync(workflow.Id, token);
     }
 
@@ -83,7 +85,7 @@ public sealed class ApprovalWorkflowService(WaterWorksContext db, IMemberDirecto
         var workflow = await db.ApprovalWorkflows.FirstOrDefaultAsync(w => w.Id == id, token) ?? throw new NotFoundException("The workflow");
         if (active) await EnsureNoTwinAsync(id, workflow.Type, workflow.MinAmount, token);
         workflow.IsActive = active;
-        await db.SaveChangesAsync(token);
+        await uow.CommitChangesAsync("", token);
         return await OneAsync(id, token);
     }
 
@@ -94,7 +96,7 @@ public sealed class ApprovalWorkflowService(WaterWorksContext db, IMemberDirecto
         db.ApprovalStepApprovers.RemoveRange(workflow.Steps.SelectMany(s => s.Approvers).ToList());
         db.ApprovalWorkflowSteps.RemoveRange(workflow.Steps.ToList());
         db.ApprovalWorkflows.Remove(workflow);
-        await db.SaveChangesAsync(token);
+        await uow.CommitChangesAsync("", token);
     }
 
     public async Task<ApprovalOptions> GetOptionsAsync(CancellationToken token)

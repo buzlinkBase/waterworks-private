@@ -1,9 +1,11 @@
 import { useMemo, useState } from "react";
 import { Card, Input, Select, Tag, Typography } from "antd";
-import { DownloadOutlined, PlusOutlined, UploadOutlined } from "@ant-design/icons";
+import { DownloadOutlined, PlusOutlined } from "@ant-design/icons";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Button } from "@onepunch/ui/components/button/button";
 import { PermissionGate } from "@onepunch/ui/components/permission-gate/permission-gate";
+import { ImportButton } from "@/app/modules/import/components/import-button";
+import { CONSUMER_IMPORTS } from "@/app/modules/import/constants/import-kinds";
 import { PageHeader } from "@/shared/components/page-header";
 import { useCurrency } from "@/shared/hooks/use-currency";
 import { formatMoney } from "@/shared/utils/format";
@@ -44,9 +46,7 @@ export default function ConsumerList() {
                 search: query.search, barangayId: query.barangayId, zoneId: query.zoneId, routeId: query.routeId, classificationId: query.classificationId, state: query.state,
               }), { download: "consumers.xlsx" })}>Export</Button>
             </PermissionGate>
-            <PermissionGate permission="waterworks:Data Import:Run">
-              <Button icon={<UploadOutlined />} onClick={() => navigate({ to: "/import" })}>Import</Button>
-            </PermissionGate>
+            <ImportButton kinds={CONSUMER_IMPORTS} />
             <PermissionGate permission="waterworks:Consumer:Create">
               <Button type="primary" icon={<PlusOutlined />} onClick={() => navigate({ to: "/consumers/new" })}>New consumer</Button>
             </PermissionGate>

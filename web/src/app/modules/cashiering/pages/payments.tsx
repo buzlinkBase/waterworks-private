@@ -5,6 +5,7 @@ import { PrinterOutlined, RollbackOutlined } from "@ant-design/icons";
 import { PermissionGate } from "@onepunch/ui/components/permission-gate/permission-gate";
 import { IconAction } from "@onepunch/ui/components/icon-action/icon-action";
 import { RowActions } from "@/shared/components/row-actions";
+import { ImportButton } from "@/app/modules/import/components/import-button";
 import { PageHeader } from "@/shared/components/page-header";
 import { useCurrency } from "@/shared/hooks/use-currency";
 import { formatDate, formatMoney } from "@/shared/utils/format";
@@ -31,10 +32,11 @@ export default function Payments() {
 
   return (
     <>
-      <PageHeader title="Payments" subtitle="Every official receipt. A cashier sees their own; a manager sees everyone's." />
+      <PageHeader title="Payments" subtitle="Every payment, from the counter and from payment apps. A cashier sees their own; a manager sees everyone's."
+        actions={<ImportButton kinds={["biller-payments"]} label="Upload app payments" />} />
       <Card>
         <div className="mb-4 flex flex-wrap gap-2">
-          <Input.Search allowClear className="w-64" placeholder="OR number, name or account" onSearch={(v) => { setSearch(v); setPage(1); }} />
+          <Input.Search allowClear className="w-64" placeholder="Receipt, reference, name or account" onSearch={(v) => { setSearch(v); setPage(1); }} />
           <DatePicker.RangePicker onChange={(v) => { setRange(v); setPage(1); }} />
           <Select allowClear placeholder="Any channel" className="w-40" value={channelId} onChange={(v) => { setChannelId(v); setPage(1); }} options={(channels ?? []).map((c) => ({ value: c.id, label: c.name }))} />
           <Select allowClear placeholder="Any status" className="w-36" value={state} onChange={(v) => { setState(v); setPage(1); }} options={[{ value: "Posted", label: "Posted" }, { value: "Reversed", label: "Reversed" }]} />
@@ -43,7 +45,7 @@ export default function Payments() {
           pagination={{ current: page, pageSize: 25, total: data?.total ?? 0, onChange: setPage, showSizeChanger: false, hideOnSinglePage: true }}
           locale={{ emptyText: "No payments found." }}
           columns={[
-            { title: "OR no.", dataIndex: "receiptNumber" },
+            { title: "Receipt no.", dataIndex: "receiptNumber" },
             { title: "Date", dataIndex: "transactionDate", render: formatDate },
             { title: "Consumer", key: "c", render: (_, p) => `${p.consumerName} · ${p.accountNo}` },
             { title: "Channel", key: "ch", render: (_, p) => (p.reference ? `${p.channelName} ${p.reference}` : p.channelName) },

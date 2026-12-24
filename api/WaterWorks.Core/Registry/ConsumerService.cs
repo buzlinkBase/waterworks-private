@@ -15,8 +15,10 @@ public interface IConsumerService
     Task<ConsumerDetail> AddOpeningBalanceAsync(Guid id, OpeningBalanceRequest request, CancellationToken token);
 }
 
-public sealed class ConsumerService(WaterWorksContext db, INumberSeriesService numbers) : IConsumerService
+public sealed class ConsumerService(IUnitOfWorkService uow, INumberSeriesService numbers, TimeProvider clock) : IConsumerService
 {
+    private readonly WaterWorksContext db = uow.Context;
+
     private const int MaxPageSize = 100;
     private const int LedgerLines = 200;
 
@@ -82,7 +84,7 @@ public sealed class ConsumerService(WaterWorksContext db, INumberSeriesService n
         var route = c.Route; var zone = route.Zone;
         return new ConsumerDetail(c.Id, c.AccountNo, c.Name, c.Address, c.ContactNo, c.Email, c.CareOf,
             c.ClassificationId, c.Classification.Name, zone.BarangayId, zone.Barangay.Name, zone.Id, zone.Name, route.Id, route.Name,
-            c.Sequence, c.ConsumerState.ToString(), c.Latitude, c.Longitude, c.Notes, meters, balance, ledger, c.PenaltyExempt, c.FlatRateAmount);
+            c.Sequence, c.ConsumerState.ToString(), c.Latitude, c.Longitude, c.Notes, meters, balance, ledger, c.PenaltyExempt, c.FlatRateAmount, c.VatExempt);
     }
 
     public async Task<ConsumerDetail> CreateAsync(ConsumerRequest request, CancellationToken token)
@@ -90,7 +92,8 @@ public sealed class ConsumerService(WaterWorksContext db, INumberSeriesService n
         var consumer = new Consumer();
         await ApplyAsync(consumer, request, isNew: true, token);
         db.Consumers.Add(consumer);
-        await SaveAsync(token);
+        if (request.Opening is { } opening) await AddBeginningAsync(consumer, opening, token);
+        await SaveAsync(token); // one save: the consumer with its beginning entry, or nothing
         return await GetAsync(consumer.Id, includeLedger: true, token);
     }
 
@@ -104,21 +107,45 @@ public sealed class ConsumerService(WaterWorksContext db, INumberSeriesService n
 
     public async Task<ConsumerDetail> AddOpeningBalanceAsync(Guid id, OpeningBalanceRequest request, CancellationToken token)
     {
-        if (request.Amount == 0) throw new RuleException("The opening balance can't be zero.");
-        if (decimal.Round(request.Amount, 2) != request.Amount) throw new RuleException("The opening balance can have at most two decimals.");
+        CheckAmount(request.Amount);
         if (!await db.Consumers.AnyAsync(c => c.Id == id, token)) throw new NotFoundException("The consumer");
+        if (await db.LedgerEntries.AnyAsync(e => e.ConsumerId == id && e.Kind == LedgerEntryKind.Opening, token))
+            throw new RuleException("This consumer already has an opening balance. Correct it with a debit or credit memo.");
 
-        db.LedgerEntries.Add(new LedgerEntry
-        {
-            ConsumerId = id,
-            EntryDate = request.Date,
-            Kind = LedgerEntryKind.Opening,
-            Description = Text.Optional(request.Description, "Description", 300) ?? "Opening balance",
-            Debit = request.Amount > 0 ? request.Amount : 0,
-            Credit = request.Amount < 0 ? -request.Amount : 0,
-        });
-        await db.SaveChangesAsync(token);
+        db.LedgerEntries.Add(BeginningEntry.OpeningBalance(id, request.Date, request.Amount,
+            Text.Optional(request.Description, "Description", 300) ?? "Opening balance"));
+        await uow.CommitChangesAsync("", token);
         return await GetAsync(id, includeLedger: true, token);
+    }
+
+    private static void CheckAmount(decimal amount)
+    {
+        if (amount == 0) throw new RuleException("The opening balance can't be zero.");
+        if (decimal.Round(amount, 2) != amount) throw new RuleException("The opening balance can have at most two decimals.");
+    }
+
+    private async Task AddBeginningAsync(Consumer consumer, OpeningEntryRequest r, CancellationToken token)
+    {
+        var today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
+        if (Text.Optional(r.MeterNo, "Meter number", 50) is { } meterNo)
+        {
+            if (r.LastReading is < 0) throw new RuleException("The last reading can't be negative.");
+            if (await db.Meters.AnyAsync(m => m.MeterNo == meterNo, token)) throw new RuleException($"Meter number {meterNo} already exists.");
+            if (r.BrandId is { } brandId && !await db.MeterBrands.AnyAsync(b => b.Id == brandId, token)) throw new RuleException("Choose a meter brand from the list.");
+            var (meter, assignment) = BeginningEntry.NewMeter(consumer.Id, consumer.ConsumerState, meterNo, r.BrandId,
+                Text.Optional(r.MeterSize, "Meter size", 16), r.LastReading ?? 0, r.LastReadingDate ?? today);
+            db.Meters.Add(meter);
+            db.MeterAssignments.Add(assignment);
+        }
+        else if (r.LastReading is not null || r.BrandId is not null || Text.Clean(r.MeterSize) is not null)
+            throw new RuleException("Enter the meter number for this reading.");
+
+        if (r.Balance is { } balance && balance != 0)
+        {
+            CheckAmount(balance);
+            var asOf = r.BalanceDate ?? throw new RuleException("Enter the date the balance is as of.");
+            db.LedgerEntries.Add(BeginningEntry.OpeningBalance(consumer.Id, asOf, balance));
+        }
     }
 
     private async Task ApplyAsync(Consumer consumer, ConsumerRequest r, bool isNew, CancellationToken token)
@@ -136,7 +163,7 @@ public sealed class ConsumerService(WaterWorksContext db, INumberSeriesService n
         if (accountNo is null)
         {
             if (!isNew) throw new RuleException("Account number is required.");
-            accountNo = await numbers.NextAsync(NumberSeriesCodes.Account, token);
+            accountNo = await BeginningEntry.NextAccountNoAsync(db, numbers, null, token);
         }
         if (await db.Consumers.AnyAsync(x => x.AccountNo == accountNo && x.Id != consumer.Id, token))
             throw new RuleException($"Account number {accountNo} is already used.");
@@ -150,6 +177,7 @@ public sealed class ConsumerService(WaterWorksContext db, INumberSeriesService n
         consumer.CareOf = Text.Optional(r.CareOf, "Care of", 200);
         consumer.Notes = Text.Optional(r.Notes, "Notes", 1000);
         consumer.PenaltyExempt = r.PenaltyExempt;
+        consumer.VatExempt = r.VatExempt;
         if (r.FlatRateAmount is { } flat && (flat <= 0 || decimal.Round(flat, 2) != flat)) throw new RuleException("The flat rate must be more than 0, with at most two decimals. Leave it empty for a metered consumer.");
         consumer.FlatRateAmount = r.FlatRateAmount;
         consumer.ClassificationId = classification.Id;
@@ -168,7 +196,7 @@ public sealed class ConsumerService(WaterWorksContext db, INumberSeriesService n
 
     private async Task SaveAsync(CancellationToken token)
     {
-        try { await db.SaveChangesAsync(token); }
+        try { await uow.CommitChangesAsync("", token); }
         catch (DbUpdateConcurrencyException) { throw new RuleException(NumberSeriesService.ConcurrencyMessage); }
     }
 

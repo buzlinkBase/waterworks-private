@@ -32,9 +32,11 @@ public interface IApplicationService
 /// the account billable from the next period.
 /// </summary>
 public sealed class ApplicationService(
-    WaterWorksContext db, INumberSeriesService numbers, IConsumerService consumers, IMeterService meters, IReceivablesService receivables,
+    IUnitOfWorkService uow, INumberSeriesService numbers, IConsumerService consumers, IMeterService meters, IReceivablesService receivables,
     ICurrentUser user, TimeProvider clock, IApprovalEngine approvals) : IApplicationService
 {
+    private readonly WaterWorksContext db = uow.Context;
+
     private const int MaxPageSize = 100;
     private DateOnly Today => LocalClock.Today(clock);
 
@@ -57,7 +59,7 @@ public sealed class ApplicationService(
         if (await db.ConnectionFees.AnyAsync(f => f.Code == code && f.Id != fee.Id, token)) throw new RuleException($"There is already a fee with the code {code}.");
 
         fee.Code = code; fee.Name = name; fee.Amount = request.Amount; fee.IsDeposit = request.IsDeposit; fee.ClassificationId = request.ClassificationId; fee.IsActive = request.IsActive;
-        await db.SaveChangesAsync(token);
+        await uow.CommitChangesAsync("", token);
         return (await GetFeesAsync(token)).Single(f => f.Id == fee.Id);
     }
 
@@ -105,7 +107,7 @@ public sealed class ApplicationService(
         db.ServiceApplications.Add(app);
         db.ServiceApplicationFees.AddRange(fees.Select(f => new ServiceApplicationFee { Id = Guid.CreateVersion7(), ApplicationId = app.Id, Description = f.Name, Amount = f.Amount, IsDeposit = f.IsDeposit }));
 
-        try { await db.SaveChangesAsync(token); }
+        try { await uow.CommitChangesAsync("", token); }
         catch (DbUpdateConcurrencyException) { throw new RuleException(NumberSeriesService.ConcurrencyMessage); }
         return await GetAsync(app.Id, token);
     }
@@ -116,7 +118,7 @@ public sealed class ApplicationService(
         if (a.ApplicationState is not (ApplicationStatus.Applied or ApplicationStatus.Inspected)) throw new RuleException("Only an application that is not approved yet can be cancelled.");
         a.ApplicationState = ApplicationStatus.Cancelled;
         await approvals.CancelAsync(ApprovalType.Connection, a.Id, token);
-        await db.SaveChangesAsync(token);
+        await uow.CommitChangesAsync("", token);
         return await ToDtoAsync(a, token);
     }
 
@@ -138,7 +140,7 @@ public sealed class ApplicationService(
             await approvals.StartAsync(ApprovalSubjects.From(a) with { RequestedAt = clock.GetUtcNow().UtcDateTime }, token);
         }
         else { a.ApplicationState = ApplicationStatus.Rejected; a.DecisionReason = $"Failed inspection: {notes}"; a.DecidedBy = a.InspectedBy; a.DecidedAt = clock.GetUtcNow().UtcDateTime; }
-        await db.SaveChangesAsync(token);
+        await uow.CommitChangesAsync("", token);
         return await ToDtoAsync(a, token);
     }
 
@@ -149,31 +151,35 @@ public sealed class ApplicationService(
         var result = await approvals.ApproveAsync(ApprovalSubjects.From(a), note, token);
         if (!result.Final)
         {
-            await db.SaveChangesAsync(token);
+            await uow.CommitChangesAsync("", token);
             return await ToDtoAsync(a, token);
         }
 
-        var consumer = await consumers.CreateAsync(new ConsumerRequest(null, a.ApplicantName, a.Address, a.ContactNo, a.Email, null, a.ClassificationId, a.RouteId, null, a.Latitude, a.Longitude, null), token);
-        db.ChangeTracker.Clear();
-        a = await LoadAsync(id, true, token);
-        var created = await db.Consumers.FirstAsync(c => c.Id == consumer.Id, token);
-        created.ConsumerState = ConsumerStatus.Applicant;
-
-        foreach (var fee in a.Fees.Where(f => f.Amount > 0))
+        // Creating the consumer commits on its own, so the consumer, the fees and the approval go in one transaction.
+        return await uow.InTransactionAsync(async () =>
         {
-            var entry = new LedgerEntry
+            var consumer = await consumers.CreateAsync(new ConsumerRequest(null, a.ApplicantName, a.Address, a.ContactNo, a.Email, null, a.ClassificationId, a.RouteId, null, a.Latitude, a.Longitude, null), token);
+            db.ChangeTracker.Clear();
+            a = await LoadAsync(id, true, token);
+            var created = await db.Consumers.FirstAsync(c => c.Id == consumer.Id, token);
+            created.ConsumerState = ConsumerStatus.Applicant;
+
+            foreach (var fee in a.Fees.Where(f => f.Amount > 0))
             {
-                Id = Guid.CreateVersion7(), ConsumerId = created.Id, EntryDate = Today, Kind = LedgerEntryKind.Fee,
-                Description = fee.IsDeposit ? $"{fee.Description} (deposit)" : fee.Description, Reference = a.ApplicationNumber, Debit = fee.Amount,
-            };
-            db.LedgerEntries.Add(entry);
-            fee.LedgerEntryId = entry.Id;
-        }
-        a.ConsumerId = created.Id;
-        a.ApplicationState = ApplicationStatus.Approved;
-        a.DecidedBy = user.Name ?? "Unknown"; a.DecidedAt = clock.GetUtcNow().UtcDateTime;
-        await db.SaveChangesAsync(token);
-        return await ToDtoAsync(a, token);
+                var entry = new LedgerEntry
+                {
+                    Id = Guid.CreateVersion7(), ConsumerId = created.Id, EntryDate = Today, Kind = LedgerEntryKind.Fee,
+                    Description = fee.IsDeposit ? $"{fee.Description} (deposit)" : fee.Description, Reference = a.ApplicationNumber, Debit = fee.Amount,
+                };
+                db.LedgerEntries.Add(entry);
+                fee.LedgerEntryId = entry.Id;
+            }
+            a.ConsumerId = created.Id;
+            a.ApplicationState = ApplicationStatus.Approved;
+            a.DecidedBy = user.Name ?? "Unknown"; a.DecidedAt = clock.GetUtcNow().UtcDateTime;
+            await uow.CommitChangesAsync("", token);
+            return await ToDtoAsync(a, token);
+        }, token);
     }
 
     public async Task<ApplicationDto> RejectAsync(Guid id, DecisionRequest request, CancellationToken token)
@@ -184,7 +190,7 @@ public sealed class ApplicationService(
         if (a.ApplicationState == ApplicationStatus.Inspected) await approvals.DeclineAsync(ApprovalSubjects.From(a), a.DecisionReason, token);
         a.ApplicationState = ApplicationStatus.Rejected;
         a.DecidedBy = user.Name ?? "Unknown"; a.DecidedAt = clock.GetUtcNow().UtcDateTime;
-        await db.SaveChangesAsync(token);
+        await uow.CommitChangesAsync("", token);
         return await ToDtoAsync(a, token);
     }
 
@@ -197,13 +203,17 @@ public sealed class ApplicationService(
         var on = request.InstalledOn ?? Today;
         if (on > Today) throw new RuleException("The installation can't be dated in the future.");
 
-        await meters.AssignAsync(a.ConsumerId!.Value, new AssignMeterRequest(request.MeterId, on, request.InitialReading), token);
-        db.ChangeTracker.Clear();
-        a = await LoadAsync(id, true, token);
-        a.MeterId = request.MeterId; a.InstalledOn = on; a.InitialReading = request.InitialReading; a.InstalledBy = user.Name ?? "Unknown";
-        a.ApplicationState = ApplicationStatus.Installed;
-        await db.SaveChangesAsync(token);
-        return await ToDtoAsync(a, token);
+        // Assigning the meter commits on its own, so the assignment and the application go in one transaction.
+        return await uow.InTransactionAsync(async () =>
+        {
+            await meters.AssignAsync(a.ConsumerId!.Value, new AssignMeterRequest(request.MeterId, on, request.InitialReading), token);
+            db.ChangeTracker.Clear();
+            a = await LoadAsync(id, true, token);
+            a.MeterId = request.MeterId; a.InstalledOn = on; a.InitialReading = request.InitialReading; a.InstalledBy = user.Name ?? "Unknown";
+            a.ApplicationState = ApplicationStatus.Installed;
+            await uow.CommitChangesAsync("", token);
+            return await ToDtoAsync(a, token);
+        }, token);
     }
 
     public async Task<ApplicationDto> ActivateAsync(Guid id, CancellationToken token)
@@ -214,7 +224,7 @@ public sealed class ApplicationService(
         consumer.ConsumerState = ConsumerStatus.Active;
         a.ApplicationState = ApplicationStatus.Completed;
         a.CompletedAt = clock.GetUtcNow().UtcDateTime;
-        await db.SaveChangesAsync(token);
+        await uow.CommitChangesAsync("", token);
         return await ToDtoAsync(a, token);
     }
 

@@ -39,6 +39,8 @@ export interface BillDetail {
 export interface BillException { consumerId: string; accountNo: string; consumerName: string; routeName: string; kind: string; message: string }
 export interface PostResult { posted: number; totalCharges: number; totalDue: number }
 export interface ReleaseResult { released: number }
+/** `kept`: bills something was already done on (paid, corrected, contested), so they stay. */
+export interface RemoveRunResult { removed: number; runRemoved: boolean; kept: { accountNo: string; consumerName: string; billNumber: string; reason: string }[] }
 export interface BillQuery { search?: string; warningsOnly?: boolean; state?: BillState; page: number; pageSize: number }
 export interface GenerateRequest { billingPeriodId: string; scope: BillRunScope; scopeId: string | null }
 export interface BillSettings { header: string | null; footer: string | null; notice: string | null }

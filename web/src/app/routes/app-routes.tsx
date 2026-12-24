@@ -9,6 +9,7 @@ import {
 } from "@tanstack/react-router";
 import { authStorage } from "@onepunch/core/auth/auth-storage";
 import { APPROVE_PERMISSIONS } from "@/app/modules/approvals/models/approval.model";
+import { findImportKind } from "@/app/modules/import/constants/import-kinds";
 import { MainLayout } from "@/app/layouts/main-layout/main-layout";
 import { ensureSignedIn, leaveForAdmin } from "./sign-in";
 import { NotFoundPage } from "./not-found-page";
@@ -49,7 +50,8 @@ const Counter = lazy(() => import("@/app/modules/cashiering/pages/counter"));
 const Payments = lazy(() => import("@/app/modules/cashiering/pages/payments"));
 const Sessions = lazy(() => import("@/app/modules/cashiering/pages/sessions"));
 const Collections = lazy(() => import("@/app/modules/cashiering/pages/collections"));
-const ImportConsumers = lazy(() => import("@/app/modules/import/pages/import-consumers"));
+const ImportPage = lazy(() => import("@/app/modules/import/pages/import-page"));
+const Migration = lazy(() => import("@/app/modules/migration/pages/migration"));
 
 function PageLoading() {
   return (
@@ -114,6 +116,7 @@ function redirectTo(path: string, tab: string) {
 }
 
 const homeRoute = page("home", Home);
+const migrationRoute = page("migration", Migration, ["waterworks:Data Import:Run", "waterworks:Location Settings:View"]);
 const structureRoute = page("structure", Structure, "waterworks:Structure:View");
 const masterDataRoute = page("master-data", MasterData, "waterworks:Master Data:View");
 const consumersRoute = page("consumers", ConsumerList, "waterworks:Consumer:View");
@@ -121,7 +124,28 @@ const consumerNewRoute = page("consumers/new", ConsumerForm, "waterworks:Consume
 const consumerDetailRoute = page("consumers/$id", ConsumerDetail, "waterworks:Consumer:View");
 const consumerEditRoute = page("consumers/$id/edit", ConsumerForm, "waterworks:Consumer:Edit");
 const metersRoute = page("meters", MeterList, "waterworks:Meter:View");
-const importRoute = page("import", ImportConsumers, "waterworks:Data Import:Run");
+// Each import takes the permission of what it loads. The old address is the consumer import's.
+const importOldRoute = createRoute({
+  getParentRoute: () => layoutRoute,
+  path: "import",
+  beforeLoad: () => {
+    throw redirect({ to: "/import/$kind", params: { kind: "consumers" } });
+  },
+});
+const importRoute = createRoute({
+  getParentRoute: () => layoutRoute,
+  path: "import/$kind",
+  beforeLoad: ({ params }) => {
+    const kind = findImportKind(params.kind);
+    if (!kind || !authStorage.hasAnyPermission(kind.permission)) throw redirect({ to: "/home" });
+    if (kind.formPath) throw redirect({ to: kind.formPath });
+  },
+  component: () => (
+    <Suspense fallback={<PageLoading />}>
+      <ImportPage />
+    </Suspense>
+  ),
+});
 const ratesRoute = page("rates", RateList, "waterworks:Rates:View");
 const rateNewRoute = page("rates/new", RateForm, "waterworks:Rates:Create");
 const rateDetailRoute = page("rates/$id", RateForm, "waterworks:Rates:View");
@@ -159,7 +183,7 @@ const paymentsRoute = page("cashiering/payments", Payments, "waterworks:Cashieri
 const sessionsRoute = page("cashiering/sessions", Sessions, "waterworks:Cashiering:View");
 const collectionsRoute = page("cashiering/collections", Collections, "waterworks:Cashiering:Export");
 
-// Signed in already (here or in another app): carry on at Home. Otherwise ensureSignedIn leaves for Admin.
+// Signed in already (here or in another app): carry on at their start page. Otherwise ensureSignedIn leaves for Admin.
 const signInRoutes = SIGN_IN_PATHS.map((path) =>
   createRoute({
     getParentRoute: () => rootRoute,
@@ -204,9 +228,10 @@ const routeTree = rootRoute.addChildren([
   adminPage("billing/storage"),
   movedToAdmin("security"),
   layoutRoute.addChildren([
-    homeRoute, structureRoute, masterDataRoute,
+    homeRoute,
+    migrationRoute, structureRoute, masterDataRoute,
     consumersRoute, consumerNewRoute, consumerDetailRoute, consumerEditRoute,
-    metersRoute, importRoute,
+    metersRoute, importOldRoute, importRoute,
     ratesRoute, rateNewRoute, rateDetailRoute, periodsRoute, periodDetailRoute, readingEntryRoute, readingReviewRoute,
     billingCycleRoute, billRunsRoute, billRunRoute, billLayoutRoute,
     disconnectionsRoute, applicationsRoute, approvalInboxRoute, approvalWorkflowsRoute, approvalWorkflowNewRoute, approvalWorkflowEditRoute, approvalDelegationsRoute, adjustmentsRoute, disputesRoute, agingRoute, surchargesRoute, reportsRoute, dashboardRoute, analyticsRoute, discountsRoute, penaltiesRoute, chargesRoute, chargesTabRoute, helpRoute, helpArticleRoute, counterRoute, paymentsRoute, sessionsRoute, collectionsRoute,

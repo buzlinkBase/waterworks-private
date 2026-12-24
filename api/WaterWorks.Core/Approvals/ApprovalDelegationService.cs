@@ -19,8 +19,10 @@ public interface IApprovalDelegationService
     Task DeleteAsync(Guid id, bool manageAll, CancellationToken token);
 }
 
-public sealed class ApprovalDelegationService(WaterWorksContext db, IMemberDirectory directory, ICurrentUser user, TimeProvider clock) : IApprovalDelegationService
+public sealed class ApprovalDelegationService(IUnitOfWorkService uow, IMemberDirectory directory, ICurrentUser user, TimeProvider clock) : IApprovalDelegationService
 {
+    private readonly WaterWorksContext db = uow.Context;
+
     public async Task<IReadOnlyList<DelegationDto>> GetAsync(bool manageAll, CancellationToken token)
     {
         var me = user.UserId;
@@ -51,7 +53,7 @@ public sealed class ApprovalDelegationService(WaterWorksContext db, IMemberDirec
             Id = Guid.CreateVersion7(), FromUserId = fromId, FromName = from.Name, ToUserId = to.UserId, ToName = to.Name, StartDate = request.StartDate, EndDate = request.EndDate,
         };
         db.ApprovalDelegations.Add(delegation);
-        await db.SaveChangesAsync(token);
+        await uow.CommitChangesAsync("", token);
         return ToDto(delegation, manageAll);
     }
 
@@ -60,7 +62,7 @@ public sealed class ApprovalDelegationService(WaterWorksContext db, IMemberDirec
         var delegation = await db.ApprovalDelegations.FirstOrDefaultAsync(d => d.Id == id, token) ?? throw new NotFoundException("The delegation");
         if (!manageAll && delegation.FromUserId != user.UserId) throw new RuleException("Only the person who delegated can remove it.");
         db.ApprovalDelegations.Remove(delegation);
-        await db.SaveChangesAsync(token);
+        await uow.CommitChangesAsync("", token);
     }
 
     private DelegationDto ToDto(ApprovalDelegation d, bool manageAll)

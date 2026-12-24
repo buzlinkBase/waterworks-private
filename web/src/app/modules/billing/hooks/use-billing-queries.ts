@@ -29,6 +29,8 @@ function useBillingMutation<TVars, TResult>(run: (vars: TVars) => Promise<TResul
 export const useGenerate = () => useBillingMutation((body: GenerateRequest) => billingApi.generate(body));
 export const usePost = () => useBillingMutation((runId: string) => billingApi.post(runId));
 export const useRelease = () => useBillingMutation((runId: string) => billingApi.release(runId));
+export const useRemoveRun = () => useBillingMutation(({ runId, reason }: { runId: string; reason: string | null }) => billingApi.remove(runId, reason));
+export const useRemoveBill = () => useBillingMutation(({ billId, reason }: { billId: string; reason: string | null }) => billingApi.removeBill(billId, reason));
 
 export const useBillSettings = () => useQuery({ queryKey: [...BILLING_QUERY_KEY, "settings"], queryFn: billingApi.settings });
 export const useSaveBillSettings = () => useBillingMutation((body: BillSettings) => billingApi.saveSettings(body));

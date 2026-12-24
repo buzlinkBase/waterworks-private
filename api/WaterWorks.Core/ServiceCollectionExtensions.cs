@@ -23,7 +23,9 @@ public static class ServiceCollectionExtensions
     public static IServiceCollection AddWaterWorksCore(this IServiceCollection services)
     {
         services.AddSingleton(TimeProvider.System);
+        services.AddScoped<IUnitOfWorkService, UnitOfWorkService>();
         services.AddScoped<ILocationSetupService, LocationSetupService>();
+        services.AddScoped<IMigrationService, MigrationService>();
         services.AddScoped<INumberSeriesService, NumberSeriesService>();
         services.AddScoped<IStructureService, StructureService>();
         services.AddScoped<IMasterDataService, MasterDataService>();
@@ -39,12 +41,14 @@ public static class ServiceCollectionExtensions
         services.AddScoped<WaterWorks.Core.Analytics.IAnalyticsService, WaterWorks.Core.Analytics.AnalyticsService>();
         services.AddScoped<IConsumerActivityService, ConsumerActivityService>();
         services.AddScoped<IConsumerImportService, ConsumerImportService>();
+        services.AddScoped<IMasterImportService, MasterImportService>();
         services.AddScoped<IRateService, RateService>();
         services.AddScoped<IPeriodService, PeriodService>();
         services.AddScoped<IReadingService, ReadingService>();
         services.AddScoped<IBillRunService, BillRunService>();
         services.AddScoped<IReceivablesService, ReceivablesService>();
         services.AddScoped<ICashieringService, CashieringService>();
+        services.AddScoped<IBillerPaymentService, BillerPaymentService>();
         services.AddScoped<IBillSettingsService, BillSettingsService>();
         services.AddScoped<IDiscountService, DiscountService>();
         services.AddScoped<IPenaltyService, PenaltyService>();

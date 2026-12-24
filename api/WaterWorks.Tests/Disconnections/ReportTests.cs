@@ -7,7 +7,7 @@ namespace WaterWorks.Tests.Disconnections;
 
 public class ReportTests
 {
-    private static ReportService Reports(Location l) => new(l.Db, l.Time);
+    private static ReportService Reports(Location l) => new(l.Uow, l.Time);
 
     [Fact]
     public async Task ReadingProgress_CountsEveryMeteredConsumer_ByZone()

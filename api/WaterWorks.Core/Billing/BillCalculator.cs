@@ -7,9 +7,10 @@ public sealed record BillInput(decimal Consumption, RateMethod Method, IReadOnly
 
 /// <summary>
 /// A surcharge as the bill needs it: a fixed amount, a percentage of the water charge (with an optional floor and ceiling), or an amount
-/// for each cubic metre. <paramref name="Id"/> is what a discount names when it waives the surcharge.
+/// for each cubic metre. <paramref name="Id"/> is what a discount names when it waives the surcharge. <paramref name="Exempt"/>: this
+/// consumer doesn't pay it, and the bill says so with a line of 0.00.
 /// </summary>
-public sealed record SurchargeInput(string Name, decimal Amount, SurchargeMethod Method = SurchargeMethod.Fixed, decimal? Min = null, decimal? Max = null, Guid? Id = null, ChargeBase Base = ChargeBase.Water);
+public sealed record SurchargeInput(string Name, decimal Amount, SurchargeMethod Method = SurchargeMethod.Fixed, decimal? Min = null, decimal? Max = null, Guid? Id = null, ChargeBase Base = ChargeBase.Water, bool Exempt = false);
 
 /// <summary>A charge set for this consumer, already worked out for this bill: its line reads, for example, "Installment (3 of 6)".</summary>
 public sealed record ConsumerChargeInput(Guid Id, string Description, decimal Amount);
@@ -66,6 +67,7 @@ public sealed class SurchargeStep : IBillStep
         var waived = ChargePlan.Waived(input);
         foreach (var s in input.Surcharges ?? [])
         {
+            if (s.Exempt) { lines.Add(new ComputedLine(BillLineKind.Surcharge, $"{s.Name} (exempt)", 1, 0m, 0m)); continue; }
             if (s.Id is { } id && waived.Contains(id)) continue;
             if (s.Method == SurchargeMethod.Fixed) { lines.Add(new ComputedLine(BillLineKind.Surcharge, s.Name, 1, s.Amount, s.Amount)); continue; }
             if (s.Method == SurchargeMethod.PerCubicMeter)
@@ -115,6 +117,12 @@ public static class BillCalculator
     public static readonly IReadOnlyList<IBillStep> DefaultSteps = [new WaterChargeStep(), new DiscountStep(), new PenaltyStep(), new SurchargeStep(), new ConsumerChargeStep(), new PreviousBalanceStep()];
 
     public static BillComputation Compute(BillInput input, IReadOnlyList<IBillStep>? steps = null)
+    {
+        var discounts = DiscountChoice.Best(input, option => Work(input with { Discounts = option }, steps).CurrentCharges);
+        return Work(input with { Discounts = discounts }, steps);
+    }
+
+    private static BillComputation Work(BillInput input, IReadOnlyList<IBillStep>? steps)
     {
         var context = new BillContext(input);
         foreach (var step in steps ?? DefaultSteps) step.Apply(context);

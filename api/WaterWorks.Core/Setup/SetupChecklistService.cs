@@ -14,8 +14,10 @@ public interface ISetupChecklistService
 }
 
 /// <summary>What a location has set up so far, counted from its own data, so the Home page can show what is left.</summary>
-public sealed class SetupChecklistService(WaterWorksContext db) : ISetupChecklistService
+public sealed class SetupChecklistService(IUnitOfWorkService uow) : ISetupChecklistService
 {
+    private readonly WaterWorksContext db = uow.Context;
+
     public async Task<IReadOnlyList<ChecklistItem>> GetAsync(CancellationToken token)
     {
         var routes = await db.Routes.AsNoTracking().CountAsync(token);

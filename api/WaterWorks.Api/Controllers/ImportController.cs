@@ -1,22 +1,84 @@
 using Microsoft.AspNetCore.Mvc;
+using Onepunch.Common.Lib.Security;
 using Onepunch.Common.Web.Authorization;
+using WaterWorks.Core.Cashiering;
+using WaterWorks.Core.Exports;
 using WaterWorks.Core.Import;
+using WaterWorks.Domain.Entities;
 
 namespace WaterWorks.Api.Controllers;
 
-/// <summary>Bulk load of consumers, their meters and opening balances: check first, then load.</summary>
+/// <summary>
+/// Bulk loads: download the file, check it, load it. Checking changes nothing. Send the same <c>key</c> again
+/// to retry a load safely: nothing is loaded twice.
+/// </summary>
 [Route("api/v1/import")]
 [ApiController]
-[RequirePermission("waterworks:Data Import:Run")]
-public class ImportController(IConsumerImportService import) : ControllerBase
+public class ImportController(IConsumerImportService consumers, IMasterImportService masters, IBillerPaymentService billers) : ControllerBase
 {
-    /// <summary>What a load would do, row by row. Changes nothing.</summary>
-    [HttpPost("consumers/preview")]
-    public async Task<ActionResult<ImportPreview>> Preview(ConsumerImportRequest request, CancellationToken token) =>
-        Ok(await import.PreviewAsync(request, token));
+    private const string ReceivePayments = "waterworks:Cashiering:Receive";
+    private const string RunImport = "waterworks:Data Import:Run";
+    private const string ConsumerKinds = "{kind:regex(^(consumers|consumer-meters|consumer-balances)$)}";
 
-    /// <summary>Loads the file. Send the same <c>key</c> again to retry safely: nothing is loaded twice.</summary>
-    [HttpPost("consumers/commit")]
-    public async Task<ActionResult<ImportResult>> Commit(ConsumerImportRequest request, CancellationToken token) =>
-        Ok(await import.CommitAsync(request, token));
+    /// <summary>Loading a list takes the permission that adding to it by hand does.</summary>
+    private static readonly Dictionary<string, string> MasterPermissions = new()
+    {
+        [ImportKinds.Structure] = "waterworks:Structure:Create",
+        [ImportKinds.Classifications] = "waterworks:Master Data:Create",
+        [ImportKinds.MeterBrands] = "waterworks:Master Data:Create",
+        [ImportKinds.Meters] = "waterworks:Meter:Create",
+        [ImportKinds.Surcharges] = "waterworks:Rates:Create",
+        [ImportKinds.Penalties] = "waterworks:Location Settings:Edit",
+        [ImportKinds.Discounts] = "waterworks:Discount:Manage",
+        [ImportKinds.Rates] = "waterworks:Rates:Create",
+    };
+
+    // ── Consumers: their details, their meters with last readings, their unpaid balances ────────────
+
+    [HttpGet(ConsumerKinds + "/template"), RequirePermission(RunImport)]
+    public async Task<IActionResult> ConsumerTemplate(string kind, CancellationToken token) => Template(kind, await consumers.TemplateAsync(ModeOf(kind), token));
+
+    [HttpPost(ConsumerKinds + "/preview"), RequirePermission(RunImport)]
+    public async Task<ActionResult<ImportPreview>> PreviewConsumers(string kind, ConsumerImportRequest request, CancellationToken token) =>
+        Ok(await consumers.PreviewAsync(request with { Mode = ModeOf(kind) }, token));
+
+    [HttpPost(ConsumerKinds + "/commit"), RequirePermission(RunImport)]
+    public async Task<ActionResult<ImportResult>> CommitConsumers(string kind, ConsumerImportRequest request, CancellationToken token) =>
+        Ok(await consumers.CommitAsync(request with { Mode = ModeOf(kind) }, token));
+
+    // ── The lists a location sets up ────────────────────────────────────────────────────────────────
+
+    [HttpGet("masters/{kind}/template")]
+    public async Task<IActionResult> MasterTemplate(string kind, CancellationToken token) =>
+        MayLoad(kind) ? Template(kind, await masters.TemplateAsync(kind, token)) : Forbid();
+
+    [HttpPost("masters/{kind}/preview")]
+    public async Task<ActionResult<MasterImportPreview>> PreviewMaster(string kind, MasterImportRequest request, CancellationToken token) =>
+        MayLoad(kind) ? Ok(await masters.PreviewAsync(kind, request, token)) : Forbid();
+
+    [HttpPost("masters/{kind}/commit")]
+    public async Task<ActionResult<MasterImportResult>> CommitMaster(string kind, MasterImportRequest request, CancellationToken token) =>
+        MayLoad(kind) ? Ok(await masters.CommitAsync(kind, request, token)) : Forbid();
+
+    // ── Payments made through payment apps ──────────────────────────────────────────────────────────
+
+    [HttpGet(ImportKinds.BillerPayments + "/template"), RequirePermission(ReceivePayments)]
+    public async Task<IActionResult> BillerTemplate(CancellationToken token) => Template(ImportKinds.BillerPayments, await billers.TemplateAsync(token));
+
+    [HttpPost(ImportKinds.BillerPayments + "/preview"), RequirePermission(ReceivePayments)]
+    public async Task<ActionResult<BillerPaymentPreview>> PreviewBiller(MasterImportRequest request, CancellationToken token) => Ok(await billers.PreviewAsync(request, token));
+
+    [HttpPost(ImportKinds.BillerPayments + "/commit"), RequirePermission(ReceivePayments)]
+    public async Task<ActionResult<BillerPaymentResult>> CommitBiller(MasterImportRequest request, CancellationToken token) => Ok(await billers.CommitAsync(request, token));
+
+    private bool MayLoad(string kind) => MasterPermissions.TryGetValue(kind, out var permission) && User.HasAnyPermission(permission);
+
+    private static ConsumerImportMode ModeOf(string kind) => kind switch
+    {
+        ImportKinds.ConsumerMeters => ConsumerImportMode.Meters,
+        ImportKinds.ConsumerBalances => ConsumerImportMode.Balances,
+        _ => ConsumerImportMode.Details,
+    };
+
+    private FileContentResult Template(string kind, byte[] content) => File(content, ExportFile.ContentType, $"water-works-{kind}-template.xlsx");
 }

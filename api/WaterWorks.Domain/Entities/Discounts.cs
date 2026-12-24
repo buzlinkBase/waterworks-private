@@ -50,7 +50,7 @@ public class DiscountType : BaseEntity
     /// <summary>How <see cref="MaxConsumption"/> limits the discount.</summary>
     public DiscountConsumptionRule ConsumptionRule { get; set; } = DiscountConsumptionRule.OnlyIfBillAtMost;
 
-    /// <summary>The surcharges a consumer holding this discount is not charged (VAT, for the discounts that are exempt from it).</summary>
+    /// <summary>The surcharges a consumer holding this discount is not charged (a garbage fee, for example). Never VAT: only <see cref="Consumer.VatExempt"/> exempts from that.</summary>
     public virtual ICollection<DiscountWaiver> Waivers { get; set; } = [];
 
     /// <summary>One document per line. All must be on file before an enrollment can be approved.</summary>
@@ -65,7 +65,7 @@ public class DiscountType : BaseEntity
     /// <summary>The order discounts are taken in on one bill, lowest first.</summary>
     public int SortOrder { get; set; }
 
-    /// <summary>False: given only when no discount came before it on the bill, and none comes after it.</summary>
+    /// <summary>False: never combined with another. The consumer gets it alone, or their other discounts, whichever makes the lower bill.</summary>
     public bool CanStack { get; set; } = true;
 
     /// <summary>The most this discount may take off one bill. Null: no ceiling.</summary>

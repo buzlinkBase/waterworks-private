@@ -11,12 +11,13 @@ import { PenaltySection } from "../components/penalty-section";
 import { PresetSection } from "../components/preset-section";
 import { SurchargeSection } from "../components/surcharge-section";
 import { TerminologyModal } from "../components/terminology-modal";
+import { VatSection } from "../components/vat-section";
 import { useTerminology } from "../hooks/use-charge-queries";
 
-const TABS = ["surcharges", "penalties", "discounts", "presets"] as const;
+const TABS = ["vat", "surcharges", "penalties", "discounts", "presets"] as const;
 type Tab = (typeof TABS)[number];
 
-/** Surcharges, penalties and discount types: everything that shapes what a bill charges besides the water, in one place. */
+/** E-VAT, surcharges, penalties and discount types: everything that shapes what a bill charges besides the water, in one place. */
 export default function Charges() {
   const words = useTerminology();
   const navigate = useNavigate();
@@ -27,6 +28,7 @@ export default function Charges() {
   const canDiscounts = useHasPermission("waterworks:Discount:View");
 
   const items = [
+    canSurcharges && { key: "vat", label: "E-VAT", children: <VatSection /> },
     canSurcharges && { key: "surcharges", label: `${words.surcharge}s`, children: <SurchargeSection /> },
     canPenalties && { key: "penalties", label: `${words.penalty} types`, children: <PenaltySection /> },
     canDiscounts && { key: "discounts", label: `${words.discount} types`, children: <DiscountSection /> },
@@ -36,7 +38,7 @@ export default function Charges() {
 
   return (
     <>
-      <PageHeader title="Charges" subtitle="What a bill charges besides the water: add-on charges, late-payment penalties and discounts. Name them your way, set when they apply, and try a bill before saving."
+      <PageHeader title="Charges" subtitle="What a bill charges besides the water: E-VAT, add-on charges, late-payment penalties and discounts. Name them your way, set when they apply, and try a bill before saving."
         actions={<PermissionGate permission="waterworks:Location Settings:Edit"><Button icon={<SettingOutlined />} onClick={() => setRenaming(true)}>Your words</Button></PermissionGate>} />
       <Tabs activeKey={active} items={items} onChange={(key) => void navigate({ to: "/charges/$tab", params: { tab: key } })} />
       <TerminologyModal open={renaming} onClose={() => setRenaming(false)} />

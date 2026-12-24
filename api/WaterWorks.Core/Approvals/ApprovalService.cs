@@ -43,8 +43,10 @@ public interface IApprovalService
     Task ReassignAsync(string type, Guid requestId, ReassignRequest request, CancellationToken token);
 }
 
-public sealed class ApprovalService(WaterWorksContext db, IApprovalEngine engine, ICurrentUser user, TimeProvider clock) : IApprovalService
+public sealed class ApprovalService(IUnitOfWorkService uow, IApprovalEngine engine, ICurrentUser user, TimeProvider clock) : IApprovalService
 {
+    private readonly WaterWorksContext db = uow.Context;
+
     public Task<ApprovalRulesDto> GetRulesAsync(CancellationToken token) => ApprovalRules.ReadAsync(db, token);
 
     public async Task<ApprovalRulesDto> SaveRulesAsync(ApprovalRulesDto request, CancellationToken token)
@@ -53,7 +55,7 @@ public sealed class ApprovalService(WaterWorksContext db, IApprovalEngine engine
 
         await SetAsync(SettingKeys.OwnerAdminOverride, request.OwnerAdminOverride ? "true" : "false", "Owners and Admins may decide any approval step, including their own requests.", token);
         await SetAsync(SettingKeys.ApprovalReminderHours, request.ReminderHours.ToString(), "Hours a request may wait before it is shown as overdue in the approvals inbox.", token);
-        await db.SaveChangesAsync(token);
+        await uow.CommitChangesAsync("", token);
         return await GetRulesAsync(token);
     }
 

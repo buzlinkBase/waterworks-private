@@ -20,8 +20,10 @@ public interface IStructureService
 /// so consumers and past bills keep pointing at it. A place with active children or consumers cannot be
 /// made inactive, and nothing new can be added under an inactive place.
 /// </summary>
-public sealed class StructureService(WaterWorksContext db) : IStructureService
+public sealed class StructureService(IUnitOfWorkService uow) : IStructureService
 {
+    private readonly WaterWorksContext db = uow.Context;
+
     public async Task<IReadOnlyList<BarangayDto>> GetBarangaysAsync(CancellationToken token)
     {
         var zoneCounts = await db.Zones.GroupBy(z => z.BarangayId).Select(g => new { Id = g.Key, N = g.Count() }).ToDictionaryAsync(x => x.Id, x => x.N, token);
@@ -42,7 +44,7 @@ public sealed class StructureService(WaterWorksContext db) : IStructureService
 
         row.Code = code; row.Name = name; row.IsActive = request.IsActive;
         if (id is null) db.Barangays.Add(row);
-        await db.SaveChangesAsync(token);
+        await uow.CommitChangesAsync("", token);
         return new BarangayDto(row.Id, row.Code, row.Name, row.IsActive, await db.Zones.CountAsync(z => z.BarangayId == row.Id, token));
     }
 
@@ -73,7 +75,7 @@ public sealed class StructureService(WaterWorksContext db) : IStructureService
 
         row.BarangayId = barangay.Id; row.Code = code; row.Name = name; row.IsActive = request.IsActive;
         if (id is null) db.Zones.Add(row);
-        await db.SaveChangesAsync(token);
+        await uow.CommitChangesAsync("", token);
         return new ZoneDto(row.Id, barangay.Id, barangay.Name, row.Code, row.Name, row.IsActive, await db.Routes.CountAsync(r => r.ZoneId == row.Id, token));
     }
 
@@ -104,7 +106,7 @@ public sealed class StructureService(WaterWorksContext db) : IStructureService
 
         row.ZoneId = zone.Id; row.Code = code; row.Name = name; row.IsActive = request.IsActive;
         if (id is null) db.Routes.Add(row);
-        await db.SaveChangesAsync(token);
+        await uow.CommitChangesAsync("", token);
         return new RouteDto(row.Id, zone.Id, zone.Name, zone.BarangayId, zone.Barangay.Name, row.Code, row.Name, row.IsActive, await db.Consumers.CountAsync(c => c.RouteId == row.Id, token));
     }
 }

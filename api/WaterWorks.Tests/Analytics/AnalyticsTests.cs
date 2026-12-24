@@ -10,7 +10,7 @@ public class AnalyticsTests
 {
     private static readonly DateOnly Today = new(2026, 12, 18);
 
-    private static AnalyticsService Service(CashieringTests.Counter c) => new(c.L.Db, new AgingService(c.L.Db, c.L.Time), c.L.Time);
+    private static AnalyticsService Service(CashieringTests.Counter c) => new(c.L.Uow, new AgingService(c.L.Uow, c.L.Time), c.L.Time);
 
     private static ReceivePaymentRequest Pay(CashieringTests.Counter c, decimal amount) => new(c.Ana.Id, c.Cash.Id, amount, null, null, null, Guid.NewGuid().ToString());
 

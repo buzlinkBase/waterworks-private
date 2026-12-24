@@ -23,8 +23,10 @@ public interface IReportService
 }
 
 /// <summary>The day-to-day operational reports. Each answers one question a manager asks during the month.</summary>
-public sealed class ReportService(WaterWorksContext db, TimeProvider clock) : IReportService
+public sealed class ReportService(IUnitOfWorkService uow, TimeProvider clock) : IReportService
 {
+    private readonly WaterWorksContext db = uow.Context;
+
     public IReadOnlyList<ReportInfo> Catalog { get; } =
     [
         new("reading-progress", "Reading progress", "How far each zone is in reading its meters this month.", true, false),

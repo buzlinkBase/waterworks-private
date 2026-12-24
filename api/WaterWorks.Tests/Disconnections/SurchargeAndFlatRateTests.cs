@@ -22,7 +22,7 @@ public class SurchargeAndFlatRateTests
     {
         var l = await Location.CreateAsync();
         await using var _ = l;
-        var service = new SurchargeService(l.Db);
+        var service = new SurchargeService(l.Uow);
         var created = await service.SaveAsync(null, new SurchargeRequest("Garbage fee", 25m, null, true), default);
         var again = () => service.SaveAsync(null, new SurchargeRequest("Garbage fee", 10m, null, true), default);
         await again.Should().ThrowAsync<RuleException>().WithMessage("*already a surcharge*");
@@ -51,7 +51,7 @@ public class SurchargeAndFlatRateTests
     {
         var c = await NewMonthAsync();
         await using var _ = c.L;
-        await new SurchargeService(c.L.Db).SaveAsync(null, new SurchargeRequest("Garbage fee", 20m, null, true), default);
+        await new SurchargeService(c.L.Uow).SaveAsync(null, new SurchargeRequest("Garbage fee", 20m, null, true), default);
 
         var flat = await c.L.AddConsumerAsync("Pedro Unmetered", c.Route);
         await c.L.Consumers.UpdateAsync(flat.Id, new ConsumerRequest(flat.AccountNo, flat.Name, flat.Address, null, null, null, flat.ClassificationId, flat.RouteId, null, null, null, null, false, 150m), default);

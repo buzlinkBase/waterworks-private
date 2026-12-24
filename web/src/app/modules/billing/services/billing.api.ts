@@ -1,7 +1,7 @@
 import httpClient from "@onepunch/core/http/http-client";
 import { API_PREFIX, buildApiUrl } from "@/core/http/api-url.util";
 import type {
-  BillDetail, BillException, BillPage, BillQuery, BillSettings, BoardZoneRow, GenerateRequest, PostResult, ReleaseResult, RunSummary,
+  BillDetail, BillException, BillPage, BillQuery, BillSettings, BoardZoneRow, GenerateRequest, PostResult, ReleaseResult, RemoveRunResult, RunSummary,
 } from "../models/billing.model";
 
 const ENDPOINT = buildApiUrl(API_PREFIX.waterworks ?? "", "billing");
@@ -17,6 +17,8 @@ export const billingApi = {
   bill: (id: string) => httpClient.getUnwrapped<BillDetail>(`${ENDPOINT}/bills/${id}`),
   post: (runId: string) => httpClient.postUnwrapped<PostResult>(`${ENDPOINT}/runs/${runId}/post`, undefined, { timeout: 300_000 }),
   release: (runId: string) => httpClient.postUnwrapped<ReleaseResult>(`${ENDPOINT}/runs/${runId}/release`),
+  remove: (runId: string, reason: string | null) => httpClient.postUnwrapped<RemoveRunResult>(`${ENDPOINT}/runs/${runId}/remove`, { reason }, { timeout: 300_000 }),
+  removeBill: (billId: string, reason: string | null) => httpClient.postUnwrapped<RunSummary>(`${ENDPOINT}/bills/${billId}/remove`, { reason }),
   settings: () => httpClient.getUnwrapped<BillSettings>(`${ENDPOINT}/bill-settings`),
   saveSettings: (body: BillSettings) => httpClient.putUnwrapped<BillSettings>(`${ENDPOINT}/bill-settings`, body),
 };

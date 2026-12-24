@@ -238,4 +238,58 @@ public class ApiTests : IClassFixture<ApiFactory>
         codes.Should().NotBeEmpty("the catalog file should be readable from the TenantStore checkout");
         return codes;
     }
+
+    [Fact]
+    public async Task PaymentAppPayments_ArePostedByWhoeverMayReceivePayments()
+    {
+        var cashier = _factory.ClientFor(Location, "waterworks:Cashiering:Receive");
+        var other = _factory.ClientFor(Location, "waterworks:Data Import:Run", "waterworks:Cashiering:View");
+
+        (await other.GetAsync("/api/v1/import/biller-payments/template")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await other.PostAsJsonAsync("/api/v1/import/biller-payments/commit", new { key = "x", rows = Array.Empty<object>() })).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        var rows = new[] { new { row = 2, cells = new Dictionary<string, string?> { ["Payment app"] = "GCash", ["Reference no."] = "1", ["Amount"] = "5" } } };
+        var preview = await DataOf(await cashier.PostAsJsonAsync("/api/v1/import/biller-payments/preview", new { key = "x", rows }));
+        preview.GetProperty("invalid").GetInt32().Should().Be(1);
+        preview.GetProperty("problems")[0].GetProperty("errors").EnumerateArray().Select(e => e.GetString()).Should().Contain("Account no. is required.");
+    }
+
+    [Theory]
+    [InlineData("structure", "waterworks:Structure:Create")]
+    [InlineData("classifications", "waterworks:Master Data:Create")]
+    [InlineData("meter-brands", "waterworks:Master Data:Create")]
+    [InlineData("meters", "waterworks:Meter:Create")]
+    [InlineData("surcharges", "waterworks:Rates:Create")]
+    [InlineData("penalties", "waterworks:Location Settings:Edit")]
+    [InlineData("discounts", "waterworks:Discount:Manage")]
+    [InlineData("rates", "waterworks:Rates:Create")]
+    public async Task AMasterImport_TakesThePermissionToAddByHand(string kind, string permission)
+    {
+        var holder = _factory.ClientFor(Location, permission);
+        var other = _factory.ClientFor(Location, "waterworks:Data Import:Run", "waterworks:Consumer:View");
+
+        var template = await holder.GetAsync($"/api/v1/import/masters/{kind}/template");
+        template.StatusCode.Should().Be(HttpStatusCode.OK);
+        template.Content.Headers.ContentDisposition!.FileName.Should().Contain(kind);
+        (await other.GetAsync($"/api/v1/import/masters/{kind}/template")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await other.PostAsJsonAsync($"/api/v1/import/masters/{kind}/commit", new { key = "x", rows = Array.Empty<object>() })).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
+    public async Task EachImport_AnswersOnItsOwnAddress()
+    {
+        var client = await SetUpLocationAsync();
+        foreach (var kind in new[] { "consumers", "consumer-meters", "consumer-balances" })
+            (await client.GetAsync($"/api/v1/import/{kind}/template")).StatusCode.Should().Be(HttpStatusCode.OK, kind);
+        (await client.GetAsync("/api/v1/import/shoes/template")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+
+        // Cells travel by their header.
+        var rows = new[] { new { row = 2, cells = new Dictionary<string, string?> { ["Name"] = "Kent " + Guid.NewGuid().ToString("N")[..6], ["Code"] = null } } };
+        var result = await DataOf(await client.PostAsJsonAsync("/api/v1/import/masters/meter-brands/commit", new { key = Guid.NewGuid().ToString("N"), fileName = "b.xlsx", skipInvalid = false, rows }));
+        result.GetProperty("imported").GetInt32().Should().Be(1);
+
+        // The address decides: an unknown account is refused, never added.
+        var unknown = await DataOf(await client.PostAsJsonAsync("/api/v1/import/consumer-balances/preview", new { key = "k", rows = new[] { new { row = 2, accountNo = "NOPE", openingBalance = "5" } } }));
+        unknown.GetProperty("invalid").GetInt32().Should().Be(1);
+    }
 }

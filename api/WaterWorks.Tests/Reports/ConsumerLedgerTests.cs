@@ -7,7 +7,7 @@ namespace WaterWorks.Tests.Reports;
 
 public class ConsumerLedgerTests
 {
-    private static ReportService Service(CashieringTests.Counter c) => new(c.L.Db, c.L.Time);
+    private static ReportService Service(CashieringTests.Counter c) => new(c.L.Uow, c.L.Time);
 
     private static ReceivePaymentRequest Pay(CashieringTests.Counter c, decimal amount) => new(c.Ana.Id, c.Cash.Id, amount, null, null, null, Guid.NewGuid().ToString());
 

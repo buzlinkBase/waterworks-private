@@ -39,7 +39,7 @@ describe("plain-words summaries", () => {
     expect(describeSurcharge({ ...BLANK_SURCHARGE, name: "E-VAT", method: "Percent", amount: 12, base: "NetWater" }, "PHP")).toContain("12% of the water charge after discounts");
     expect(describeDiscount({ ...BLANK_DISCOUNT, maxConsumption: 30, consumptionRule: "FirstCubicMetersOnly" }, "PHP")).toContain("only on the first 30 m³");
     expect(describeDiscount({ ...BLANK_DISCOUNT, maxConsumption: 30 }, "PHP")).toContain("for bills up to 30 m³");
-    expect(describeDiscount({ ...BLANK_DISCOUNT, waivedSurchargeIds: ["a"] }, "PHP", ["E-VAT"])).toContain("not charged E-VAT");
+    expect(describeDiscount({ ...BLANK_DISCOUNT, waivedSurchargeIds: ["a"] }, "PHP", ["Garbage fee"])).toContain("not charged Garbage fee");
   });
 
   it("names a date window", () => {

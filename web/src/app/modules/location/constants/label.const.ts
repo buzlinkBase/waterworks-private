@@ -8,9 +8,6 @@ export const LOCATION_LABEL = {
   FAILED_TITLE: "The setup stopped",
   ASK_OWNER:
     "This location has not been set up yet. Ask the owner or a location manager to open Water Works and set it up.",
-  READY_TITLE: "This location is ready",
-  READY_INTRO:
-    "The starting records are in place. Here is what to do first.",
   STATUS_ERROR: "Couldn't load this location's status.",
 } as const;
 

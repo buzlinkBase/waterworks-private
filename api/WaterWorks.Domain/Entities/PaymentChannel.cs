@@ -12,6 +12,12 @@ public class PaymentChannel : BaseEntity
     /// <summary>Counted in the cash session's expected amount.</summary>
     public bool IsCash { get; set; }
 
+    /// <summary>
+    /// A payment app or center where consumers pay the location as a biller (GCash, Bayad). Its payments are loaded
+    /// from a file, never received at the counter.
+    /// </summary>
+    public bool IsBiller { get; set; }
+
     public int SortOrder { get; set; }
     public bool IsActive { get; set; } = true;
 }

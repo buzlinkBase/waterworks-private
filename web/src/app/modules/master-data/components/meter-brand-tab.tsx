@@ -4,6 +4,7 @@ import { EditOutlined, PlusOutlined } from "@ant-design/icons";
 import { z } from "zod";
 import { PermissionGate } from "@onepunch/ui/components/permission-gate/permission-gate";
 import { IconAction } from "@onepunch/ui/components/icon-action/icon-action";
+import { ImportButton } from "@/app/modules/import/components/import-button";
 import { ActiveTag } from "@/shared/components/active-tag";
 import { EditModal } from "@/shared/components/edit-modal";
 import { SwitchField, TextField } from "@/shared/components/form-fields";
@@ -28,7 +29,8 @@ export function MeterBrandTab() {
 
   return (
     <>
-      <div className="mb-3 flex justify-end">
+      <div className="mb-3 flex justify-end gap-2">
+        <ImportButton kinds={["meter-brands"]} />
         <PermissionGate permission="waterworks:Master Data:Create">
           <Button type="primary" icon={<PlusOutlined />} onClick={() => setEditing("new")}>Add meter brand</Button>
         </PermissionGate>

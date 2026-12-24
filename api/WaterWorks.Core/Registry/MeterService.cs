@@ -16,8 +16,10 @@ public interface IMeterService
     Task<IReadOnlyList<MeterConditionItem>> HistoryAsync(Guid id, CancellationToken token);
 }
 
-public sealed class MeterService(WaterWorksContext db, ICurrentUser user, TimeProvider clock) : IMeterService
+public sealed class MeterService(IUnitOfWorkService uow, ICurrentUser user, TimeProvider clock) : IMeterService
 {
+    private readonly WaterWorksContext db = uow.Context;
+
     public async Task<PagedResult<MeterListItem>> SearchAsync(MeterQuery query, CancellationToken token)
     {
         var page = Math.Max(1, query.Page);
@@ -55,7 +57,7 @@ public sealed class MeterService(WaterWorksContext db, ICurrentUser user, TimePr
         row.Size = Text.Optional(request.Size, "Size", 16);
         row.Remarks = Text.Optional(request.Remarks, "Remarks", 500);
         if (id is null) db.Meters.Add(row);
-        await db.SaveChangesAsync(token);
+        await uow.CommitChangesAsync("", token);
         return (await SearchAsync(new MeterQuery(Search: meterNo, PageSize: 5), token)).Items.First(m => m.Id == row.Id);
     }
 
@@ -74,7 +76,7 @@ public sealed class MeterService(WaterWorksContext db, ICurrentUser user, TimePr
             ConsumerId = consumerId, MeterId = meter.Id, FromDate = request.FromDate, InitialReading = request.InitialReading,
         });
         meter.MeterState = MeterStatus.Installed;
-        await db.SaveChangesAsync(token);
+        await uow.CommitChangesAsync("", token);
     }
 
     public async Task<MeterListItem> SetConditionAsync(Guid id, MeterConditionRequest request, CancellationToken token)
@@ -94,7 +96,7 @@ public sealed class MeterService(WaterWorksContext db, ICurrentUser user, TimePr
             meter.MeterState = MeterStatus.InStock;
         }
         Log(meter, before, reason);
-        await db.SaveChangesAsync(token);
+        await uow.CommitChangesAsync("", token);
         return (await SearchAsync(new MeterQuery(Search: meter.MeterNo, PageSize: 5), token)).Items.First(m => m.Id == meter.Id);
     }
 
@@ -125,6 +127,6 @@ public sealed class MeterService(WaterWorksContext db, ICurrentUser user, TimePr
         assignment.Meter.MeterState = request.Defective ? MeterStatus.Defective : MeterStatus.Removed;
         // Declaring it faulty on removal is part of the audit trail too.
         if (request.Defective) Log(assignment.Meter, before, "Found faulty when taken off the consumer.");
-        await db.SaveChangesAsync(token);
+        await uow.CommitChangesAsync("", token);
     }
 }

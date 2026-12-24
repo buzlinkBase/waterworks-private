@@ -350,12 +350,12 @@ public class DiscountTests
     // ── Waived surcharges and charges set for one consumer, through a whole bill run ───────────────
 
     [Fact]
-    public async Task ASeniorWhoseDiscountWaivesVat_GetsNoVatOnTheBill_AndTheLedgerIsChargedWhatTheBillSays()
+    public async Task ADiscountThatWaivesASurcharge_LeavesItOffTheBill_AndTheLedgerIsChargedWhatTheBillSays()
     {
         var (l, ana, periodId) = await ReadyToBillAsync();
         await using var _ = l;
-        var vat = await new WaterWorks.Core.Surcharges.SurchargeService(l.Db).SaveAsync(null, new WaterWorks.Core.Surcharges.SurchargeRequest("E-VAT", 12m, null, true, SurchargeMethod.Percent), default);
-        var type = await l.Discounts.SaveTypeAsync(null, SeniorType() with { WaivedSurchargeIds = [vat.Id] }, default);
+        var fee = await new WaterWorks.Core.Surcharges.SurchargeService(l.Uow).SaveAsync(null, new WaterWorks.Core.Surcharges.SurchargeRequest("Environmental fee", 12m, null, true, SurchargeMethod.Percent), default);
+        var type = await l.Discounts.SaveTypeAsync(null, SeniorType() with { WaivedSurchargeIds = [fee.Id] }, default);
         var e = await l.EnrollByClerkAsync(new EnrollRequest(ana.Id, type.Id, ["Senior citizen ID", "Proof of residence"], null), default);
         await l.Discounts.ApproveAsync(e.Id, new ApproveRequest(new DateOnly(2026, 1, 1), new DateOnly(2027, 6, 30)), default);
 
@@ -368,11 +368,11 @@ public class DiscountTests
     }
 
     [Fact]
-    public async Task ADiscountThatDoesNotWaiveVat_LeavesVatOnTheBill()
+    public async Task ADiscountThatWaivesNothing_LeavesTheSurchargeOnTheBill()
     {
         var (l, ana, periodId) = await ReadyToBillAsync();
         await using var _ = l;
-        await new WaterWorks.Core.Surcharges.SurchargeService(l.Db).SaveAsync(null, new WaterWorks.Core.Surcharges.SurchargeRequest("E-VAT", 12m, null, true, SurchargeMethod.Percent), default);
+        await new WaterWorks.Core.Surcharges.SurchargeService(l.Uow).SaveAsync(null, new WaterWorks.Core.Surcharges.SurchargeRequest("Environmental fee", 12m, null, true, SurchargeMethod.Percent), default);
         await EnrollAsync(l, ana.Id, new DateOnly(2026, 1, 1), new DateOnly(2027, 6, 30));
 
         var run = await l.BillRuns.GenerateAsync(new GenerateRequest(periodId, BillRunScope.Location, null), default);
@@ -385,7 +385,7 @@ public class DiscountTests
     {
         var (l, ana, periodId) = await ReadyToBillAsync();
         await using var _ = l;
-        var charges = new WaterWorks.Core.ConsumerCharges.ConsumerChargeService(l.Db);
+        var charges = new WaterWorks.Core.ConsumerCharges.ConsumerChargeService(l.Uow);
         await charges.SaveAsync(null, new WaterWorks.Core.ConsumerCharges.ConsumerChargeRequest(ana.Id, "Installment", 100m, 3, new DateOnly(2026, 12, 1)), default);
 
         var first = await l.BillRuns.GenerateAsync(new GenerateRequest(periodId, BillRunScope.Location, null), default);

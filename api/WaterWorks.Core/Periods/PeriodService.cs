@@ -20,8 +20,10 @@ public interface IPeriodService
     Task<PeriodDetail> SetLockedAsync(Guid periodId, bool locked, CancellationToken token, string? reason = null);
 }
 
-public sealed class PeriodService(WaterWorksContext db, TimeProvider clock, ICurrentUser? user = null) : IPeriodService
+public sealed class PeriodService(IUnitOfWorkService uow, TimeProvider clock, ICurrentUser? user = null) : IPeriodService
 {
+    private readonly WaterWorksContext db = uow.Context;
+
     public async Task<IReadOnlyList<PeriodListItem>> ListAsync(CancellationToken token)
     {
         var activeZones = await db.Zones.CountAsync(z => z.IsActive, token);
@@ -54,7 +56,7 @@ public sealed class PeriodService(WaterWorksContext db, TimeProvider clock, ICur
 
         var period = new BillingPeriod { Year = year, Month = month };
         db.BillingPeriods.Add(period);
-        await db.SaveChangesAsync(token);
+        await uow.CommitChangesAsync("", token);
         return await GetAsync(period.Id, token);
     }
 
@@ -73,7 +75,7 @@ public sealed class PeriodService(WaterWorksContext db, TimeProvider clock, ICur
             db.ReadingSchedules.Add(schedule);
         }
         Apply(schedule, r);
-        await db.SaveChangesAsync(token);
+        await uow.CommitChangesAsync("", token);
         return ToDto(schedule);
     }
 
@@ -106,7 +108,7 @@ public sealed class PeriodService(WaterWorksContext db, TimeProvider clock, ICur
             });
             created++;
         }
-        await db.SaveChangesAsync(token);
+        await uow.CommitChangesAsync("", token);
         return new CopyForwardResult(created, need);
     }
 
@@ -129,7 +131,7 @@ public sealed class PeriodService(WaterWorksContext db, TimeProvider clock, ICur
                 period.IsLocked = false; period.LockedAt = null; period.LockedBy = null;
                 period.UnlockedAt = now; period.UnlockedBy = user?.Name ?? "Unknown";
             }
-            await db.SaveChangesAsync(token);
+            await uow.CommitChangesAsync("", token);
         }
         return await GetAsync(periodId, token);
     }

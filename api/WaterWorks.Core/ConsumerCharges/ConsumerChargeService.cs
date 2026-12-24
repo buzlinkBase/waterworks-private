@@ -22,8 +22,10 @@ public interface IConsumerChargeService
 /// Charges set for one consumer: an installment on a connection or a repair, a promissory note. Each is added to the
 /// consumer's bills from its start date, a set number of times (or until stopped).
 /// </summary>
-public sealed class ConsumerChargeService(WaterWorksContext db) : IConsumerChargeService
+public sealed class ConsumerChargeService(IUnitOfWorkService uow) : IConsumerChargeService
 {
+    private readonly WaterWorksContext db = uow.Context;
+
     public async Task<IReadOnlyList<ConsumerChargeDto>> ListAsync(Guid consumerId, CancellationToken token)
     {
         var rows = await db.ConsumerCharges.AsNoTracking().Where(c => c.ConsumerId == consumerId).OrderByDescending(c => c.IsActive).ThenBy(c => c.StartDate).ThenBy(c => c.Name).ToListAsync(token);
@@ -55,7 +57,7 @@ public sealed class ConsumerChargeService(WaterWorksContext db) : IConsumerCharg
             throw new RuleException("Bills have already carried this charge, so its amount and start date can't change. Stop it and add a new one.");
 
         charge.Name = name; charge.Amount = request.Amount; charge.Bills = request.Bills; charge.StartDate = request.StartDate; charge.Notes = notes;
-        await db.SaveChangesAsync(token);
+        await uow.CommitChangesAsync("", token);
         return (await ListAsync(charge.ConsumerId, token)).First(c => c.Id == charge.Id);
     }
 
@@ -63,7 +65,7 @@ public sealed class ConsumerChargeService(WaterWorksContext db) : IConsumerCharg
     {
         var charge = await db.ConsumerCharges.FirstOrDefaultAsync(c => c.Id == id, token) ?? throw new NotFoundException("The charge");
         charge.IsActive = active;
-        await db.SaveChangesAsync(token);
+        await uow.CommitChangesAsync("", token);
         return (await ListAsync(charge.ConsumerId, token)).First(c => c.Id == id);
     }
 

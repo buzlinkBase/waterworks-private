@@ -29,7 +29,9 @@ public sealed record ChargePresetRequest(ChargeKind Kind, string? Title, string?
 /// </summary>
 public sealed record ChargePreviewRequest(
     Guid ClassificationId, decimal Consumption, DateOnly? Date, decimal OverdueAmount, Guid? EditingId,
-    PenaltyRequest? DraftPenalty, DiscountTypeRequest? DraftDiscount, SurchargeRequest? DraftSurcharge, string? MeterSize = null);
+    PenaltyRequest? DraftPenalty, DiscountTypeRequest? DraftDiscount, SurchargeRequest? DraftSurcharge, string? MeterSize = null,
+    /// <summary>Try the bill of a consumer without any discount, instead of one holding them all.</summary>
+    bool WithoutDiscounts = false);
 
 public sealed record PreviewLine(string Kind, string Description, decimal Amount);
 /// <summary>MeterSize is the size whose price list was used (null: a list for any size); Sizes are the sizes this classification has price lists for.</summary>

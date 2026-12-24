@@ -54,11 +54,11 @@ public class DisconnectionRegulationTests
     public async Task TheChecklist_ShowsWhatIsDone_AndWhatIsLeft()
     {
         await using var l = await Location.CreateAsync();
-        var items = await new SetupChecklistService(l.Db).GetAsync(default);
+        var items = await new SetupChecklistService(l.Uow).GetAsync(default);
         items.Where(i => i.Required).Should().OnlyContain(i => !i.Done);
         await l.AddRouteAsync();
         await l.AddConsumerAsync("Ana Cruz", await l.AddRouteAsync());
-        items = await new SetupChecklistService(l.Db).GetAsync(default);
+        items = await new SetupChecklistService(l.Uow).GetAsync(default);
         items.Single(i => i.Key == "structure").Done.Should().BeTrue();
         items.Single(i => i.Key == "consumers").Done.Should().BeTrue();
         items.Single(i => i.Key == "rates").Done.Should().BeFalse();

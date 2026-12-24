@@ -28,13 +28,28 @@ public interface IBillRunService
     /// <summary>Hands the posted bills out.</summary>
     Task<ReleaseResult> ReleaseAsync(Guid runId, CancellationToken token);
 
+    /// <summary>
+    /// Takes a run back so the period can be billed again. Posted bills are cancelled in the ledger by an opposite
+    /// entry; bills that were paid, corrected, contested or followed by another bill stay as they are.
+    /// </summary>
+    Task<RemoveRunResult> RemoveAsync(Guid runId, RemoveRunRequest request, CancellationToken token);
+
+    /// <summary>
+    /// Takes one bill back, by the same rules as a whole run. The run stays, even without bills, so making its bills
+    /// again bills this consumer anew.
+    /// </summary>
+    Task<RunSummary> RemoveBillAsync(Guid billId, RemoveRunRequest request, CancellationToken token);
+
     Task<IReadOnlyList<BoardZoneRow>> GetBoardAsync(Guid periodId, CancellationToken token);
     Task<IReadOnlyList<UsageRow>> GetUsageAsync(CancellationToken token);
 }
 
-public sealed class BillRunService(WaterWorksContext db, INumberSeriesService numbers, ICurrentUser user, TimeProvider clock) : IBillRunService
+public sealed class BillRunService(IUnitOfWorkService uow, INumberSeriesService numbers, ICurrentUser user, TimeProvider clock) : IBillRunService
 {
+    private readonly WaterWorksContext db = uow.Context;
+
     private DateTime Now => clock.GetUtcNow().UtcDateTime;
+    private DateOnly Today => LocalClock.Today(clock);
 
     // ── Generate ───────────────────────────────────────────────────────────────────────────────────
 
@@ -93,7 +108,7 @@ public sealed class BillRunService(WaterWorksContext db, INumberSeriesService nu
                 }
                 var flatPrevious = balances.GetValueOrDefault(c.Id);
                 var flat = BillCalculator.Compute(new BillInput(0, RateMethod.WholeUsageBracket, [], flatPrevious, discounts.For(c.Id, flatSchedule.BillDate),
-                    c.PenaltyExempt ? null : penalties.For(c.Id, flatSchedule.BillDate, c.ClassificationId), c.FlatRateAmount, surcharges.For(c.ClassificationId, flatSchedule.BillDate), consumerCharges.For(c.Id, flatSchedule.BillDate)));
+                    c.PenaltyExempt ? null : penalties.For(c.Id, flatSchedule.BillDate, c.ClassificationId), c.FlatRateAmount, surcharges.For(c, flatSchedule.BillDate), consumerCharges.For(c.Id, flatSchedule.BillDate)));
                 if (bill is null) { bill = new Bill { Id = Guid.CreateVersion7(), ConsumerId = c.Id, BillingPeriodId = period.Id }; db.Bills.Add(bill); }
                 else db.BillLines.RemoveRange(bill.Lines);
                 FillFlat(bill, run.Id, c, flatSchedule, flat, Warnings(null, flatPrevious, discounts.EndsSoon(c.Id, flatSchedule.BillDate), flat.Lines.Any(l => l.Kind == BillLineKind.Penalty)));
@@ -127,7 +142,7 @@ public sealed class BillRunService(WaterWorksContext db, INumberSeriesService nu
             var reading = diagnosis.Reading!;
             var previousBalance = balances.GetValueOrDefault(c.Id);
             var computation = BillCalculator.Compute(new BillInput(reading.Consumption!.Value, rate!.Method, rate.Tiers, previousBalance, discounts.For(c.Id, diagnosis.Schedule!.BillDate),
-                c.PenaltyExempt ? null : penalties.For(c.Id, diagnosis.Schedule!.BillDate, c.ClassificationId), null, surcharges.For(c.ClassificationId, diagnosis.Schedule!.BillDate), consumerCharges.For(c.Id, diagnosis.Schedule!.BillDate)));
+                c.PenaltyExempt ? null : penalties.For(c.Id, diagnosis.Schedule!.BillDate, c.ClassificationId), null, surcharges.For(c, diagnosis.Schedule!.BillDate), consumerCharges.For(c.Id, diagnosis.Schedule!.BillDate)));
             if (bill is null) { bill = new Bill { Id = Guid.CreateVersion7(), ConsumerId = c.Id, BillingPeriodId = period.Id }; db.Bills.Add(bill); }
             else db.BillLines.RemoveRange(bill.Lines);
 
@@ -135,7 +150,7 @@ public sealed class BillRunService(WaterWorksContext db, INumberSeriesService nu
             db.BillLines.AddRange(LinesOf(bill.Id, computation));
         }
 
-        await db.SaveChangesAsync(token);
+        await uow.CommitChangesAsync("", token);
         return await GetRunAsync(run.Id, token);
     }
 
@@ -274,7 +289,7 @@ public sealed class BillRunService(WaterWorksContext db, INumberSeriesService nu
         var rateSetIds = drafts.Where(b => b.RateSetId != null).Select(b => b.RateSetId!.Value).Distinct().ToList();
         foreach (var set in await db.RateSets.Where(r => rateSetIds.Contains(r.Id) && r.LockedAt == null).ToListAsync(token)) set.LockedAt = now;
 
-        try { await db.SaveChangesAsync(token); }
+        try { await uow.CommitChangesAsync("", token); }
         catch (DbUpdateConcurrencyException) { throw new RuleException(NumberSeriesService.ConcurrencyMessage); }
         return new PostResult(drafts.Count, drafts.Sum(b => b.CurrentCharges), drafts.Sum(b => b.TotalDue));
     }
@@ -302,7 +317,7 @@ public sealed class BillRunService(WaterWorksContext db, INumberSeriesService nu
             {
                 var flatNow = bill.Consumer.FlatRateAmount;
                 var expected = flatNow is > 0
-                    ? BillCalculator.Compute(new BillInput(0, RateMethod.WholeUsageBracket, [], 0, discounts.For(bill.ConsumerId, bill.BillDate), null, flatNow, surchargeBook.For(bill.Consumer.ClassificationId, bill.BillDate), chargeBook.For(bill.ConsumerId, bill.BillDate))).CurrentCharges
+                    ? BillCalculator.Compute(new BillInput(0, RateMethod.WholeUsageBracket, [], 0, discounts.For(bill.ConsumerId, bill.BillDate), null, flatNow, surchargeBook.For(bill.Consumer, bill.BillDate), chargeBook.For(bill.ConsumerId, bill.BillDate))).CurrentCharges
                     : -1m;
                 if (expected != bill.CurrentCharges - bill.Lines.Where(l => l.Kind == BillLineKind.Penalty).Sum(l => l.Amount)) stale++;
                 continue;
@@ -314,7 +329,7 @@ public sealed class BillRunService(WaterWorksContext db, INumberSeriesService nu
             var c = bill.Consumer;
             var rate = book.TryResolve(new RatingKey(c.Id, c.ClassificationId, c.RouteId, c.ZoneId, c.BarangayId, sizes.GetValueOrDefault(c.Id)));
             if (rate is null || rate.RateSetId != bill.RateSetId
-                || BillCalculator.Compute(new BillInput(bill.Consumption, rate.Method, rate.Tiers, 0, discounts.For(c.Id, bill.BillDate), null, null, surchargeBook.For(c.ClassificationId, bill.BillDate), chargeBook.For(c.Id, bill.BillDate))).CurrentCharges != bill.CurrentCharges - bill.Lines.Where(l => l.Kind == BillLineKind.Penalty).Sum(l => l.Amount)) stale++;
+                || BillCalculator.Compute(new BillInput(bill.Consumption, rate.Method, rate.Tiers, 0, discounts.For(c.Id, bill.BillDate), null, null, surchargeBook.For(c, bill.BillDate), chargeBook.For(c.Id, bill.BillDate))).CurrentCharges != bill.CurrentCharges - bill.Lines.Where(l => l.Kind == BillLineKind.Penalty).Sum(l => l.Amount)) stale++;
         }
         if (stale > 0)
             throw new RuleException($"{stale} bill{(stale == 1 ? " is" : "s are")} out of date: a reading or a rate changed after the proof list was made. Generate the bills again, check them, then post.");
@@ -328,8 +343,126 @@ public sealed class BillRunService(WaterWorksContext db, INumberSeriesService nu
 
         var now = Now;
         foreach (var bill in posted) { bill.BillState = BillStatus.Released; bill.ReleasedAt = now; }
-        await db.SaveChangesAsync(token);
+        await uow.CommitChangesAsync("", token);
         return new ReleaseResult(posted.Count);
+    }
+
+    // ── Remove ─────────────────────────────────────────────────────────────────────────────────────
+
+    public async Task<RemoveRunResult> RemoveAsync(Guid runId, RemoveRunRequest request, CancellationToken token)
+    {
+        var run = await db.BillRuns.Include(r => r.BillingPeriod).FirstOrDefaultAsync(r => r.Id == runId, token) ?? throw new NotFoundException("The bill run");
+        EnsureCanRemoveFrom(run.BillingPeriod);
+        var bills = await db.Bills.Include(b => b.Lines).Include(b => b.Consumer).Where(b => b.BillRunId == runId).OrderBy(b => b.AccountNo).ToListAsync(token);
+
+        var (removed, kept) = await TakeBackAsync(bills, request.Reason, token);
+        if (removed.Count == 0 && kept.Count > 0)
+            throw new RuleException($"No bill of this run can be removed. {kept[0].ConsumerName} ({kept[0].BillNumber}): {kept[0].Reason}");
+
+        if (kept.Count == 0)
+        {
+            db.BillExceptions.RemoveRange(await db.BillExceptions.Where(e => e.BillRunId == runId).ToListAsync(token));
+            db.BillRuns.Remove(run);
+        }
+        await SaveRemovalAsync(token);
+        return new RemoveRunResult(removed.Count, kept.Count == 0, kept);
+    }
+
+    public async Task<RunSummary> RemoveBillAsync(Guid billId, RemoveRunRequest request, CancellationToken token)
+    {
+        var bill = await db.Bills.Include(b => b.Lines).Include(b => b.Consumer).Include(b => b.BillingPeriod).FirstOrDefaultAsync(b => b.Id == billId, token) ?? throw new NotFoundException("The bill");
+        EnsureCanRemoveFrom(bill.BillingPeriod);
+        var runId = bill.BillRunId;
+
+        var (_, kept) = await TakeBackAsync([bill], request.Reason, token);
+        if (kept.Count > 0) throw new RuleException($"Bill {kept[0].BillNumber} can't be removed: {kept[0].Reason}");
+        await SaveRemovalAsync(token);
+        return await GetRunAsync(runId, token);
+    }
+
+    private static void EnsureCanRemoveFrom(BillingPeriod period)
+    {
+        if (period.IsLocked) throw new RuleException($"{period.Name} is locked. Reopen the month (with a reason) before removing its bills.");
+    }
+
+    /// <summary>One save. Someone removing the same bills at the same moment finds them gone, and nothing is cancelled twice.</summary>
+    private async Task SaveRemovalAsync(CancellationToken token)
+    {
+        try { await uow.CommitChangesAsync("", token); }
+        catch (DbUpdateConcurrencyException) { throw new RuleException("These bills were just changed by someone else. Open the bill run again."); }
+    }
+
+    /// <summary>
+    /// Marks the bills that may go as removed, cancels the posted ones in the ledger and frees the rates nothing uses
+    /// any more. Saves nothing: the caller does, with its own changes.
+    /// </summary>
+    private async Task<(List<Bill> Removed, List<KeptBill> Kept)> TakeBackAsync(List<Bill> bills, string? why, CancellationToken token)
+    {
+        var final = bills.Where(b => b.BillState != BillStatus.Draft).ToList();
+        var reason = final.Count > 0 ? Text.Required(why, "The reason", 150) : null;
+        var ids = final.Select(b => b.ConsumerId).ToList();
+        var ledger = (await db.LedgerEntries.AsNoTracking().Where(l => ids.Contains(l.ConsumerId)).ToListAsync(token)).ToLookup(l => l.ConsumerId);
+        var kept = await KeptAsync(final, ledger, token);
+
+        var removed = bills.Where(b => !kept.ContainsKey(b.Id)).ToList();
+        foreach (var bill in removed)
+        {
+            if (bill.BillState != BillStatus.Draft)
+                foreach (var entry in EntriesOf(bill, ledger[bill.ConsumerId]))
+                    db.LedgerEntries.Add(new LedgerEntry
+                    {
+                        ConsumerId = bill.ConsumerId, EntryDate = Today, Kind = LedgerEntryKind.Reversal, Credit = entry.Debit, Debit = entry.Credit,
+                        Description = $"{(entry.Kind == LedgerEntryKind.Penalty ? "Penalties on bill" : "Bill")} {bill.BillNumber} removed: {reason}",
+                        Reference = bill.BillNumber, ReversesEntryId = entry.Id,
+                    });
+            RemoveDraft(bill);
+        }
+
+        // Rates no remaining bill uses can be corrected again.
+        var removedIds = removed.Select(b => b.Id).ToList();
+        var rateSetIds = removed.Where(b => b.BillState != BillStatus.Draft && b.RateSetId != null).Select(b => b.RateSetId!.Value).Distinct().ToList();
+        var stillUsed = await db.Bills.AsNoTracking().Where(b => b.RateSetId != null && rateSetIds.Contains(b.RateSetId.Value) && b.BillState != BillStatus.Draft && !removedIds.Contains(b.Id))
+            .Select(b => b.RateSetId!.Value).Distinct().ToListAsync(token);
+        foreach (var set in await db.RateSets.Where(r => rateSetIds.Contains(r.Id) && !stillUsed.Contains(r.Id)).ToListAsync(token)) set.LockedAt = null;
+
+        return (removed, final.Where(b => kept.ContainsKey(b.Id)).Select(b => new KeptBill(b.AccountNo, b.ConsumerName, b.BillNumber!, kept[b.Id])).ToList());
+    }
+
+    /// <summary>The bill's own ledger lines: its charges and its penalties.</summary>
+    private static List<LedgerEntry> EntriesOf(Bill bill, IEnumerable<LedgerEntry> ledger) =>
+        ledger.Where(l => l.Reference == bill.BillNumber && l.Kind is (LedgerEntryKind.Bill or LedgerEntryKind.Penalty)).ToList();
+
+    /// <summary>The posted bills that can't be taken back, each with the reason and what to do about it.</summary>
+    private async Task<Dictionary<Guid, string>> KeptAsync(List<Bill> final, ILookup<Guid, LedgerEntry> ledger, CancellationToken token)
+    {
+        if (final.Count == 0) return [];
+        var billIds = final.Select(b => b.Id).ToList();
+        var consumerIds = final.Select(b => b.ConsumerId).ToList();
+        var from = final.Min(b => b.BillDate);
+        var disputed = (await db.BillDisputes.AsNoTracking().Where(d => billIds.Contains(d.BillId)).Select(d => d.BillId).ToListAsync(token)).ToHashSet();
+        var adjusted = (await db.Adjustments.AsNoTracking().Where(a => a.BillId != null && billIds.Contains(a.BillId.Value)).Select(a => a.BillId!.Value).ToListAsync(token)).ToHashSet();
+        var others = (await db.Bills.AsNoTracking().Where(b => consumerIds.Contains(b.ConsumerId) && b.BillDate >= from).Select(b => new { b.Id, b.ConsumerId, b.BillDate }).ToListAsync(token)).ToLookup(b => b.ConsumerId);
+        var orders = (await db.DisconnectionOrders.AsNoTracking().Where(o => consumerIds.Contains(o.ConsumerId)
+                && o.OrderState != DisconnectionStatus.Reconnected && o.OrderState != DisconnectionStatus.Rejected && o.OrderState != DisconnectionStatus.Cancelled)
+            .Select(o => o.ConsumerId).ToListAsync(token)).ToHashSet();
+
+        string? Why(Bill bill)
+        {
+            var lines = ledger[bill.ConsumerId].ToList();
+            var own = EntriesOf(bill, lines);
+            var postedAt = own.Count > 0 ? own.Min(l => l.CreatedAt) : bill.PostedAt ?? DateTime.MaxValue;
+            var undone = lines.Where(l => l.ReversesEntryId is not null).Select(l => l.ReversesEntryId!.Value).ToHashSet();
+            bool Since(LedgerEntryKind kind) => lines.Any(l => l.Kind == kind && l.CreatedAt > postedAt && !undone.Contains(l.Id));
+
+            if (others[bill.ConsumerId].Any(b => b.Id != bill.Id && b.BillDate > bill.BillDate)) return "a later bill was made. Remove the later bill first.";
+            if (Since(LedgerEntryKind.Payment)) return "a payment was received after it. Reverse the payment first.";
+            if (adjusted.Contains(bill.Id) || Since(LedgerEntryKind.Adjustment)) return "it has a credit or debit memo. Correct it with another memo.";
+            if (disputed.Contains(bill.Id)) return "it was disputed. Correct it with a credit or debit memo.";
+            if (orders.Contains(bill.ConsumerId)) return "the consumer is on the disconnection list.";
+            if (bill.Consumer.ConsumerState != ConsumerStatus.Active) return "the account is no longer active, so it would not be billed again.";
+            return null;
+        }
+        return final.Select(b => (b.Id, Reason: Why(b))).Where(x => x.Reason is not null).ToDictionary(x => x.Id, x => x.Reason!);
     }
 
     // ── Reading back ───────────────────────────────────────────────────────────────────────────────

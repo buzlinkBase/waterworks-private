@@ -285,7 +285,8 @@ public class BillRunTests
         (await s.L.BillRuns.GetBillsAsync(run.Id, new BillQuery(Search: "Ana"), default)).Items.Single().TotalDue.Should().Be(478m);
 
         // A payment arrives between the proof list and the posting.
-        await s.L.Consumers.AddOpeningBalanceAsync(s.Ana.Id, new OpeningBalanceRequest(new DateOnly(2026, 12, 2), -40m, "Payment"), default);
+        s.L.Db.LedgerEntries.Add(new LedgerEntry { ConsumerId = s.Ana.Id, EntryDate = new DateOnly(2026, 12, 2), Kind = LedgerEntryKind.Payment, Description = "Payment", Credit = 40m });
+        await s.L.Db.SaveChangesAsync();
         await s.L.BillRuns.PostAsync(run.Id, default);
 
         var bill = await s.L.BillRuns.GetBillAsync((await s.L.BillRuns.GetBillsAsync(run.Id, new BillQuery(Search: "Ana"), default)).Items.Single().Id, default);
@@ -412,5 +413,170 @@ public class BillRunTests
         (await b.BillRuns.GetUsageAsync(default)).Should().BeEmpty();
         var read = () => b.BillRuns.GetRunAsync(run.Id, default);
         await read.Should().ThrowAsync<NotFoundException>();
+    }
+
+    // ── Remove ─────────────────────────────────────────────────────────────────────────────────────
+
+    private static async Task<RunSummary> ReleasedAsync(Scenario s, GenerateRequest? request = null)
+    {
+        var run = await s.L.BillRuns.GenerateAsync(request ?? s.Whole, default);
+        await s.L.BillRuns.PostAsync(run.Id, default);
+        await s.L.BillRuns.ReleaseAsync(run.Id, default);
+        return run;
+    }
+
+    [Fact]
+    public async Task Remove_TakesAReleasedRunBack_SoTheMonthCanBeCorrectedAndBilledAgain()
+    {
+        var s = await SetUpAsync();
+        await using var _ = s.L;
+        await s.L.Consumers.AddOpeningBalanceAsync(s.Ana.Id, new OpeningBalanceRequest(new DateOnly(2026, 11, 30), 100m, null), default);
+        var run = await ReleasedAsync(s, new GenerateRequest(s.Dec.Id, BillRunScope.Zone, s.Route.ZoneId));
+
+        var result = await s.L.BillRuns.RemoveAsync(run.Id, new RemoveRunRequest("Wrong rate"), default);
+
+        (result.Removed, result.RunRemoved, result.Kept.Count).Should().Be((2, true, 0));
+        (await s.L.BillRuns.ListRunsAsync(null, default)).Should().BeEmpty();
+        (await s.L.Db.BillLines.CountAsync()).Should().Be(0);
+        var ana = await s.L.Consumers.GetAsync(s.Ana.Id, true, default);
+        ana.Balance.Should().Be(100m, "only the opening balance is left");
+        ana.Ledger!.Should().HaveCount(3, "the ledger keeps the bill and what cancelled it");
+        ana.Ledger!.Should().ContainSingle(l => l.Kind == "Reversal" && l.Credit == 378m && l.Description == "Bill B-00000001 removed: Wrong rate");
+        var due = await s.L.Receivables.GetDueAsync(s.Ana.Id, default);
+        due.OpenItems.Sum(i => i.Open).Should().Be(100m);
+
+        // The rate and the readings can be corrected, and the same place billed anew with new numbers.
+        await s.L.Rates.SaveAsync(s.Rate.Id, Tariff(s.Residential, 20m), default);
+        var benReading = (await s.L.Readings.SearchAsync(new ReadingQuery(Search: "Ben"), default)).Items.Single().Id;
+        (await s.L.Readings.RejectAsync([benReading], "Misread", default)).Should().OnlyContain(o => o.Done);
+        await ReadAsync(s, s.Ben, 130m);
+        var again = await ReleasedAsync(s, new GenerateRequest(s.Dec.Id, BillRunScope.Zone, s.Route.ZoneId));
+        var bills = (await s.L.BillRuns.GetBillsAsync(again.Id, new BillQuery(), default)).Items;
+        bills.Select(b => (b.ConsumerName, b.BillNumber, b.CurrentCharges, b.PreviousBalance)).Should().Equal(("Ana", "B-00000003", 420m, 100m), ("Ben", "B-00000004", 600m, 0m));
+        (await s.L.Consumers.GetAsync(s.Ana.Id, true, default)).Balance.Should().Be(520m);
+    }
+
+    [Fact]
+    public async Task Remove_KeepsAPaidBill_AndTheRunWithIt()
+    {
+        var s = await SetUpAsync();
+        await using var _ = s.L;
+        var run = await ReleasedAsync(s);
+        var payment = new LedgerEntry { Id = Guid.NewGuid(), ConsumerId = s.Ana.Id, EntryDate = new DateOnly(2026, 12, 10), Kind = LedgerEntryKind.Payment, Description = "Payment", Credit = 50m };
+        s.L.Db.LedgerEntries.Add(payment);
+        await s.L.Db.SaveChangesAsync();
+
+        var result = await s.L.BillRuns.RemoveAsync(run.Id, new RemoveRunRequest("Wrong reading"), default);
+
+        (result.Removed, result.RunRemoved).Should().Be((1, false));
+        result.Kept.Single().Should().Match<KeptBill>(k => k.ConsumerName == "Ana" && k.Reason.Contains("Reverse the payment"));
+        (await s.L.Consumers.GetAsync(s.Ana.Id, true, default)).Balance.Should().Be(328m);
+        (await s.L.Consumers.GetAsync(s.Ben.Id, true, default)).Balance.Should().Be(0m);
+        (await s.L.Rates.GetAsync(s.Rate.Id, default)).IsLocked.Should().BeTrue("the bill that stayed still uses it");
+        var only = () => s.L.BillRuns.RemoveAsync(run.Id, new RemoveRunRequest("Again"), default);
+        await only.Should().ThrowAsync<RuleException>().WithMessage("No bill of this run can be removed. Ana*payment*");
+
+        // Once the payment is reversed, the bill can go too.
+        s.L.Db.LedgerEntries.Add(new LedgerEntry { ConsumerId = s.Ana.Id, EntryDate = new DateOnly(2026, 12, 11), Kind = LedgerEntryKind.Reversal, Description = "Reversal", Debit = 50m, ReversesEntryId = payment.Id });
+        await s.L.Db.SaveChangesAsync();
+        (await s.L.BillRuns.RemoveAsync(run.Id, new RemoveRunRequest("Again"), default)).RunRemoved.Should().BeTrue();
+        (await s.L.Consumers.GetAsync(s.Ana.Id, true, default)).Balance.Should().Be(0m);
+    }
+
+    [Fact]
+    public async Task Remove_NeedsTheLaterMonthRemovedFirst()
+    {
+        var s = await SetUpAsync();
+        await using var _ = s.L;
+        var december = await ReleasedAsync(s);
+        var jan = await s.L.Periods.CreateAsync(2027, 1, default);
+        await s.L.Periods.SaveScheduleAsync(jan.Id, new ScheduleRequest(s.Route.ZoneId, "Juan", new DateOnly(2027, 1, 1), new DateOnly(2027, 1, 5),
+            new DateOnly(2027, 1, 8), new DateOnly(2027, 1, 20), new DateOnly(2027, 1, 25), new DateOnly(2027, 1, 28)), default);
+        foreach (var (consumer, reading) in new[] { (s.Ana, 130m), (s.Ben, 110m) })
+        {
+            var outcome = (await s.L.Readings.CaptureAsync(new CaptureRequest(jan.Id, [new CaptureEntry(consumer.Id, reading, null, null, null, null)]), default)).Single();
+            await s.L.Readings.ApproveAsync([outcome.ReadingId!.Value], default);
+        }
+        var january = await s.L.BillRuns.GenerateAsync(new GenerateRequest(jan.Id, BillRunScope.Location, null), default);
+
+        var early = () => s.L.BillRuns.RemoveAsync(december.Id, new RemoveRunRequest("Wrong"), default);
+        await early.Should().ThrowAsync<RuleException>().WithMessage("*Remove the later bill first*");
+
+        await s.L.BillRuns.RemoveAsync(january.Id, new RemoveRunRequest(null), default); // drafts: no reason asked
+        (await s.L.BillRuns.RemoveAsync(december.Id, new RemoveRunRequest("Wrong"), default)).Removed.Should().Be(2);
+    }
+
+    [Fact]
+    public async Task Remove_AsksForAReason_AndLeavesALockedMonthAlone()
+    {
+        var s = await SetUpAsync();
+        await using var _ = s.L;
+        var run = await ReleasedAsync(s);
+
+        var noReason = () => s.L.BillRuns.RemoveAsync(run.Id, new RemoveRunRequest(" "), default);
+        await noReason.Should().ThrowAsync<RuleException>().WithMessage("The reason is required*");
+        await s.L.Periods.SetLockedAsync(s.Dec.Id, true, default);
+        var locked = () => s.L.BillRuns.RemoveAsync(run.Id, new RemoveRunRequest("Wrong"), default);
+        await locked.Should().ThrowAsync<RuleException>().WithMessage("*is locked*");
+        (await s.L.Db.Bills.CountAsync()).Should().Be(2);
+    }
+
+    [Fact]
+    public async Task RemoveBill_TakesOneReleasedBillBack_AndMakingTheRunAgainBillsOnlyThatConsumer()
+    {
+        var s = await SetUpAsync();
+        await using var _ = s.L;
+        var run = await ReleasedAsync(s);
+        var ana = (await s.L.BillRuns.GetBillsAsync(run.Id, new BillQuery(Search: "Ana"), default)).Items.Single();
+
+        var noReason = () => s.L.BillRuns.RemoveBillAsync(ana.Id, new RemoveRunRequest(null), default);
+        await noReason.Should().ThrowAsync<RuleException>().WithMessage("The reason is required*");
+        var left = await s.L.BillRuns.RemoveBillAsync(ana.Id, new RemoveRunRequest("Misread"), default);
+
+        (left.Id, left.Drafts, left.Released).Should().Be((run.Id, 0, 1));
+        (await s.L.Consumers.GetAsync(s.Ana.Id, true, default)).Balance.Should().Be(0m);
+        (await s.L.Consumers.GetAsync(s.Ben.Id, true, default)).Balance.Should().Be(150m, "the other bill is untouched");
+        (await s.L.Rates.GetAsync(s.Rate.Id, default)).IsLocked.Should().BeTrue("the other bill still uses it");
+
+        var again = await s.L.BillRuns.GenerateAsync(s.Whole, default);
+        (again.Id, again.Drafts, again.Released).Should().Be((run.Id, 1, 1));
+        await s.L.BillRuns.PostAsync(run.Id, default);
+        (await s.L.BillRuns.GetBillsAsync(run.Id, new BillQuery(Search: "Ana"), default)).Items.Single().BillNumber.Should().Be("B-00000003");
+        (await s.L.Consumers.GetAsync(s.Ana.Id, true, default)).Balance.Should().Be(378m);
+    }
+
+    [Fact]
+    public async Task RemoveBill_DeletesDraftsWithoutAReason_AndKeepsTheRunWhenItsLastBillGoes()
+    {
+        var s = await SetUpAsync();
+        await using var _ = s.L;
+        var run = await s.L.BillRuns.GenerateAsync(s.Whole, default);
+
+        RunSummary? left = null;
+        foreach (var bill in (await s.L.BillRuns.GetBillsAsync(run.Id, new BillQuery(), default)).Items)
+            left = await s.L.BillRuns.RemoveBillAsync(bill.Id, new RemoveRunRequest(null), default);
+
+        (left!.Status, left.TotalDue).Should().Be(("No bills", 0m));
+        (await s.L.Db.BillLines.CountAsync()).Should().Be(0);
+        (await s.L.Db.LedgerEntries.CountAsync()).Should().Be(0, "a draft never reached the ledger");
+        (await s.L.BillRuns.GenerateAsync(s.Whole, default)).Drafts.Should().Be(2);
+    }
+
+    [Fact]
+    public async Task RemoveBill_LeavesAPaidBillAndALockedMonthAlone()
+    {
+        var s = await SetUpAsync();
+        await using var _ = s.L;
+        var run = await ReleasedAsync(s);
+        s.L.Db.LedgerEntries.Add(new LedgerEntry { ConsumerId = s.Ana.Id, EntryDate = new DateOnly(2026, 12, 10), Kind = LedgerEntryKind.Payment, Description = "Payment", Credit = 50m });
+        await s.L.Db.SaveChangesAsync();
+        var bills = (await s.L.BillRuns.GetBillsAsync(run.Id, new BillQuery(), default)).Items;
+
+        var paid = () => s.L.BillRuns.RemoveBillAsync(bills.Single(b => b.ConsumerName == "Ana").Id, new RemoveRunRequest("Wrong"), default);
+        await paid.Should().ThrowAsync<RuleException>().WithMessage("Bill B-00000001 can't be removed: a payment*");
+        await s.L.Periods.SetLockedAsync(s.Dec.Id, true, default);
+        var locked = () => s.L.BillRuns.RemoveBillAsync(bills.Single(b => b.ConsumerName == "Ben").Id, new RemoveRunRequest("Wrong"), default);
+        await locked.Should().ThrowAsync<RuleException>().WithMessage("*is locked*");
+        (await s.L.Db.Bills.CountAsync()).Should().Be(2);
     }
 }

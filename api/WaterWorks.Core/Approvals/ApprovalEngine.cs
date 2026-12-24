@@ -37,8 +37,10 @@ public interface IApprovalEngine
 /// never grants the permission. With the location's override on, an Owner or Admin may decide any step,
 /// their own requests included.
 /// </summary>
-public sealed class ApprovalEngine(WaterWorksContext db, ICurrentUser user, IMemberDirectory directory, IApprovalOutbox outbox, TimeProvider clock) : IApprovalEngine
+public sealed class ApprovalEngine(IUnitOfWorkService uow, ICurrentUser user, IMemberDirectory directory, IApprovalOutbox outbox, TimeProvider clock) : IApprovalEngine
 {
+    private readonly WaterWorksContext db = uow.Context;
+
     public const string PendingStatus = "Pending Your Approval";
 
     private sealed record Person(Guid UserId, IReadOnlyCollection<string> Roles, Func<string, bool> Can);
@@ -142,7 +144,7 @@ public sealed class ApprovalEngine(WaterWorksContext db, ICurrentUser user, IMem
             ActorUserId = actor, ActorName = user.Name ?? "Unknown", Note = Text.Optional(note, "The note", 500),
         });
         if (userId != actor) Queue(instance, target, PendingStatus, steps.Count, note);
-        await db.SaveChangesAsync(token);
+        await uow.CommitChangesAsync("", token);
     }
 
     public async Task SweepAsync(CancellationToken token)
@@ -170,7 +172,7 @@ public sealed class ApprovalEngine(WaterWorksContext db, ICurrentUser user, IMem
                 await NotifyApproversAsync(instance, steps, $"Reminder. {waited}", token);
             }
         }
-        await db.SaveChangesAsync(token);
+        await uow.CommitChangesAsync("", token);
     }
 
     public async Task<IReadOnlyDictionary<Guid, ApprovalInfo>> DescribeAsync(IReadOnlyCollection<ApprovalSubject> subjects, CancellationToken token)

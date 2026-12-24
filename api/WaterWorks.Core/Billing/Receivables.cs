@@ -61,8 +61,10 @@ public interface IReceivablesService
     Task<ConsumerDue> GetDueAsync(Guid consumerId, CancellationToken token);
 }
 
-public sealed class ReceivablesService(WaterWorksContext db) : IReceivablesService
+public sealed class ReceivablesService(IUnitOfWorkService uow) : IReceivablesService
 {
+    private readonly WaterWorksContext db = uow.Context;
+
     public async Task<ConsumerDue> GetDueAsync(Guid consumerId, CancellationToken token)
     {
         if (!await db.Consumers.AnyAsync(c => c.Id == consumerId, token)) throw new NotFoundException("The consumer");

@@ -24,7 +24,7 @@ export const START_ARTICLES: HelpArticle[] = [
       },
       {
         heading: "The menu is the order of work",
-        body: ["The side menu is numbered in the order a location is set up and run: 1 Setup, 2 Consumers, 3 Readings, 4 Billing, 5 Payments, 6 Follow-up, 7 Reports. The Get started list on Home follows the same order, and each setup page ends with a Next step link."],
+        body: ["The side menu is numbered in the order a location is set up and run: 1 Setup, 2 Consumers, 3 Readings, 4 Billing, 5 Payments, 6 Follow-up, 7 Reports. While you are moving in, Migration at the top lists what is left to do, and each setup page ends with a Next step link."],
       },
       {
         heading: "Getting around quickly",
@@ -55,7 +55,7 @@ export const START_ARTICLES: HelpArticle[] = [
           { text: "Release and print the bills. Consumers pay at the cashier, oldest bill first.", link: { label: "Cashier counter", to: "/cashiering/counter" } },
           { text: "After the penalty and disconnection dates, follow up on what is still unpaid.", link: { label: "Aging", to: "/aging" } },
         ],
-        tips: ["A posted bill is final. A correction is a credit or debit memo (Adjustments), never an edit."],
+        tips: ["A posted bill is final. A correction is a credit or debit memo (Adjustments), never an edit. If a whole month was billed wrong, remove its bill run and bill it again."],
       },
     ],
     related: ["bill-cycle", "readings", "cashiering"],

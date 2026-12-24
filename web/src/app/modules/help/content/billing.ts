@@ -131,6 +131,23 @@ export const BILLING_ARTICLES: HelpArticle[] = [
         warning: "If a reading or rate changed after the proof list was made, posting stops and asks you to generate the bills again.",
       },
       {
+        heading: "Bill a month again",
+        steps: [
+          { text: "Open the bill run and press Remove run. Its bills are cancelled in each consumer's ledger, with your reason.", link: { label: "Bill runs", to: "/billing/runs" } },
+          { text: "Correct what was wrong. A rate can be edited again; an approved reading is rejected under Review readings, then entered again." },
+          { text: "Make the bills again from the Billing cycle. They get new bill numbers; the old numbers are not used again." },
+        ],
+        tips: ["A bill that was paid, corrected with a memo, disputed or followed by a later bill stays. The screen says which, and what to do first.", "Take back any printed copies of the removed bills."],
+      },
+      {
+        heading: "Remove one bill",
+        steps: [
+          { text: "Open the bill run and press the bin on the bill's row, or open the bill and press Remove bill. The other bills stay.", link: { label: "Bill runs", to: "/billing/runs" } },
+          { text: "Correct what was wrong, then press Make again on the run. Only bills that are missing or still drafts are made." },
+        ],
+        tips: ["A posted bill asks for a reason and is cancelled in the consumer's ledger. A bill that was paid, corrected, disputed or followed by a later bill can't be removed."],
+      },
+      {
         heading: "What a bill contains",
         body: ["The water charge, discounts, penalties on overdue earlier bills, surcharges, and the previous balance. Penalties and surcharges are charges of this bill; the previous balance is shown but is not a charge of this bill."],
       },

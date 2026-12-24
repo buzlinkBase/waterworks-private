@@ -1,3 +1,4 @@
+using ClosedXML.Excel;
 using Microsoft.EntityFrameworkCore;
 using WaterWorks.Core.Common;
 using WaterWorks.Core.Import;
@@ -172,7 +173,7 @@ public class ConsumerImportTests
         var withDate = await l.Import.PreviewAsync(Request(rows), default);
 
         var errors = withDate.Problems.SelectMany(p => p.Errors).ToList();
-        errors.Should().Contain(e => e.Contains("Initial reading 'abc'"));
+        errors.Should().Contain(e => e.Contains("Last reading 'abc'"));
         errors.Should().Contain(e => e.Contains("more than two decimals"));
         errors.Should().Contain(e => e.Contains("Balance date 'not a date'"));
         withDate.Valid.Should().Be(1);
@@ -228,6 +229,149 @@ public class ConsumerImportTests
 
         await empty.Should().ThrowAsync<RuleException>().WithMessage("The file has no rows.");
         await none.Should().ThrowAsync<RuleException>().WithMessage("There is no valid row*");
+    }
+
+    private static ConsumerImportRow Only(int n, string account, string? meter = null, string? reading = null, string? balance = null, string? name = null) =>
+        new(n, account, name, null, null, null, null, null, null, null, null, null, null, null, null, meter, null, null, reading, null, balance, null);
+
+    private static ConsumerImportRequest Meters(string key, params ConsumerImportRow[] rows) => Request(rows, key: key) with { Mode = ConsumerImportMode.Meters };
+    private static ConsumerImportRequest Balances(string key, params ConsumerImportRow[] rows) => Request(rows, key: key) with { Mode = ConsumerImportMode.Balances };
+
+    [Fact]
+    public async Task ExistingAccounts_TakeAMeterAndLastReading_ThenABalance_AndNothingElse()
+    {
+        await using var l = await Location.CreateAsync();
+        var ana = await l.AddConsumerAsync("Ana", await l.AddRouteAsync(), "A-1");
+        var row = Only(2, "a-1", "M-1", "100", "250", name: "Somebody Else");
+
+        var meters = await l.Import.CommitAsync(Meters("k1", row), default);
+        var balances = await l.Import.CommitAsync(Balances("k2", row), default);
+
+        (meters.Imported, meters.Updated, meters.MetersCreated, meters.OpeningBalances).Should().Be((1, 1, 1, 0));
+        (balances.Imported, balances.Updated, balances.MetersCreated, balances.OpeningBalances).Should().Be((1, 1, 0, 1));
+        var after = await l.Consumers.GetAsync(ana.Id, true, default);
+        (after.Name, after.Balance, after.Meters.Single().InitialReading).Should().Be(("Ana", 250m, 100m));
+        (await l.Db.Consumers.CountAsync()).Should().Be(1);
+        (await l.Db.ImportBatches.OrderBy(b => b.Key).Select(b => b.Kind).ToListAsync()).Should().Equal(ImportKinds.ConsumerMeters, ImportKinds.ConsumerBalances);
+    }
+
+    [Fact]
+    public async Task ALastReading_IsCorrected_WhileNoReadingWasEntered()
+    {
+        await using var l = await Location.CreateAsync();
+        await l.Import.CommitAsync(Request([Row(2, "Ana", account: "A-1", meter: "M-1", reading: "100")]), default);
+
+        await l.Import.CommitAsync(Meters("k2", Only(2, "A-1", reading: "150")), default);
+
+        (await l.Db.MeterAssignments.SingleAsync()).InitialReading.Should().Be(150);
+    }
+
+    [Fact]
+    public async Task ExistingAccounts_RefuseASecondBalance_AnotherMeter_AndAnAccountNobodyHas()
+    {
+        await using var l = await Location.CreateAsync();
+        await l.Import.CommitAsync(Request([Row(2, "Ana", account: "A-1", meter: "M-1", balance: "10"), Row(3, "Ben", account: "A-2")]), default);
+
+        var balances = await l.Import.PreviewAsync(Balances("k2", Only(2, "A-1", balance: "20"), Only(3, "A-9", balance: "5"), Only(4, "", balance: "5")), default);
+        var meters = await l.Import.PreviewAsync(Meters("k3", Only(2, "A-1", "M-2", "5"), Only(3, "A-2", reading: "7")), default);
+        var details = await l.Import.PreviewAsync(Request([Row(2, "Ana", account: "A-1")], key: "k4"), default);
+
+        balances.Valid.Should().Be(0);
+        balances.Problems.Single(p => p.Row == 2).Errors.Should().Contain(e => e.Contains("already has an opening balance"));
+        balances.Problems.Single(p => p.Row == 3).Errors.Should().Contain(e => e.Contains("does not exist"));
+        balances.Problems.Single(p => p.Row == 4).Errors.Should().Equal("Account number is required.");
+        meters.Problems.Single(p => p.Row == 2).Errors.Should().Contain(e => e.Contains("has meter M-1"));
+        meters.Problems.Single(p => p.Row == 3).Errors.Should().Contain(e => e.Contains("give the meter number"));
+        details.Problems.Single().Errors.Should().Contain(e => e.Contains("already exists"));
+    }
+
+    [Fact]
+    public async Task RowsNobodyFilledIn_AreCounted_NotReported()
+    {
+        await using var l = await Location.CreateAsync();
+        var route = await l.AddRouteAsync();
+        await l.AddConsumerAsync("Ana", route, "A-1");
+        await l.AddConsumerAsync("Ben", route, "A-2");
+
+        var result = await l.Import.CommitAsync(Meters("k1", Only(2, "A-1", name: "Ana"), Only(3, "A-2", "M-2", "8", name: "Ben")), default);
+        var balances = await l.Import.PreviewAsync(Balances("k2", Only(2, "A-1", name: "Ana")), default);
+
+        (result.Imported, result.Unchanged, result.Problems.Count).Should().Be((1, 1, 0));
+        (balances.Valid, balances.Invalid, balances.Unchanged).Should().Be((0, 0, 1));
+    }
+
+    [Fact]
+    public async Task TheMeterAndBalanceTemplates_ListTheAccountsStillWithoutOne()
+    {
+        await using var l = await Location.CreateAsync();
+        await l.Import.CommitAsync(Request([Row(2, "Ana", account: "A-1", meter: "M-1"), Row(3, "Ben", account: "A-2", balance: "10"),
+            Row(4, "Cora", account: "A-3") with { State = "Closed" }, Row(5, "Dan", account: "A-4") with { FlatRate = "150" }]), default);
+
+        async Task<string[]> Accounts(ConsumerImportMode mode, string kind)
+        {
+            using var workbook = new XLWorkbook(new MemoryStream(await l.Import.TemplateAsync(mode, default)));
+            TemplateCopy.Keep(workbook, kind);
+            var sheet = workbook.Worksheet(1);
+            sheet.Row(1).CellsUsed().Select(c => c.GetString()).Should().Equal(ConsumerImportService.TemplateHeaders(mode));
+            return sheet.RowsUsed().Skip(1).Select(r => r.Cell(1).GetString() + " " + r.Cell(2).GetString()).ToArray();
+        }
+
+        (await Accounts(ConsumerImportMode.Meters, ImportKinds.ConsumerMeters)).Should().Equal("A-2 Ben");
+        (await Accounts(ConsumerImportMode.Balances, ImportKinds.ConsumerBalances)).Should().Equal("A-1 Ana", "A-3 Cora", "A-4 Dan");
+    }
+
+    [Fact]
+    public async Task NotesExemptionsAndFlatRate_AreLoaded()
+    {
+        await using var l = await Location.CreateAsync();
+
+        await l.Import.CommitAsync(Request([Row(2, "Ana") with { Notes = "Blue gate", PenaltyExempt = "Yes", VatExempt = "Yes", FlatRate = "150" }]), default);
+        var bad = await l.Import.PreviewAsync(Request([Row(2, "Ben") with { PenaltyExempt = "maybe", VatExempt = "maybe", FlatRate = "-1" }], key: "k2"), default);
+
+        var ana = await l.Db.Consumers.SingleAsync();
+        (ana.Notes, ana.PenaltyExempt, ana.VatExempt, ana.FlatRateAmount).Should().Be(("Blue gate", true, true, 150m));
+        bad.Problems.Single().Errors.Should().HaveCount(3);
+    }
+
+    [Fact]
+    public async Task AClosedAccount_LoadsWithItsMeterAlreadyOff()
+    {
+        await using var l = await Location.CreateAsync();
+
+        await l.Import.CommitAsync(Request([Row(2, "Ana", meter: "M-1", reading: "40") with { State = "Closed" }]), default);
+
+        var assignment = await l.Db.MeterAssignments.Include(a => a.Meter).SingleAsync();
+        (assignment.ToDate, assignment.FinalReading, assignment.Meter.MeterState).Should().Be((assignment.FromDate, 40m, MeterStatus.Removed));
+    }
+
+    [Fact]
+    public async Task AutomaticNumbers_StepOverThoseTheFileGives()
+    {
+        await using var l = await Location.CreateAsync();
+
+        await l.Import.CommitAsync(Request([Row(2, "A"), Row(3, "B", account: "000001")]), default);
+
+        (await l.Db.Consumers.Select(c => c.AccountNo).OrderBy(a => a).ToListAsync()).Should().Equal("000001", "000002");
+    }
+
+    [Fact]
+    public async Task TheTemplate_OffersTheSetupAsDropdowns()
+    {
+        await using var l = await Location.CreateAsync();
+        await l.AddRouteAsync("Poblacion", "Zone 1", "Route A");
+
+        using var workbook = new XLWorkbook(new MemoryStream(await l.Import.TemplateAsync(ConsumerImportMode.Details, default)));
+        var sheet = workbook.Worksheet(1);
+
+        sheet.Row(1).CellsUsed().Select(c => c.GetString()).Should().Equal(ConsumerImportService.TemplateHeaders(ConsumerImportMode.Details));
+        sheet.LastRowUsed()!.RowNumber().Should().Be(1, "an example row would be imported");
+        sheet.DataValidations.Select(v => sheet.Cell(1, v.Ranges.First().FirstColumn().ColumnNumber()).GetString())
+            .Should().BeEquivalentTo("Classification", "Status", "Penalty exempt", "VAT exempt", "Barangay", "Zone", "Route");
+        var lists = workbook.Worksheet("Lists");
+        (lists.Cell("E1").GetString(), lists.Cell("G1").GetString(), lists.Cell("H1").GetString(), lists.Cell("I1").GetString())
+            .Should().Be(("Poblacion", "Zone 1", "Poblacion|Zone 1", "Route A"));
+
+        TemplateCopy.Keep(workbook, ImportKinds.Consumers);
     }
 
     [Fact]

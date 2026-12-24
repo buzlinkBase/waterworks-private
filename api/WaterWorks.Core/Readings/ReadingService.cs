@@ -32,8 +32,10 @@ public static class ReadingSettings
     public const int AverageOf = 3;
 }
 
-public sealed class ReadingService(WaterWorksContext db, ICurrentUser user, TimeProvider clock) : IReadingService
+public sealed class ReadingService(IUnitOfWorkService uow, ICurrentUser user, TimeProvider clock) : IReadingService
 {
+    private readonly WaterWorksContext db = uow.Context;
+
     private DateOnly Today => LocalClock.Today(clock);
     private static int Ordinal(int year, int month) => year * 12 + month;
 
@@ -95,7 +97,7 @@ public sealed class ReadingService(WaterWorksContext db, ICurrentUser user, Time
             catch (RuleException ex) { outcomes.Add(Failed(consumer.Id, consumer.AccountNo, ex.Message)); }
         }
 
-        await db.SaveChangesAsync(token);
+        await uow.CommitChangesAsync("", token);
         outcomes.AddRange(saved.Select(s => new CaptureOutcome(
             s.Reading.ConsumerId, s.AccountNo, s.Reading.Id, s.Reading.ReadingState.ToString(), s.Reading.PreviousReading,
             s.Reading.CurrentReading, s.Reading.Consumption, FlagNames(s.Reading.Flags), null)));
@@ -233,7 +235,7 @@ public sealed class ReadingService(WaterWorksContext db, ICurrentUser user, Time
             }
             outcomes.Add(new ReviewOutcome(id, error is null, error));
         }
-        await db.SaveChangesAsync(token);
+        await uow.CommitChangesAsync("", token);
         return outcomes;
     }
 

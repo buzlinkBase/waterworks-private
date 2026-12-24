@@ -22,8 +22,10 @@ public interface IDisputeService
     Task<DisputeDto> CloseAsync(Guid id, CloseDisputeRequest request, CancellationToken token);
 }
 
-public sealed class DisputeService(WaterWorksContext db, ICurrentUser user, TimeProvider clock) : IDisputeService
+public sealed class DisputeService(IUnitOfWorkService uow, ICurrentUser user, TimeProvider clock) : IDisputeService
 {
+    private readonly WaterWorksContext db = uow.Context;
+
     /// <summary>The rules as settings; when a location never set them both hold, which is the usual practice.</summary>
     public static async Task<DisputeRulesDto> ReadRulesAsync(WaterWorksContext db, CancellationToken token)
     {
@@ -39,7 +41,7 @@ public sealed class DisputeService(WaterWorksContext db, ICurrentUser user, Time
     {
         await SetAsync(SettingKeys.DisputeHoldPenalty, request.HoldPenalty, "No late-payment penalty is charged on a bill while it is disputed.", token);
         await SetAsync(SettingKeys.DisputeHoldDisconnection, request.HoldDisconnection, "A consumer is not listed for disconnection over a bill while it is disputed.", token);
-        await db.SaveChangesAsync(token);
+        await uow.CommitChangesAsync("", token);
         return await ReadRulesAsync(db, token);
     }
 
@@ -69,7 +71,7 @@ public sealed class DisputeService(WaterWorksContext db, ICurrentUser user, Time
             throw new RuleException("This bill already has an open dispute.");
         var dispute = new BillDispute { Id = Guid.CreateVersion7(), BillId = bill.Id, ConsumerId = bill.ConsumerId, Reason = reason, RaisedBy = user.Name ?? "Unknown" };
         db.BillDisputes.Add(dispute);
-        await db.SaveChangesAsync(token);
+        await uow.CommitChangesAsync("", token);
         return (await ListAsync(false, token)).First(d => d.Id == dispute.Id);
     }
 
@@ -80,7 +82,7 @@ public sealed class DisputeService(WaterWorksContext db, ICurrentUser user, Time
         d.Outcome = Text.Required(request.Outcome, "The outcome", 500);
         d.DisputeState = request.Withdrawn ? DisputeStatus.Withdrawn : DisputeStatus.Resolved;
         d.ClosedBy = user.Name ?? "Unknown"; d.ClosedAt = clock.GetUtcNow().UtcDateTime;
-        await db.SaveChangesAsync(token);
+        await uow.CommitChangesAsync("", token);
         return (await ListAsync(false, token)).First(x => x.Id == id);
     }
 }

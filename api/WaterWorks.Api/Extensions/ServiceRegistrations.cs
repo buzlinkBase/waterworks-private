@@ -49,7 +49,7 @@ public static class ServiceRegistrations
         services.AddDbContext<WaterWorksContext>((provider, options) =>
         {
             options.UseWaterWorksMySql(config.GetConnectionString("WaterWorksConnection")!);
-            options.AddInterceptors(new SoftDeleteInterceptor(), new ApplyTenantInterceptor(provider.GetRequiredService<ITenantProvider>()));
+            options.AddWaterWorksInterceptors(provider.GetRequiredService<ITenantProvider>());
         });
 
         // Who changed what, in the same transaction as the change ([Audited] entities).

@@ -19,8 +19,10 @@ public interface IBillSettingsService
 /// The location's name, address and tax numbers come from Admin's company details and are never copied here;
 /// only what Admin has no place for (the header, notice and footer lines of the statement) is kept by Water Works.
 /// </summary>
-public sealed class BillSettingsService(WaterWorksContext db) : IBillSettingsService
+public sealed class BillSettingsService(IUnitOfWorkService uow) : IBillSettingsService
 {
+    private readonly WaterWorksContext db = uow.Context;
+
     public async Task<BillSettings> GetAsync(CancellationToken token)
     {
         var profile = await db.LocationProfiles.AsNoTracking().FirstOrDefaultAsync(token);
@@ -38,7 +40,7 @@ public sealed class BillSettingsService(WaterWorksContext db) : IBillSettingsSer
         var row = await db.LocationSettings.FirstOrDefaultAsync(s => s.Key == SettingKeys.BillNotice, token);
         if (row is null) db.LocationSettings.Add(new LocationSetting { Key = SettingKeys.BillNotice, Value = notice ?? string.Empty, Description = "The lines a statement prints under the customer's details." });
         else row.Value = notice ?? string.Empty;
-        await db.SaveChangesAsync(token);
+        await uow.CommitChangesAsync("", token);
         return new BillSettings(profile.BillHeader, profile.BillFooter, notice);
     }
 }

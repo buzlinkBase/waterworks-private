@@ -82,7 +82,7 @@ public class GovernmentDiscountTests
     public async Task TheStarters_IncludeSeniorPwdAndSoloParent_WithTheirLegalBasisAndAnIdRequired()
     {
         await using var l = await Location.CreateAsync();
-        var discounts = (await new ChargePresetService(l.Db).ListAsync(default)).Discounts.ToDictionary(d => d.Values.Code);
+        var discounts = (await new ChargePresetService(l.Uow).ListAsync(default)).Discounts.ToDictionary(d => d.Values.Code);
         foreach (var code in new[] { "SENIOR", "PWD", "SOLOPARENT" })
         {
             discounts.Should().ContainKey(code);
@@ -98,13 +98,13 @@ public class GovernmentDiscountTests
         await using var l = await Location.CreateAsync();
         // What version 1 left behind: the old senior starter as first given, an edited preset, and the version marker "true".
         l.Db.LocationSettings.Add(new LocationSetting { Key = SettingKeys.ChargePresetsSeeded, Value = "true" });
-        var old = ChargePresetCatalog.Retired.Single();
+        var old = ChargePresetCatalog.Retired.Single(r => r.Kind == ChargeKind.Discount);
         var json = JsonSerializer.Serialize(new DiscountTypeRequest("SENIOR", "Senior citizen", DiscountMethod.Percent, 20m, 30m, null, 12, true), ChargePresetService.Json);
         l.Db.ChargePresets.Add(new ChargePreset { Kind = old.Kind, Title = old.Title, Description = old.Description, Values = json });
         l.Db.ChargePresets.Add(new ChargePreset { Kind = ChargeKind.Discount, Title = "Lifeline", Description = "Edited by the location", Values = json, SortOrder = 5 });
         await l.Db.SaveChangesAsync();
 
-        var service = new ChargePresetService(l.Db);
+        var service = new ChargePresetService(l.Uow);
         var presets = await service.ListAsync(default);
         presets.Discounts.Select(d => d.Title).Should().BeEquivalentTo(["Lifeline", "Senior citizen (RA 9994)", "Person with disability (PWD)", "Solo parent", "Indigent household (4Ps)"]);
         presets.Discounts.Single(d => d.Title == "Lifeline").Description.Should().Be("Edited by the location");
@@ -112,5 +112,27 @@ public class GovernmentDiscountTests
         (await l.Db.LocationSettings.SingleAsync(s => s.Key == SettingKeys.ChargePresetsSeeded)).Value.Should().Be(ChargePresetCatalog.Version.ToString());
 
         (await service.ListAsync(default)).Discounts.Should().HaveCount(5);
+    }
+
+    [Fact]
+    public async Task AnUneditedSeniorPreset_StopsCombining_AnEditedOneIsLeftAlone_AndTheOldVatPresetGoes()
+    {
+        await using var l = await Location.CreateAsync();
+        l.Db.LocationSettings.Add(new LocationSetting { Key = SettingKeys.ChargePresetsSeeded, Value = "3" });
+        var (senior, pwd) = (ChargePresetCatalog.Changed[0], ChargePresetCatalog.Changed[1]);
+        var vat = ChargePresetCatalog.Retired.Single(r => r.Kind == ChargeKind.Surcharge);
+        void Add(ChargePresetCatalog.Old old, object values) => l.Db.ChargePresets.Add(new ChargePreset { Kind = old.Kind, Title = old.Title, Description = old.Description, Values = JsonSerializer.Serialize(values, ChargePresetService.Json) });
+        Add(senior, senior.Values!);
+        Add(pwd, (DiscountTypeRequest)pwd.Values! with { Value = 7m });
+        Add(vat, vat.Values!);
+        await l.Db.SaveChangesAsync();
+
+        var presets = await new ChargePresetService(l.Uow).ListAsync(default);
+
+        var now = presets.Discounts.Single(d => d.Title == senior.Title);
+        (now.Values.CanStack, now.Values.Value, now.Description.Contains("E-VAT is still charged")).Should().Be((false, 5m, true));
+        var edited = presets.Discounts.Single(d => d.Title == pwd.Title);
+        (edited.Values.CanStack, edited.Values.Value).Should().Be((true, 7m));
+        presets.Surcharges.Should().BeEmpty();
     }
 }

@@ -25,6 +25,8 @@ public static class NumberSeriesCodes
 {
     public const string Account = "account";
     public const string OfficialReceipt = "official-receipt";
+    /// <summary>Payments made through payment apps. Apart from the official receipts, so those stay unbroken.</summary>
+    public const string ElectronicPayment = "electronic-payment";
     public const string Bill = "bill";
     public const string CreditMemo = "credit-memo";
     public const string DebitMemo = "debit-memo";

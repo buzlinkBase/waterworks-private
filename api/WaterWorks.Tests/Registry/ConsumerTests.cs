@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using WaterWorks.Core.Common;
 using WaterWorks.Core.Registry;
 using WaterWorks.Domain.Entities;
@@ -112,7 +113,9 @@ public class ConsumerTests
         withDebt.Balance.Should().Be(350.50m);
         withDebt.Ledger!.Single().Should().Match<LedgerLine>(x => x.Kind == "Opening" && x.Debit == 350.50m && x.Description == "Opening balance");
 
-        var afterCredit = await l.Consumers.AddOpeningBalanceAsync(consumer.Id, new OpeningBalanceRequest(new DateOnly(2026, 11, 30), -50m, "Advance payment"), default);
+        l.Db.LedgerEntries.Add(new LedgerEntry { ConsumerId = consumer.Id, EntryDate = new DateOnly(2026, 11, 30), Kind = LedgerEntryKind.Payment, Description = "Payment", Credit = 50m });
+        await l.Db.SaveChangesAsync();
+        var afterCredit = await l.Consumers.GetAsync(consumer.Id, includeLedger: true, default);
         afterCredit.Balance.Should().Be(300.50m);
 
         (await l.Consumers.SearchAsync(All, includeBalance: true, default)).Items.Single().Balance.Should().Be(300.50m);
@@ -132,6 +135,62 @@ public class ConsumerTests
 
         await zero.Should().ThrowAsync<RuleException>();
         await fraction.Should().ThrowAsync<RuleException>().WithMessage("*two decimals*");
+    }
+
+    [Fact]
+    public async Task AnOpeningBalance_IsEnteredOnce()
+    {
+        await using var l = await Location.CreateAsync();
+        var consumer = await l.AddConsumerAsync("Ana", await l.AddRouteAsync());
+        await l.Consumers.AddOpeningBalanceAsync(consumer.Id, new OpeningBalanceRequest(new DateOnly(2026, 11, 30), 100m, null), default);
+
+        var again = () => l.Consumers.AddOpeningBalanceAsync(consumer.Id, new OpeningBalanceRequest(new DateOnly(2026, 11, 30), 100m, null), default);
+
+        await again.Should().ThrowAsync<RuleException>().WithMessage("*already has an opening balance*");
+        (await l.Db.LedgerEntries.CountAsync()).Should().Be(1);
+    }
+
+    private static async Task<ConsumerRequest> NewRequestAsync(Location l, OpeningEntryRequest? opening, string? accountNo = null)
+    {
+        var route = await l.AddRouteAsync();
+        return new ConsumerRequest(accountNo, "Ana", null, null, null, null, (await l.ResidentialAsync()).Id, route.Id, null, null, null, null, Opening: opening);
+    }
+
+    [Fact]
+    public async Task ANewConsumer_CanBringTheirMeterLastReadingAndBalance()
+    {
+        await using var l = await Location.CreateAsync();
+        var opening = new OpeningEntryRequest("M-1", null, "1/2", 125.5m, new DateOnly(2026, 11, 28), 350.50m, new DateOnly(2026, 11, 30));
+
+        var ana = await l.Consumers.CreateAsync(await NewRequestAsync(l, opening), default);
+
+        ana.Balance.Should().Be(350.50m);
+        ana.Ledger!.Single().Kind.Should().Be("Opening");
+        ana.Meters.Single().Should().Match<MeterHistoryItem>(m => m.MeterNo == "M-1" && m.InitialReading == 125.5m && m.FromDate == new DateOnly(2026, 11, 28) && m.ToDate == null);
+    }
+
+    [Fact]
+    public async Task ABadBeginningEntry_SavesNothing()
+    {
+        await using var l = await Location.CreateAsync();
+
+        var noMeter = async () => await l.Consumers.CreateAsync(await NewRequestAsync(l, new OpeningEntryRequest(null, null, null, 10m, null, null, null)), default);
+        var noDate = async () => await l.Consumers.CreateAsync(await NewRequestAsync(l, new OpeningEntryRequest(null, null, null, null, null, 10m, null)), default);
+
+        await noMeter.Should().ThrowAsync<RuleException>().WithMessage("Enter the meter number*");
+        await noDate.Should().ThrowAsync<RuleException>().WithMessage("*date the balance*");
+        l.Db.ChangeTracker.Clear();
+        (await l.Db.Consumers.CountAsync()).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task AutomaticNumbering_StepsOverNumbersAlreadyTaken()
+    {
+        await using var l = await Location.CreateAsync();
+        var route = await l.AddRouteAsync();
+        await l.AddConsumerAsync("Typed", route, "000001");
+
+        (await l.AddConsumerAsync("Auto", route)).AccountNo.Should().Be("000002");
     }
 
     [Fact]

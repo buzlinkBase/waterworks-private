@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { WATERWORKS_NAV } from "@/app/layouts/main-layout/navigation";
+import { findImportKind } from "@/app/modules/import/constants/import-kinds";
 import { HELP_AUDIENCES, articleForPath, searchArticles, visibleArticles } from "../services/help-registry";
 import { HELP_ARTICLES } from ".";
 
 const pages = WATERWORKS_NAV.flatMap((g) => g.items).map((i) => i.path);
-const isPage = (to: string) => pages.some((p) => to === p || to.startsWith(`${p}/`)) || to === "/help";
+const isPage = (to: string) => pages.some((p) => to === p || to.startsWith(`${p}/`)) || to === "/help" || findImportKind(to.replace("/import/", "")) !== undefined;
 // A guide's screen path may be a section (/readings covers /readings/entry and /readings/review).
-const coversPage = (path: string) => pages.some((p) => p === path || p.startsWith(`${path}/`)) || path === "/home";
+const coversPage = (path: string) => pages.some((p) => p === path || p.startsWith(`${path}/`)) || ["/home", "/import"].includes(path);
 
 describe("the help content", () => {
   it("gives every guide a unique id, a known audience and some content", () => {

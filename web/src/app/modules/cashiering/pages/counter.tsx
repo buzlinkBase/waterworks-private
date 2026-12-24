@@ -100,7 +100,8 @@ function Open() {
 function Payment({ consumerId, onPaid }: { consumerId: string; onPaid: (p: Payment) => void }) {
   const currency = useCurrency();
   const { data: due, isLoading } = useDue(consumerId);
-  const { data: channels } = useChannels();
+  const { data: all } = useChannels();
+  const channels = all?.filter((c) => !c.isBiller);
   const receive = useReceive();
   const [amount, setAmount] = useState<number | null>(null);
   const [channelId, setChannelId] = useState<string | null>(null);

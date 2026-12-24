@@ -25,8 +25,10 @@ public interface IConsumerActivityService
     Task<ConsumerActivity> GetAsync(Guid consumerId, ActivityAccess access, CancellationToken token);
 }
 
-public sealed class ConsumerActivityService(WaterWorksContext db) : IConsumerActivityService
+public sealed class ConsumerActivityService(IUnitOfWorkService uow) : IConsumerActivityService
 {
+    private readonly WaterWorksContext db = uow.Context;
+
     private const int Limit = 20;
 
     public async Task<ConsumerActivity> GetAsync(Guid consumerId, ActivityAccess access, CancellationToken token)

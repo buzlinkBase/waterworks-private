@@ -62,7 +62,7 @@ public class DocumentTests
     public async Task TheStatementNotice_IsSaved_Trimmed_AndKeptApartFromHeaderAndFooter()
     {
         await using var l = await Location.CreateAsync();
-        var settings = new BillSettingsService(l.Db);
+        var settings = new BillSettingsService(l.Uow);
 
         var saved = await settings.SaveAsync(new BillSettings("Header", null, "  For proof of payment email us.  "), default);
         var cleared = await settings.SaveAsync(new BillSettings("Header", null, "  "), default);
@@ -103,7 +103,7 @@ public class DocumentTests
     public async Task TheBillHeaderAndFooter_AreSaved_Trimmed_AndNeedASetUpLocation()
     {
         await using var l = await Location.CreateAsync();
-        var settings = new BillSettingsService(l.Db);
+        var settings = new BillSettingsService(l.Uow);
         (await settings.GetAsync(default)).Should().Be(new BillSettings(null, null));
 
         var saved = await settings.SaveAsync(new BillSettings("  Poblacion, Sample City  ", "  "), default);
@@ -115,7 +115,7 @@ public class DocumentTests
         await tooLong.Should().ThrowAsync<RuleException>();
 
         await using var notSetUp = await Location.CreateAsync(new TestDatabase(), Guid.Parse("dddddddd-0000-0000-0000-00000000000d"), setUp: false);
-        var early = () => new BillSettingsService(notSetUp.Db).SaveAsync(new BillSettings("x", null), default);
+        var early = () => new BillSettingsService(notSetUp.Uow).SaveAsync(new BillSettings("x", null), default);
         await early.Should().ThrowAsync<RuleException>().WithMessage("Set up this location first.");
         NullLogger.Instance.Should().NotBeNull();
     }

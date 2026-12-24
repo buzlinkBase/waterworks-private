@@ -5,6 +5,7 @@ import { FitTable } from "@onepunch/ui/components/fit-table/fit-table";
 import { Button } from "@onepunch/ui/components/button/button";
 import { PermissionGate } from "@onepunch/ui/components/permission-gate/permission-gate";
 import { IconAction } from "@onepunch/ui/components/icon-action/icon-action";
+import { ImportButton } from "@/app/modules/import/components/import-button";
 import { RowActions } from "@/shared/components/row-actions";
 import { ActiveTag } from "@/shared/components/active-tag";
 import { useCurrency } from "@/shared/hooks/use-currency";
@@ -22,7 +23,7 @@ import { TryBill } from "./try-bill";
 const EDIT = "waterworks:Rates:Edit";
 const CREATE = "waterworks:Rates:Create";
 
-const toRequest = (s: Surcharge): SurchargeRequest => ({
+export const toRequest = (s: Surcharge): SurchargeRequest => ({
   name: s.name, method: s.method, amount: s.amount, minAmount: s.minAmount, maxAmount: s.maxAmount, classificationId: s.classificationId,
   effectiveFrom: s.effectiveFrom, effectiveTo: s.effectiveTo, sortOrder: s.sortOrder, isActive: s.isActive, base: s.base,
 });
@@ -39,12 +40,15 @@ export function SurchargeSection() {
     <Card>
       <div className="mb-3 flex items-start justify-between gap-4">
         <Typography.Paragraph type="secondary" className="!mb-0 max-w-2xl">
-          {words.surcharge}s added to bills, such as garbage, sewer or maintenance: a fixed amount or a percentage of the water charge. A location with none bills the water charge alone.
+          {words.surcharge}s added to bills, such as garbage, sewer or maintenance: a fixed amount or a percentage of the water charge. E-VAT has its own tab.
         </Typography.Paragraph>
-        <PermissionGate permission={CREATE}><Button type="primary" icon={<PlusOutlined />} onClick={() => setEditing({ body: BLANK_SURCHARGE })}>New {words.surcharge.toLowerCase()}</Button></PermissionGate>
+        <div className="flex shrink-0 gap-2">
+          <ImportButton kinds={["surcharges"]} />
+          <PermissionGate permission={CREATE}><Button type="primary" icon={<PlusOutlined />} onClick={() => setEditing({ body: BLANK_SURCHARGE })}>New {words.surcharge.toLowerCase()}</Button></PermissionGate>
+        </div>
       </div>
-      <FitTable<Surcharge> rowKey="id" size="small" loading={isLoading} dataSource={data ?? []} pagination={false}
-        locale={{ emptyText: `No ${words.surcharge.toLowerCase()}s. Bills carry the water charge alone.` }}
+      <FitTable<Surcharge> rowKey="id" size="small" loading={isLoading} dataSource={(data ?? []).filter((s) => !s.isVat)} pagination={false}
+        locale={{ emptyText: `No ${words.surcharge.toLowerCase()}s. Bills carry the water charge and E-VAT alone.` }}
         columns={[
           { title: "Name", dataIndex: "name" },
           { title: "Amount", key: "v", align: "right", render: (_, s) => (s.method === "Percent" ? `${s.amount}% of water` : formatMoney(s.amount, currency)) },
@@ -104,7 +108,7 @@ export function SurchargeModal({ editing, onClose, preset }: { editing: { id?: s
                 {s.method === "Percent" && <Form.Item label="At most" extra="Empty: none."><InputNumber className="w-full" min={0} precision={2} value={s.maxAmount} onChange={(v) => set({ maxAmount: v })} /></Form.Item>}
               </div>
               {s.method === "Percent" && (
-                <Form.Item label="Taken from" extra="A tax such as VAT is usually taken from the water charge before discounts.">
+                <Form.Item label="Taken from" extra="Before discounts, or after the ones that come off the water charge.">
                   <Select value={s.base} onChange={(v) => set({ base: v })} options={[{ value: "Water", label: "The water charge" }, { value: "NetWater", label: "The water charge after discounts" }]} />
                 </Form.Item>
               )}

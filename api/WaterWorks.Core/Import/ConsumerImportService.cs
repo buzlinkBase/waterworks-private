@@ -1,10 +1,9 @@
 using System.Globalization;
-using System.Text;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using WaterWorks.Core.Common;
 using WaterWorks.Core.Numbering;
+using WaterWorks.Core.Registry;
 using WaterWorks.Domain.Entities;
 using WaterWorks.Infrastructure;
 
@@ -12,6 +11,9 @@ namespace WaterWorks.Core.Import;
 
 public interface IConsumerImportService
 {
+    /// <summary>The blank file to fill in, with the location's setup as dropdowns.</summary>
+    Task<byte[]> TemplateAsync(ConsumerImportMode mode, CancellationToken token);
+
     /// <summary>Checks every row and says what a load would do. Changes nothing.</summary>
     Task<ImportPreview> PreviewAsync(ConsumerImportRequest request, CancellationToken token);
 
@@ -19,10 +21,11 @@ public interface IConsumerImportService
     Task<ImportResult> CommitAsync(ConsumerImportRequest request, CancellationToken token);
 }
 
-public sealed partial class ConsumerImportService(WaterWorksContext db, INumberSeriesService numbers, TimeProvider clock) : IConsumerImportService
+public sealed partial class ConsumerImportService(IUnitOfWorkService uow, INumberSeriesService numbers, TimeProvider clock) : IConsumerImportService
 {
+    private readonly WaterWorksContext db = uow.Context;
+
     public const int MaxRows = 20_000;
-    private const int MaxReportedProblems = 500;
     private static readonly string[] DateFormats = ["yyyy-MM-dd", "yyyy/MM/dd", "M/d/yyyy", "MM/dd/yyyy", "d-MMM-yyyy", "dd-MMM-yyyy", "MMM d, yyyy", "d MMM yyyy"];
 
     // ── Planning: read every row, resolve what it points at, collect its problems. Nothing is saved. ──
@@ -47,14 +50,29 @@ public sealed partial class ConsumerImportService(WaterWorksContext db, INumberS
         public DateOnly InstalledOn;
         public decimal? OpeningBalance;
         public DateOnly? BalanceDate;
+        public string? Notes;
+        public bool PenaltyExempt;
+        public bool VatExempt;
+        public decimal? FlatRate;
         public List<string> Warnings = [];
+
+        /// <summary>Set when the row adds to an account that already exists.</summary>
+        public Existing? Account;
+        /// <summary>The account's meter assignment whose last reading this row corrects.</summary>
+        public Guid? CorrectAssignmentId;
+        public decimal? CorrectReading;
+        public DateOnly? CorrectDate;
     }
+
+    private sealed record CurrentMeter(Guid AssignmentId, string MeterNo, decimal LastReading, DateOnly ReadOn, bool HasReadings);
+
+    private sealed record Existing(Guid ConsumerId, ConsumerStatus State, CurrentMeter? Meter, bool HasOpening);
 
     private sealed class Plan
     {
         public List<RowPlan> Valid = [];
         public List<ImportRowProblem> Problems = [];
-        public int Invalid;
+        public int Invalid, Unchanged;
     }
 
     private sealed class Lookups
@@ -66,6 +84,8 @@ public sealed partial class ConsumerImportService(WaterWorksContext db, INumberS
         public Dictionary<string, MeterBrand> Brands = new();
         public HashSet<string> AccountNos = new(StringComparer.OrdinalIgnoreCase);
         public HashSet<string> MeterNos = new(StringComparer.OrdinalIgnoreCase);
+        /// <summary>The accounts the file may add to; filled only when the load updates existing ones.</summary>
+        public Dictionary<string, Existing> Accounts = new(StringComparer.OrdinalIgnoreCase);
     }
 
     private async Task<Lookups> LoadLookupsAsync(CancellationToken token)
@@ -79,6 +99,25 @@ public sealed partial class ConsumerImportService(WaterWorksContext db, INumberS
         foreach (var a in await db.Consumers.AsNoTracking().Select(c => c.AccountNo).ToListAsync(token)) l.AccountNos.Add(a);
         foreach (var m in await db.Meters.AsNoTracking().Select(m => m.MeterNo).ToListAsync(token)) l.MeterNos.Add(m);
         return l;
+    }
+
+    private async Task LoadExistingAsync(Lookups l, ConsumerImportRequest request, CancellationToken token)
+    {
+        var wanted = request.Rows.Select(r => Text.Clean(r.AccountNo)).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var consumers = (await db.Consumers.AsNoTracking().Select(c => new { c.Id, c.AccountNo, c.ConsumerState }).ToListAsync(token))
+            .Where(c => wanted.Contains(c.AccountNo)).ToList();
+        var ids = consumers.Select(c => c.Id).ToList();
+
+        var meters = (await db.MeterAssignments.AsNoTracking().Where(a => ids.Contains(a.ConsumerId) && a.ToDate == null)
+            .Select(a => new { a.Id, a.ConsumerId, a.Meter.MeterNo, a.InitialReading, a.FromDate, HasReadings = db.Readings.Any(r => r.MeterAssignmentId == a.Id) })
+            .ToListAsync(token)).GroupBy(a => a.ConsumerId).ToDictionary(g => g.Key, g => g.First());
+        var opened = (await db.LedgerEntries.AsNoTracking().Where(e => ids.Contains(e.ConsumerId) && e.Kind == LedgerEntryKind.Opening)
+            .Select(e => e.ConsumerId).ToListAsync(token)).ToHashSet();
+
+        foreach (var c in consumers)
+            l.Accounts[c.AccountNo] = new Existing(c.Id, c.ConsumerState,
+                meters.TryGetValue(c.Id, out var m) ? new CurrentMeter(m.Id, m.MeterNo, m.InitialReading, m.FromDate, m.HasReadings) : null,
+                opened.Contains(c.Id));
     }
 
     private static string Key(string? value) => (value ?? "").Trim().ToLowerInvariant();
@@ -97,48 +136,32 @@ public sealed partial class ConsumerImportService(WaterWorksContext db, INumberS
         {
             var errors = new List<string>();
             var p = new RowPlan { Row = row.Row };
+            var accountNo = Text.Clean(row.AccountNo);
 
-            p.Name = Text.Clean(row.Name) ?? "";
-            if (p.Name.Length == 0) errors.Add("Name is required.");
-            else if (p.Name.Length > 200) errors.Add("Name is longer than 200 characters.");
-            p.Address = Limit(row.Address, "Address", 300, errors);
-            p.ContactNo = Limit(row.ContactNo, "Contact number", 50, errors);
-            p.Email = Limit(row.Email, "Email", 200, errors);
-            p.CareOf = Limit(row.CareOf, "Care of", 200, errors);
-
-            p.AccountNo = Text.Clean(row.AccountNo);
-            if (p.AccountNo is { Length: > 32 }) errors.Add("Account number is longer than 32 characters.");
-            else if (p.AccountNo is not null)
+            if (request.Mode == ConsumerImportMode.Details)
+                ReadNew(row, p, l, request, accountsInFile, metersInFile, today, errors);
+            else if (LeftBlank(row, request.Mode))
             {
-                if (l.AccountNos.Contains(p.AccountNo)) errors.Add($"Account number {p.AccountNo} already exists.");
-                else if (!accountsInFile.Add(p.AccountNo)) errors.Add($"Account number {p.AccountNo} appears twice in the file.");
+                plan.Unchanged++;
+                continue;
             }
-
-            var classKey = Key(row.Classification);
-            if (classKey.Length == 0) errors.Add("Classification is required.");
-            else if (!l.Classifications.TryGetValue(classKey, out var classification)) errors.Add($"Unknown classification '{row.Classification!.Trim()}'. Add it under Master data first.");
-            else if (!classification.IsActive) errors.Add($"Classification '{classification.Name}' is inactive.");
-            else p.ClassificationId = classification.Id;
-
-            ResolveStructure(row, p, l, request.CreateMissingStructure, errors);
-
-            if (Text.Clean(row.Sequence) is { } seq)
+            else if (accountNo is null) errors.Add("Account number is required.");
+            else if (!l.Accounts.TryGetValue(accountNo, out var account)) errors.Add($"Account number {accountNo} does not exist. Import the consumer's details first.");
+            else
             {
-                if (!int.TryParse(seq, NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) || n < 0) errors.Add($"Sequence '{seq}' is not a whole number.");
-                else p.Sequence = n;
+                p.Account = account;
+                p.AccountNo = accountNo;
+                if (!accountsInFile.Add(accountNo)) errors.Add($"Account number {accountNo} appears twice in the file.");
+                if (request.Mode == ConsumerImportMode.Meters) ReadExistingMeter(row, p, l, request, metersInFile, today, errors);
+                else ReadExistingBalance(row, p, request, errors);
+
+                // Loaded before, or typed as it already is.
+                if (errors.Count == 0 && p.MeterNo is null && p.CorrectAssignmentId is null && p.OpeningBalance is null)
+                {
+                    plan.Unchanged++;
+                    continue;
+                }
             }
-
-            if (Text.Clean(row.State) is { } state)
-            {
-                if (Enum.TryParse<ConsumerStatus>(state, ignoreCase: true, out var s)) p.State = s;
-                else errors.Add($"Status '{state}' is not Active, Disconnected or Closed.");
-            }
-
-            p.Latitude = ParseCoordinate(row.Latitude, "Latitude", 90, errors);
-            p.Longitude = ParseCoordinate(row.Longitude, "Longitude", 180, errors);
-
-            ReadMeter(row, p, l, request.CreateMissingStructure, metersInFile, today, errors);
-            ReadBalance(row, p, request.BalanceDate, errors);
 
             if (errors.Count > 0)
             {
@@ -152,6 +175,133 @@ public sealed partial class ConsumerImportService(WaterWorksContext db, INumberS
             }
         }
         return plan;
+    }
+
+    private void ReadNew(ConsumerImportRow row, RowPlan p, Lookups l, ConsumerImportRequest request,
+        HashSet<string> accountsInFile, HashSet<string> metersInFile, DateOnly today, List<string> errors)
+    {
+        p.Name = Text.Clean(row.Name) ?? "";
+        if (p.Name.Length == 0) errors.Add("Name is required.");
+        else if (p.Name.Length > 200) errors.Add("Name is longer than 200 characters.");
+        p.Address = Limit(row.Address, "Address", 300, errors);
+        p.ContactNo = Limit(row.ContactNo, "Contact number", 50, errors);
+        p.Email = Limit(row.Email, "Email", 200, errors);
+        p.CareOf = Limit(row.CareOf, "Care of", 200, errors);
+
+        p.AccountNo = Text.Clean(row.AccountNo);
+        if (p.AccountNo is { Length: > 32 }) errors.Add("Account number is longer than 32 characters.");
+        else if (p.AccountNo is not null)
+        {
+            if (l.AccountNos.Contains(p.AccountNo)) errors.Add($"Account number {p.AccountNo} already exists.");
+            else if (!accountsInFile.Add(p.AccountNo)) errors.Add($"Account number {p.AccountNo} appears twice in the file.");
+        }
+
+        var classKey = Key(row.Classification);
+        if (classKey.Length == 0) errors.Add("Classification is required.");
+        else if (!l.Classifications.TryGetValue(classKey, out var classification)) errors.Add($"Unknown classification '{row.Classification!.Trim()}'. Add it under Master data first.");
+        else if (!classification.IsActive) errors.Add($"Classification '{classification.Name}' is inactive.");
+        else p.ClassificationId = classification.Id;
+
+        ResolveStructure(row, p, l, request.CreateMissingStructure, errors);
+
+        if (Text.Clean(row.Sequence) is { } seq)
+        {
+            if (!int.TryParse(seq, NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) || n < 0) errors.Add($"Sequence '{seq}' is not a whole number.");
+            else p.Sequence = n;
+        }
+
+        if (Text.Clean(row.State) is { } state)
+        {
+            if (Enum.TryParse<ConsumerStatus>(state, ignoreCase: true, out var s)) p.State = s;
+            else errors.Add($"Status '{state}' is not Active, Disconnected or Closed.");
+        }
+
+        p.Latitude = ParseCoordinate(row.Latitude, "Latitude", 90, errors);
+        p.Longitude = ParseCoordinate(row.Longitude, "Longitude", 180, errors);
+
+        ReadMeter(row, p, l, request.CreateMissingStructure, metersInFile, today, errors);
+        ReadBalance(row, p, request.BalanceDate, errors);
+
+        p.Notes = Limit(row.Notes, "Notes", 1000, errors);
+        if (Text.Clean(row.PenaltyExempt) is { } exempt)
+        {
+            if (ParseYesNo(exempt) is { } yes) p.PenaltyExempt = yes;
+            else errors.Add($"Penalty exempt '{exempt}' is not Yes or No.");
+        }
+        if (Text.Clean(row.VatExempt) is { } noVat)
+        {
+            if (ParseYesNo(noVat) is { } yes) p.VatExempt = yes;
+            else errors.Add($"VAT exempt '{noVat}' is not Yes or No.");
+        }
+        if (Text.Clean(row.FlatRate) is { } flat)
+        {
+            if (!TryDecimal(flat, out var rate) || rate <= 0 || decimal.Round(rate, 2) != rate) errors.Add($"Flat rate '{flat}' must be more than 0, with at most two decimals.");
+            else p.FlatRate = rate;
+        }
+    }
+
+    private static bool? ParseYesNo(string text) => text.ToLowerInvariant() switch
+    {
+        "yes" or "y" or "true" or "1" or "exempt" => true,
+        "no" or "n" or "false" or "0" => false,
+        _ => null,
+    };
+
+    /// <summary>The template lists every account that lacks a meter or balance: a line nobody filled in says nothing.</summary>
+    private static bool LeftBlank(ConsumerImportRow row, ConsumerImportMode mode)
+    {
+        string?[] cells = mode == ConsumerImportMode.Meters
+            ? [row.MeterNo, row.MeterBrand, row.MeterSize, row.InitialReading, row.MeterInstalledDate]
+            : [row.OpeningBalance];
+        return cells.All(c => Text.Clean(c) is null);
+    }
+
+    private void ReadExistingMeter(ConsumerImportRow row, RowPlan p, Lookups l, ConsumerImportRequest request,
+        HashSet<string> metersInFile, DateOnly today, List<string> errors)
+    {
+        var account = p.Account!;
+        var meterNo = Text.Clean(row.MeterNo);
+        var reading = Text.Clean(row.InitialReading);
+        var date = Text.Clean(row.MeterInstalledDate);
+
+        if (account.Meter is { } current)
+        {
+            if (meterNo is not null && !string.Equals(meterNo, current.MeterNo, StringComparison.OrdinalIgnoreCase))
+                errors.Add($"This account has meter {current.MeterNo}, not {meterNo}. Change meters on the consumer's page.");
+            else
+            {
+                decimal? last = null;
+                DateOnly? readOn = null;
+                if (reading is not null)
+                {
+                    if (!TryDecimal(reading, out var value) || value < 0) errors.Add($"Last reading '{reading}' is not a number of 0 or more.");
+                    else if (value != current.LastReading) last = value;
+                }
+                if (date is not null)
+                {
+                    if (!TryDate(date, out var parsed)) errors.Add($"Last reading date '{date}' is not a date.");
+                    else if (parsed != current.ReadOn) readOn = parsed;
+                }
+                if (last is not null || readOn is not null)
+                {
+                    if (current.HasReadings) errors.Add("Readings have already been entered for this meter, so its last reading can't be changed.");
+                    else { p.CorrectAssignmentId = current.AssignmentId; p.CorrectReading = last; p.CorrectDate = readOn; }
+                }
+            }
+        }
+        else if (meterNo is not null)
+        {
+            if (account.State == ConsumerStatus.Closed) errors.Add("This account is closed: it can't take a meter.");
+            else ReadMeter(row, p, l, request.CreateMissingStructure, metersInFile, today, errors);
+        }
+        else errors.Add("This account has no meter: give the meter number.");
+    }
+
+    private static void ReadExistingBalance(ConsumerImportRow row, RowPlan p, ConsumerImportRequest request, List<string> errors)
+    {
+        ReadBalance(row, p, request.BalanceDate, errors);
+        if (p.OpeningBalance is not null && p.Account!.HasOpening)
+            errors.Add("This account already has an opening balance. Correct it with a debit or credit memo.");
     }
 
     private static string? Limit(string? value, string label, int max, List<string> errors)
@@ -240,13 +390,13 @@ public sealed partial class ConsumerImportService(WaterWorksContext db, INumberS
             else errors.Add($"Unknown meter brand '{brand}'.");
         }
 
-        if (reading is null) p.Warnings.Add("No initial reading: it starts at 0.");
-        else if (!TryDecimal(reading, out var value) || value < 0) errors.Add($"Initial reading '{reading}' is not a number of 0 or more.");
+        if (reading is null) p.Warnings.Add("No last reading: it starts at 0.");
+        else if (!TryDecimal(reading, out var value) || value < 0) errors.Add($"Last reading '{reading}' is not a number of 0 or more.");
         else p.InitialReading = value;
 
         if (installed is null) p.InstalledOn = today;
         else if (TryDate(installed, out var date)) p.InstalledOn = date;
-        else errors.Add($"Meter installed date '{installed}' is not a date.");
+        else errors.Add($"Last reading date '{installed}' is not a date.");
     }
 
     private static void ReadBalance(ConsumerImportRow row, RowPlan p, DateOnly? defaultDate, List<string> errors)
@@ -273,10 +423,10 @@ public sealed partial class ConsumerImportService(WaterWorksContext db, INumberS
     }
 
     // 1,234.50 and 1234.5 are both fine; a sheet's thousands separators are dropped.
-    private static bool TryDecimal(string text, out decimal value) =>
+    internal static bool TryDecimal(string text, out decimal value) =>
         decimal.TryParse(text.Replace(",", "").Replace(" ", ""), NumberStyles.Number | NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out value);
 
-    private static bool TryDate(string text, out DateOnly date) =>
+    internal static bool TryDate(string text, out DateOnly date) =>
         DateOnly.TryParseExact(text, DateFormats, CultureInfo.InvariantCulture, DateTimeStyles.None, out date)
         || DateOnly.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.None, out date);
 
@@ -284,21 +434,24 @@ public sealed partial class ConsumerImportService(WaterWorksContext db, INumberS
 
     public async Task<ImportPreview> PreviewAsync(ConsumerImportRequest request, CancellationToken token)
     {
-        var plan = BuildPlan(request, await LoadLookupsAsync(token));
+        var lookups = await LoadLookupsAsync(token);
+        if (request.Mode != ConsumerImportMode.Details) await LoadExistingAsync(lookups, request, token);
+        var plan = BuildPlan(request, lookups);
         var valid = plan.Valid;
+        var added = valid.Where(v => v.Account is null).ToList();
         return new ImportPreview(
             request.Rows.Count, valid.Count, plan.Invalid,
-            valid.Where(v => v.Barangay.Id is null).Select(v => v.Barangay.NewKey).Distinct().Count(),
-            valid.Where(v => v.Zone.Id is null).Select(v => v.Zone.NewKey).Distinct().Count(),
-            valid.Where(v => v.Route.Id is null).Select(v => v.Route.NewKey).Distinct().Count(),
+            added.Where(v => v.Barangay.Id is null).Select(v => v.Barangay.NewKey).Distinct().Count(),
+            added.Where(v => v.Zone.Id is null).Select(v => v.Zone.NewKey).Distinct().Count(),
+            added.Where(v => v.Route.Id is null).Select(v => v.Route.NewKey).Distinct().Count(),
             valid.Where(v => v.NewBrandName is not null).Select(v => v.BrandKey).Distinct().Count(),
             valid.Count(v => v.MeterNo is not null), valid.Count(v => v.OpeningBalance is not null),
             valid.Sum(v => v.OpeningBalance ?? 0),
-            plan.Problems.Count > MaxReportedProblems, Report(plan));
+            Report(plan), valid.Count - added.Count, plan.Unchanged);
     }
 
     private static IReadOnlyList<ImportRowProblem> Report(Plan plan) =>
-        plan.Problems.OrderBy(p => p.Errors.Count == 0).ThenBy(p => p.Row).Take(MaxReportedProblems).ToList();
+        plan.Problems.OrderBy(p => p.Errors.Count == 0).ThenBy(p => p.Row).ToList();
 
     // ── Commit ──────────────────────────────────────────────────────────────────────────────────────
 
@@ -313,6 +466,7 @@ public sealed partial class ConsumerImportService(WaterWorksContext db, INumberS
             return JsonSerializer.Deserialize<ImportResult>(json)! with { Repeated = true };
 
         var lookups = await LoadLookupsAsync(token);
+        if (request.Mode != ConsumerImportMode.Details) await LoadExistingAsync(lookups, request, token);
         var plan = BuildPlan(request, lookups);
         if (plan.Invalid > 0 && !request.SkipInvalid)
             throw new RuleException($"{plan.Invalid} row(s) have problems. Fix them, or choose to skip the problem rows.");
@@ -324,46 +478,60 @@ public sealed partial class ConsumerImportService(WaterWorksContext db, INumberS
         var nextSequence = await db.Consumers.GroupBy(c => c.RouteId).Select(g => new { g.Key, Max = g.Max(c => c.Sequence) })
             .ToDictionaryAsync(x => x.Key, x => x.Max, token);
 
+        var corrected = plan.Valid.Where(p => p.CorrectAssignmentId is not null).Select(p => p.CorrectAssignmentId!.Value).ToList();
+        var assignments = await db.MeterAssignments.Where(a => corrected.Contains(a.Id)).ToDictionaryAsync(a => a.Id, token);
+        // Numbers the file gives are not saved yet: automatic ones must step over them.
+        var given = plan.Valid.Select(p => p.AccountNo).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
+
         foreach (var p in plan.Valid)
         {
-            var place = structure.Route(p);
-            var consumer = new Consumer
+            Guid consumerId;
+            var state = p.State;
+            if (p.Account is { } account)
             {
-                Id = Guid.CreateVersion7(),
-                AccountNo = p.AccountNo ?? await numbers.NextAsync(NumberSeriesCodes.Account, token),
-                Name = p.Name, Address = p.Address, ContactNo = p.ContactNo, Email = p.Email, CareOf = p.CareOf,
-                ClassificationId = p.ClassificationId,
-                RouteId = place.RouteId, ZoneId = place.ZoneId, BarangayId = place.BarangayId,
-                ConsumerState = p.State, Latitude = p.Latitude, Longitude = p.Longitude,
-            };
-            consumer.Sequence = p.Sequence > 0 ? p.Sequence : nextSequence[place.RouteId] = nextSequence.GetValueOrDefault(place.RouteId) + 1;
-            if (p.Sequence > nextSequence.GetValueOrDefault(place.RouteId)) nextSequence[place.RouteId] = p.Sequence;
-            db.Consumers.Add(consumer);
+                consumerId = account.ConsumerId;
+                state = account.State;
+                if (p.CorrectAssignmentId is { } assignmentId)
+                {
+                    var assignment = assignments[assignmentId];
+                    assignment.InitialReading = p.CorrectReading ?? assignment.InitialReading;
+                    assignment.FromDate = p.CorrectDate ?? assignment.FromDate;
+                }
+                created.Updated++;
+            }
+            else
+            {
+                var place = structure.Route(p);
+                var consumer = new Consumer
+                {
+                    Id = Guid.CreateVersion7(),
+                    AccountNo = p.AccountNo ?? await BeginningEntry.NextAccountNoAsync(db, numbers, given, token),
+                    Name = p.Name, Address = p.Address, ContactNo = p.ContactNo, Email = p.Email, CareOf = p.CareOf,
+                    ClassificationId = p.ClassificationId,
+                    RouteId = place.RouteId, ZoneId = place.ZoneId, BarangayId = place.BarangayId,
+                    ConsumerState = p.State, Latitude = p.Latitude, Longitude = p.Longitude,
+                    Notes = p.Notes, PenaltyExempt = p.PenaltyExempt, VatExempt = p.VatExempt, FlatRateAmount = p.FlatRate,
+                };
+                consumer.Sequence = p.Sequence > 0 ? p.Sequence : nextSequence[place.RouteId] = nextSequence.GetValueOrDefault(place.RouteId) + 1;
+                if (p.Sequence > nextSequence.GetValueOrDefault(place.RouteId)) nextSequence[place.RouteId] = p.Sequence;
+                db.Consumers.Add(consumer);
+                consumerId = consumer.Id;
+            }
 
             if (p.MeterNo is not null)
             {
-                var meter = new Meter
-                {
-                    Id = Guid.CreateVersion7(), MeterNo = p.MeterNo, Size = p.MeterSize,
-                    BrandId = p.BrandId ?? structure.Brand(p),
-                    MeterState = p.State == ConsumerStatus.Closed ? MeterStatus.Removed : MeterStatus.Installed,
-                };
+                var (meter, assignment) = BeginningEntry.NewMeter(consumerId, state, p.MeterNo, p.BrandId ?? structure.Brand(p), p.MeterSize, p.InitialReading, p.InstalledOn);
                 db.Meters.Add(meter);
-                db.MeterAssignments.Add(new MeterAssignment
-                {
-                    ConsumerId = consumer.Id, MeterId = meter.Id, FromDate = p.InstalledOn, InitialReading = p.InitialReading,
-                });
+                db.MeterAssignments.Add(assignment);
                 created.Meters++;
             }
 
             if (p.OpeningBalance is { } amount)
             {
-                db.LedgerEntries.Add(new LedgerEntry
-                {
-                    ConsumerId = consumer.Id, EntryDate = p.BalanceDate!.Value, Kind = LedgerEntryKind.Opening,
-                    Description = "Opening balance", Reference = $"import:{batchId:N}",
-                    Debit = amount > 0 ? amount : 0, Credit = amount < 0 ? -amount : 0, ImportBatchId = batchId,
-                });
+                var entry = BeginningEntry.OpeningBalance(consumerId, p.BalanceDate!.Value, amount);
+                entry.Reference = $"import:{batchId:N}";
+                entry.ImportBatchId = batchId;
+                db.LedgerEntries.Add(entry);
                 created.OpeningBalances++;
                 created.OpeningBalanceTotal += amount;
             }
@@ -373,16 +541,23 @@ public sealed partial class ConsumerImportService(WaterWorksContext db, INumberS
             batchId, false, request.Rows.Count, plan.Valid.Count, plan.Invalid,
             created.Barangays, created.Zones, created.Routes, created.Brands,
             created.Meters, created.OpeningBalances, created.OpeningBalanceTotal,
-            plan.Problems.Count > MaxReportedProblems, Report(plan));
+            Report(plan), created.Updated, plan.Unchanged);
 
         db.ImportBatches.Add(new ImportBatch
         {
-            Id = batchId, Key = key, Kind = ImportKinds.Consumers, FileName = Text.Clean(request.FileName),
+            Id = batchId, Key = key,
+            Kind = request.Mode switch
+            {
+                ConsumerImportMode.Meters => ImportKinds.ConsumerMeters,
+                ConsumerImportMode.Balances => ImportKinds.ConsumerBalances,
+                _ => ImportKinds.Consumers,
+            },
+            FileName = Text.Clean(request.FileName),
             RowsTotal = result.Total, RowsImported = result.Imported, RowsSkipped = result.Skipped,
             ResultJson = JsonSerializer.Serialize(result),
         });
 
-        try { await db.SaveChangesAsync(token); } // one save: all of it or none of it
+        try { await uow.CommitChangesAsync("", token); } // one save: all of it or none of it
         catch (DbUpdateConcurrencyException) { throw new RuleException(NumberSeriesService.ConcurrencyMessage); }
         catch (DbUpdateException)
         {
@@ -397,7 +572,7 @@ public sealed partial class ConsumerImportService(WaterWorksContext db, INumberS
 
     private sealed class Created
     {
-        public int Barangays, Zones, Routes, Brands, Meters, OpeningBalances;
+        public int Barangays, Zones, Routes, Brands, Meters, OpeningBalances, Updated;
         public decimal OpeningBalanceTotal;
     }
 
@@ -469,7 +644,7 @@ public sealed partial class ConsumerImportService(WaterWorksContext db, INumberS
             if (p.Barangay.Id is { } id) return id;
             if (_barangays.TryGetValue(p.Barangay.NewKey!, out var known)) return known.Id;
 
-            var barangay = new Barangay { Id = Guid.CreateVersion7(), Name = p.Barangay.NewName!, Code = UniqueFlat(p.Barangay.NewName!, _barangayCodes) };
+            var barangay = new Barangay { Id = Guid.CreateVersion7(), Name = p.Barangay.NewName!, Code = ImportCodes.Unique(p.Barangay.NewName!, _barangayCodes) };
             _db.Barangays.Add(barangay);
             _barangays[p.Barangay.NewKey!] = barangay;
             _created.Barangays++;
@@ -480,7 +655,7 @@ public sealed partial class ConsumerImportService(WaterWorksContext db, INumberS
         {
             if (p.NewBrandName is null) return null;
             if (_brands.TryGetValue(p.BrandKey!, out var known)) return known.Id;
-            var brand = new MeterBrand { Id = Guid.CreateVersion7(), Name = p.NewBrandName, Code = UniqueFlat(p.NewBrandName, _brandCodes) };
+            var brand = new MeterBrand { Id = Guid.CreateVersion7(), Name = p.NewBrandName, Code = ImportCodes.Unique(p.NewBrandName, _brandCodes) };
             _db.MeterBrands.Add(brand);
             _brands[p.BrandKey!] = brand;
             _created.Brands++;
@@ -490,25 +665,7 @@ public sealed partial class ConsumerImportService(WaterWorksContext db, INumberS
         private static string Unique(string name, Dictionary<Guid, HashSet<string>> taken, Guid parent)
         {
             if (!taken.TryGetValue(parent, out var set)) taken[parent] = set = new(StringComparer.OrdinalIgnoreCase);
-            return UniqueFlat(name, set);
-        }
-
-        private static string UniqueFlat(string name, HashSet<string> taken)
-        {
-            var baseCode = Slug(name);
-            var code = baseCode;
-            for (var n = 2; !taken.Add(code); n++) code = baseCode[..Math.Min(baseCode.Length, 16 - n.ToString().Length)] + n;
-            return code;
+            return ImportCodes.Unique(name, set);
         }
     }
-
-    /// <summary>"Brgy. San Jose 2" becomes "BRGYSANJOSE2": letters and digits, upper case, at most 12 characters.</summary>
-    internal static string Slug(string name)
-    {
-        var letters = NonAlphanumeric().Replace(name.Normalize(NormalizationForm.FormD), "").ToUpperInvariant();
-        return letters.Length == 0 ? "X" : letters[..Math.Min(12, letters.Length)];
-    }
-
-    [GeneratedRegex("[^A-Za-z0-9]")]
-    private static partial Regex NonAlphanumeric();
 }

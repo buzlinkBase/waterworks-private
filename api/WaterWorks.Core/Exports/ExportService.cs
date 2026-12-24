@@ -20,8 +20,10 @@ public interface IExportService
     Task<ExportFile> AgingAsync(DateOnly? asOf, CancellationToken token);
 }
 
-public sealed class ExportService(WaterWorksContext db, IConsumerService consumers, ICashieringService cashiering, WaterWorks.Core.Aging.IAgingService aging, TimeProvider clock) : IExportService
+public sealed class ExportService(IUnitOfWorkService uow, IConsumerService consumers, ICashieringService cashiering, WaterWorks.Core.Aging.IAgingService aging, TimeProvider clock) : IExportService
 {
+    private readonly WaterWorksContext db = uow.Context;
+
     private const int Cap = 20000;
     private string Stamp => LocalClock.Today(clock).ToString("yyyyMMdd");
 

@@ -24,8 +24,10 @@ public interface IAdjustmentService
 /// Credit and debit memos. A request needs a reason; full approval (see the approval engine) takes the next memo
 /// number and writes the ledger entry. The bill itself is never touched.
 /// </summary>
-public sealed class AdjustmentService(WaterWorksContext db, INumberSeriesService numbers, ICurrentUser user, TimeProvider clock, IApprovalEngine approvals) : IAdjustmentService
+public sealed class AdjustmentService(IUnitOfWorkService uow, INumberSeriesService numbers, ICurrentUser user, TimeProvider clock, IApprovalEngine approvals) : IAdjustmentService
 {
+    private readonly WaterWorksContext db = uow.Context;
+
     private const int MaxPageSize = 100;
     private const decimal MaxAmount = 100_000_000m;
     private DateOnly Today => LocalClock.Today(clock);
@@ -93,7 +95,7 @@ public sealed class AdjustmentService(WaterWorksContext db, INumberSeriesService
         adjustment.CreatedAt = clock.GetUtcNow().UtcDateTime;
         adjustment.Consumer = await db.Consumers.FirstAsync(c => c.Id == consumer.Id, token);
         await approvals.StartAsync(ApprovalSubjects.From(adjustment), token);
-        await db.SaveChangesAsync(token);
+        await uow.CommitChangesAsync("", token);
         return await GetAsync(adjustment.Id, token);
     }
 
@@ -112,7 +114,7 @@ public sealed class AdjustmentService(WaterWorksContext db, INumberSeriesService
                 a.FirstApprovedByUserId ??= userId; a.FirstApprovedBy ??= user.Name ?? "Unknown"; a.FirstApprovedAt ??= clock.GetUtcNow().UtcDateTime;
                 a.AdjustmentState = AdjustmentStatus.PartlyApproved;
             }
-            await db.SaveChangesAsync(token);
+            await uow.CommitChangesAsync("", token);
             return await GetAsync(a.Id, token);
         }
 
@@ -138,7 +140,7 @@ public sealed class AdjustmentService(WaterWorksContext db, INumberSeriesService
         db.LedgerEntries.Add(entry);
         a.LedgerEntryId = entry.Id;
 
-        try { await db.SaveChangesAsync(token); }
+        try { await uow.CommitChangesAsync("", token); }
         catch (DbUpdateConcurrencyException) { throw new RuleException(NumberSeriesService.ConcurrencyMessage); }
         return ToDto(a);
     }
@@ -152,7 +154,7 @@ public sealed class AdjustmentService(WaterWorksContext db, INumberSeriesService
         await approvals.DeclineAsync(ApprovalSubjects.From(a), a.DecisionReason, token);
         a.AdjustmentState = AdjustmentStatus.Rejected;
         a.DecidedByUserId = userId; a.DecidedBy = user.Name ?? "Unknown"; a.DecidedAt = clock.GetUtcNow().UtcDateTime;
-        await db.SaveChangesAsync(token);
+        await uow.CommitChangesAsync("", token);
         return ToDto(a);
     }
 
@@ -163,7 +165,7 @@ public sealed class AdjustmentService(WaterWorksContext db, INumberSeriesService
         if (a.RequestedByUserId != user.UserId) throw new RuleException("Only the person who asked can cancel the request.");
         a.AdjustmentState = AdjustmentStatus.Cancelled;
         await approvals.CancelAsync(ApprovalType.Memo, a.Id, token);
-        await db.SaveChangesAsync(token);
+        await uow.CommitChangesAsync("", token);
         return ToDto(a);
     }
 

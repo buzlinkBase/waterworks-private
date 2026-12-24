@@ -3,6 +3,7 @@ import { LockOutlined, PlusOutlined } from "@ant-design/icons";
 import { useNavigate } from "@tanstack/react-router";
 import { Button } from "@onepunch/ui/components/button/button";
 import { PermissionGate } from "@onepunch/ui/components/permission-gate/permission-gate";
+import { ImportButton } from "@/app/modules/import/components/import-button";
 import { PageHeader } from "@/shared/components/page-header";
 import { formatDate } from "@/shared/utils/format";
 import { METHOD_LABEL, SCOPE_LABEL, STATUS_COLOR } from "../constants/label.const";
@@ -20,9 +21,12 @@ export default function RateList() {
         title="Rates"
         subtitle="The tariff: what a consumption costs, per classification. A new tariff is a new rate set from a date; an old one is kept so old bills can be explained."
         actions={
-          <PermissionGate permission="waterworks:Rates:Create">
-            <Button type="primary" icon={<PlusOutlined />} onClick={() => navigate({ to: "/rates/new" })}>New rate set</Button>
-          </PermissionGate>
+          <>
+            <ImportButton kinds={["rates"]} />
+            <PermissionGate permission="waterworks:Rates:Create">
+              <Button type="primary" icon={<PlusOutlined />} onClick={() => navigate({ to: "/rates/new" })}>New rate set</Button>
+            </PermissionGate>
+          </>
         }
       />
       <Card>

@@ -5,6 +5,7 @@ import { FitTable } from "@onepunch/ui/components/fit-table/fit-table";
 import { Button } from "@onepunch/ui/components/button/button";
 import { PermissionGate } from "@onepunch/ui/components/permission-gate/permission-gate";
 import { IconAction } from "@onepunch/ui/components/icon-action/icon-action";
+import { ImportButton } from "@/app/modules/import/components/import-button";
 import { RowActions } from "@/shared/components/row-actions";
 import { ActiveTag } from "@/shared/components/active-tag";
 import { useCurrency } from "@/shared/hooks/use-currency";
@@ -41,7 +42,10 @@ export function DiscountSection() {
         <Typography.Paragraph type="secondary" className="!mb-0 max-w-2xl">
           {words.discount} types the location gives (senior citizen, lifeline, a negotiated rate). They are taken in the order below. Who is enrolled, and with which documents, is managed under Consumers → Discount enrollments.
         </Typography.Paragraph>
-        <PermissionGate permission={MANAGE}><Button type="primary" icon={<PlusOutlined />} onClick={() => setEditing({ body: BLANK_DISCOUNT })}>New {words.discount.toLowerCase()}</Button></PermissionGate>
+        <div className="flex shrink-0 gap-2">
+          <ImportButton kinds={["discounts"]} />
+          <PermissionGate permission={MANAGE}><Button type="primary" icon={<PlusOutlined />} onClick={() => setEditing({ body: BLANK_DISCOUNT })}>New {words.discount.toLowerCase()}</Button></PermissionGate>
+        </div>
       </div>
       <FitTable<DiscountType> rowKey="id" size="small" loading={isLoading} dataSource={data ?? []} pagination={false} scroll={{ x: "max-content" }}
         locale={{ emptyText: `No ${words.discount.toLowerCase()} types yet. Add the ones this location gives, for example Senior citizen: 20%, up to 30 m³.` }}
@@ -76,7 +80,9 @@ export function DiscountModal({ editing, onClose, preset }: { editing: { id?: st
   const words = useTerminology();
   const currency = useCurrency();
   const { data: presets } = usePresets();
-  const { data: surcharges } = useSurcharges();
+  const { data: allSurcharges } = useSurcharges();
+  // E-VAT can't be waived by a discount, only by marking the consumer exempt.
+  const surcharges = allSurcharges?.filter((s) => !s.isVat);
   const save = useSaveDiscountType();
   const savePreset = useSavePreset();
   const [meta, setMeta] = useState<PresetDraft | null>(preset ?? null);
@@ -149,11 +155,11 @@ export function DiscountModal({ editing, onClose, preset }: { editing: { id?: st
                 <Form.Item label="Needs an ID number" extra="The Senior citizen or PWD ID number must be recorded before approval.">
                   <Switch checked={d.requiresIdNumber} onChange={(v) => set({ requiresIdNumber: v })} />
                 </Form.Item>
-                <Form.Item label="Combined with other discounts" extra="Off: given only when the consumer has no other discount.">
+                <Form.Item label="Combined with other discounts" extra="Off: never added to another discount. The consumer gets whichever makes the lower bill. Use this for senior and PWD.">
                   <Switch checked={d.canStack} onChange={(v) => set({ canStack: v })} />
                 </Form.Item>
               </div>
-              <Form.Item label="Also waives these charges" extra="A consumer given this discount is not charged them, for example VAT.">
+              <Form.Item label="Also waives these charges" extra="A consumer given this discount is not charged them, for example a garbage fee. E-VAT is always charged unless the consumer is marked VAT exempt.">
                 <Select mode="multiple" allowClear placeholder="None" value={(d.waivedSurchargeIds ?? []).filter((id) => (surcharges ?? []).some((s) => s.id === id))}
                   onChange={(v) => set({ waivedSurchargeIds: v })} options={(surcharges ?? []).map((s) => ({ value: s.id, label: s.name }))} />
               </Form.Item>

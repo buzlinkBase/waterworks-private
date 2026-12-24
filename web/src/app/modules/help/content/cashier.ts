@@ -30,7 +30,41 @@ export const CASHIER_ARTICLES: HelpArticle[] = [
       },
       {
         heading: "Looking back",
-        body: ["Payments lists every official receipt (a cashier sees their own; a manager sees everyone's). Collections totals what was collected by day, channel and cashier; reversed payments are not counted."],
+        body: ["Payments lists every payment, from the counter and from payment apps (a cashier sees their own; a manager sees everyone's). Collections totals what was collected by day, channel and cashier; reversed payments are not counted."],
+      },
+    ],
+  },
+  {
+    id: "app-payments",
+    title: "Uploading payments from GCash and other apps",
+    audience: "cashier",
+    chapter: "Payments",
+    summary: "Post payments made through apps where you are a biller, from one filled-in file.",
+    purpose: ["Consumers who pay through GCash, Maya, Bayad or M Lhuillier never reach your counter. Upload those payments so their bills are marked paid."],
+    permission: ["waterworks:Cashiering:Receive"],
+    paths: ["/cashiering/payments"],
+    sections: [
+      {
+        heading: "Upload the payments",
+        steps: [
+          { text: "On the Payments page, press Upload app payments and download the template.", link: { label: "Upload app payments", to: "/import/biller-payments" } },
+          { text: "Copy each payment from the app's report: the app, reference number, payment date, account number and amount. Give the bill amount, without the app's fee." },
+          { text: "Choose the file and press Check the file. Compare the total per app with the app's report." },
+          { text: "Correct the rows with problems, then post. You can also post the good rows and leave the others for later." },
+        ],
+        tips: [
+          "Add the consumer's name to be warned when an account number belongs to someone else.",
+          "A reference number posts only once per app, so uploading the same payment again is stopped.",
+          "No cash session is needed, and these payments don't count in your drawer. Their numbers start with EP-, apart from the official receipts.",
+        ],
+      },
+      {
+        heading: "A payment went to the wrong account",
+        body: ["Reverse it on the Payments page, then upload it again with the right account number. The reference number is free again after the reversal."],
+      },
+      {
+        heading: "Another payment app",
+        body: ["Add it under Master data, in the Payment apps tab. It then shows in the template's dropdown."],
       },
     ],
   },

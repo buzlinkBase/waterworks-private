@@ -4,7 +4,7 @@ using WaterWorks.Core.Registry;
 
 namespace WaterWorks.Api.Controllers;
 
-/// <summary>Consumer classifications and meter brands of the current location.</summary>
+/// <summary>Consumer classifications, meter brands and payment apps of the current location.</summary>
 [Route("api/v1/masterdata")]
 [ApiController]
 public class MasterDataController(IMasterDataService master) : ControllerBase
@@ -26,4 +26,13 @@ public class MasterDataController(IMasterDataService master) : ControllerBase
 
     [HttpPut("meter-brands/{id:guid}"), RequirePermission("waterworks:Master Data:Edit")]
     public async Task<ActionResult<MeterBrandDto>> UpdateMeterBrand(Guid id, MeterBrandRequest request, CancellationToken token) => Ok(await master.SaveMeterBrandAsync(id, request, token));
+
+    [HttpGet("payment-apps"), RequirePermission("waterworks:Master Data:View")]
+    public async Task<ActionResult<IReadOnlyList<PaymentAppDto>>> PaymentApps(CancellationToken token) => Ok(await master.GetPaymentAppsAsync(token));
+
+    [HttpPost("payment-apps"), RequirePermission("waterworks:Master Data:Create")]
+    public async Task<ActionResult<PaymentAppDto>> CreatePaymentApp(PaymentAppRequest request, CancellationToken token) => Ok(await master.SavePaymentAppAsync(null, request, token));
+
+    [HttpPut("payment-apps/{id:guid}"), RequirePermission("waterworks:Master Data:Edit")]
+    public async Task<ActionResult<PaymentAppDto>> UpdatePaymentApp(Guid id, PaymentAppRequest request, CancellationToken token) => Ok(await master.SavePaymentAppAsync(id, request, token));
 }

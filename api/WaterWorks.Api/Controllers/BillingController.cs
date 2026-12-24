@@ -53,8 +53,16 @@ public class BillingController(IBillRunService runs, IBillSettingsService settin
     [HttpPost("runs/{id:guid}/release"), RequirePermission("waterworks:Bill Run:Release")]
     public async Task<ActionResult<ReleaseResult>> Release(Guid id, CancellationToken token) => Ok(await runs.ReleaseAsync(id, token));
 
+    /// <summary>Takes a run back, posted bills included, so the period can be billed again. Whoever may post may undo it.</summary>
+    [HttpPost("runs/{id:guid}/remove"), RequirePermission("waterworks:Bill Run:Post")]
+    public async Task<ActionResult<RemoveRunResult>> Remove(Guid id, RemoveRunRequest request, CancellationToken token) => Ok(await runs.RemoveAsync(id, request, token));
+
     [HttpGet("bills/{id:guid}"), RequirePermission("waterworks:Bill:View")]
     public async Task<ActionResult<BillDetail>> Bill(Guid id, CancellationToken token) => Ok(await runs.GetBillAsync(id, token));
+
+    /// <summary>Takes one bill back and leaves the rest of its run alone. Whoever may post may undo it.</summary>
+    [HttpPost("bills/{id:guid}/remove"), RequirePermission("waterworks:Bill Run:Post")]
+    public async Task<ActionResult<RunSummary>> RemoveBill(Guid id, RemoveRunRequest request, CancellationToken token) => Ok(await runs.RemoveBillAsync(id, request, token));
 
     /// <summary>One bill as a PDF.</summary>
     [HttpGet("bills/{id:guid}/pdf"), RequirePermission("waterworks:Bill:Print")]

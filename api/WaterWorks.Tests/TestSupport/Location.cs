@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging.Abstractions;
+using WaterWorks.Core;
 using WaterWorks.Core.Import;
 using WaterWorks.Core.Billing;
 using WaterWorks.Core.Adjustments;
@@ -26,18 +27,21 @@ public sealed class Location : IAsyncDisposable
 
     public FakeTenantProvider Tenant { get; }
     public WaterWorksContext Db { get; }
+    public IUnitOfWorkService Uow { get; }
     public INumberSeriesService Numbers { get; }
     public StructureService Structure { get; }
     public MasterDataService Master { get; }
     public ConsumerService Consumers { get; }
     public MeterService Meters { get; }
     public ConsumerImportService Import { get; }
+    public MasterImportService Masters { get; }
     public RateService Rates { get; }
     public PeriodService Periods { get; }
     public ReadingService Readings { get; }
     public BillRunService BillRuns { get; }
     public ReceivablesService Receivables { get; }
     public CashieringService Cashiering { get; }
+    public BillerPaymentService Billers { get; }
     public DiscountService Discounts { get; }
     public PenaltyService Penalties { get; }
     public AdjustmentService Adjustments { get; }
@@ -58,29 +62,32 @@ public sealed class Location : IAsyncDisposable
     {
         Tenant = new FakeTenantProvider(tenantId);
         Db = database.Create(Tenant);
-        Numbers = new NumberSeriesService(Db);
-        Structure = new StructureService(Db);
-        Master = new MasterDataService(Db);
-        Consumers = new ConsumerService(Db, Numbers);
-        Meters = new MeterService(Db, User, Time);
-        Import = new ConsumerImportService(Db, Numbers, Time);
-        Rates = new RateService(Db, Time);
-        Periods = new PeriodService(Db, Time, User);
-        Readings = new ReadingService(Db, User, Time);
-        BillRuns = new BillRunService(Db, Numbers, User, Time);
-        Receivables = new ReceivablesService(Db);
-        Cashiering = new CashieringService(Db, Numbers, Receivables, User, Time);
-        Engine = new ApprovalEngine(Db, User, Directory, Outbox, Time);
-        Workflows = new ApprovalWorkflowService(Db, Directory);
-        Delegations = new ApprovalDelegationService(Db, Directory, User, Time);
-        Discounts = new DiscountService(Db, User, Time, Engine);
-        Penalties = new PenaltyService(Db);
-        Adjustments = new AdjustmentService(Db, Numbers, User, Time, Engine);
-        Approvals = new ApprovalService(Db, Engine, User, Time);
-        Disconnections = new DisconnectionService(Db, Numbers, User, Time, Engine);
-        Closures = new AccountClosureService(Db, User, Time);
-        Activity = new ConsumerActivityService(Db);
-        Applications = new ApplicationService(Db, Numbers, Consumers, Meters, Receivables, User, Time, Engine);
+        Uow = new UnitOfWorkService(Db);
+        Numbers = new NumberSeriesService(Uow);
+        Structure = new StructureService(Uow);
+        Master = new MasterDataService(Uow);
+        Consumers = new ConsumerService(Uow, Numbers, Time);
+        Meters = new MeterService(Uow, User, Time);
+        Import = new ConsumerImportService(Uow, Numbers, Time);
+        Masters = new MasterImportService(Uow);
+        Rates = new RateService(Uow, Time);
+        Periods = new PeriodService(Uow, Time, User);
+        Readings = new ReadingService(Uow, User, Time);
+        BillRuns = new BillRunService(Uow, Numbers, User, Time);
+        Receivables = new ReceivablesService(Uow);
+        Cashiering = new CashieringService(Uow, Numbers, Receivables, User, Time);
+        Billers = new BillerPaymentService(Uow, Numbers, User, Time);
+        Engine = new ApprovalEngine(Uow, User, Directory, Outbox, Time);
+        Workflows = new ApprovalWorkflowService(Uow, Directory);
+        Delegations = new ApprovalDelegationService(Uow, Directory, User, Time);
+        Discounts = new DiscountService(Uow, User, Time, Engine);
+        Penalties = new PenaltyService(Uow);
+        Adjustments = new AdjustmentService(Uow, Numbers, User, Time, Engine);
+        Approvals = new ApprovalService(Uow, Engine, User, Time);
+        Disconnections = new DisconnectionService(Uow, Numbers, User, Time, Engine);
+        Closures = new AccountClosureService(Uow, User, Time);
+        Activity = new ConsumerActivityService(Uow);
+        Applications = new ApplicationService(Uow, Numbers, Consumers, Meters, Receivables, User, Time, Engine);
     }
 
     public sealed class FakeUser : ICurrentUser
@@ -113,10 +120,16 @@ public sealed class Location : IAsyncDisposable
         public override DateTimeOffset GetUtcNow() => now;
     }
 
-    public static async Task<Location> CreateAsync(TestDatabase? database = null, Guid? tenantId = null, bool setUp = true)
+    /// <param name="vat">Keep the VAT a new location starts with. Off by default, so other tests check their own charges alone.</param>
+    public static async Task<Location> CreateAsync(TestDatabase? database = null, Guid? tenantId = null, bool setUp = true, bool vat = false)
     {
         var location = new Location(database ?? new TestDatabase(), tenantId ?? DefaultTenant);
-        if (setUp) await new LocationSetupService(location.Db, location.Tenant, TimeProvider.System, NullLogger<LocationSetupService>.Instance).SetupAsync(default);
+        if (setUp) await new LocationSetupService(location.Uow, location.Tenant, TimeProvider.System, NullLogger<LocationSetupService>.Instance).SetupAsync(default);
+        if (setUp && !vat)
+        {
+            location.Db.Surcharges.RemoveRange(location.Db.Surcharges.Where(s => s.IsVat));
+            await location.Db.SaveChangesAsync();
+        }
         return location;
     }
 

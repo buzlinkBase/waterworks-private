@@ -1,15 +1,16 @@
 import { useMemo, useState } from "react";
-import { Alert, Button, Card, Col, Form, Row, Select, Spin } from "antd";
+import { Alert, Button, Card, Col, Divider, Form, Row, Select, Spin, Typography } from "antd";
 import { useNavigate, useParams } from "@tanstack/react-router";
+import { PermissionGate } from "@onepunch/ui/components/permission-gate/permission-gate";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { PageHeader } from "@/shared/components/page-header";
-import { NumberField, SelectField, SwitchField, TextAreaField, TextField } from "@/shared/components/form-fields";
+import { DateField, NumberField, SelectField, SwitchField, TextAreaField, TextField } from "@/shared/components/form-fields";
 import { WithAdd } from "@/shared/components/with-add";
-import { AddClassification } from "@/app/modules/master-data/components/add-config";
+import { AddClassification, AddMeterBrand } from "@/app/modules/master-data/components/add-config";
 import { AddBarangay, AddRoute, AddZone } from "@/app/modules/structure/components/add-config";
-import { useClassifications } from "@/app/modules/master-data/hooks/use-master-data-queries";
+import { useClassifications, useMeterBrands } from "@/app/modules/master-data/hooks/use-master-data-queries";
 import { useBarangays, useRoutes, useZones } from "@/app/modules/structure/hooks/use-structure-queries";
 import { useConsumer, useSaveConsumer } from "../hooks/use-consumer-queries";
 import type { ConsumerDetail } from "../models/consumer.model";
@@ -30,18 +31,31 @@ const schema = z.object({
   longitude: z.number().min(-180, "Between -180 and 180").max(180, "Between -180 and 180").nullable().optional(),
   notes: optionalText(1000),
   penaltyExempt: z.boolean(),
+  vatExempt: z.boolean(),
   flatRateAmount: z.number().positive("More than 0").nullable().optional(),
+  meterNo: optionalText(50),
+  brandId: z.string().nullable().optional(),
+  meterSize: optionalText(16),
+  lastReading: z.number().min(0, "Can't be negative").nullable().optional(),
+  lastReadingDate: z.string().nullable().optional(),
+  balance: z.number().nullable().optional(),
+  balanceDate: z.string().nullable().optional(),
+}).superRefine((v, ctx) => {
+  if (!v.meterNo?.trim() && (v.lastReading != null || v.brandId || v.meterSize?.trim()))
+    ctx.addIssue({ code: "custom", path: ["meterNo"], message: "Enter the meter number" });
+  if (v.balance && !v.balanceDate) ctx.addIssue({ code: "custom", path: ["balanceDate"], message: "Choose the date" });
 });
 type FormValues = z.infer<typeof schema>;
 
 const BLANK: FormValues = {
   accountNo: null, name: "", classificationId: "", routeId: "", sequence: null,
-  address: null, contactNo: null, email: null, careOf: null, latitude: null, longitude: null, notes: null, penaltyExempt: false, flatRateAmount: null,
+  address: null, contactNo: null, email: null, careOf: null, latitude: null, longitude: null, notes: null, penaltyExempt: false, vatExempt: false, flatRateAmount: null,
+  meterNo: null, brandId: null, meterSize: null, lastReading: null, lastReadingDate: null, balance: null, balanceDate: null,
 };
 
 const valuesOf = (c: ConsumerDetail): FormValues => ({
   accountNo: c.accountNo, name: c.name, classificationId: c.classificationId, routeId: c.routeId, sequence: c.sequence,
-  address: c.address, contactNo: c.contactNo, email: c.email, careOf: c.careOf, latitude: c.latitude, longitude: c.longitude, notes: c.notes, penaltyExempt: c.penaltyExempt, flatRateAmount: c.flatRateAmount,
+  address: c.address, contactNo: c.contactNo, email: c.email, careOf: c.careOf, latitude: c.latitude, longitude: c.longitude, notes: c.notes, penaltyExempt: c.penaltyExempt, vatExempt: c.vatExempt, flatRateAmount: c.flatRateAmount,
 });
 
 export default function ConsumerForm() {
@@ -57,6 +71,7 @@ function ConsumerFormBody({ consumer }: { consumer: ConsumerDetail | undefined }
   const save = useSaveConsumer(consumer?.id);
   const { data: classifications } = useClassifications();
   const { data: barangays } = useBarangays();
+  const { data: brands } = useMeterBrands();
   const [barangayId, setBarangayId] = useState<string | undefined>(consumer?.barangayId);
   const [zoneId, setZoneId] = useState<string | undefined>(consumer?.zoneId);
   const { data: zones } = useZones(barangayId);
@@ -93,7 +108,19 @@ function ConsumerFormBody({ consumer }: { consumer: ConsumerDetail | undefined }
       longitude: values.longitude ?? null,
       notes: values.notes || null,
       penaltyExempt: values.penaltyExempt,
+      vatExempt: values.vatExempt,
       flatRateAmount: values.flatRateAmount ?? null,
+      opening: !consumer && (values.meterNo || values.balance)
+        ? {
+            meterNo: values.meterNo || null,
+            brandId: values.brandId ?? null,
+            meterSize: values.meterSize || null,
+            lastReading: values.lastReading ?? null,
+            lastReadingDate: values.lastReadingDate ?? null,
+            balance: values.balance || null,
+            balanceDate: values.balanceDate ?? null,
+          }
+        : null,
     });
     await navigate({ to: "/consumers/$id", params: { id: result.id } });
   });
@@ -163,9 +190,37 @@ function ConsumerFormBody({ consumer }: { consumer: ConsumerDetail | undefined }
             <Col xs={24} md={6}><NumberField control={control} name="latitude" label="Latitude" min={-90} max={90} precision={6} step={0.0001} /></Col>
             <Col xs={24} md={6}><NumberField control={control} name="longitude" label="Longitude" min={-180} max={180} precision={6} step={0.0001} /></Col>
             <Col xs={24} md={12}><SwitchField control={control} name="penaltyExempt" label="Late-payment penalty" checkedLabel="Exempt" uncheckedLabel="Charged" hint="Exempt consumers are never charged a penalty." /></Col>
+            <Col xs={24} md={12}><SwitchField control={control} name="vatExempt" label="VAT" checkedLabel="Exempt" uncheckedLabel="Charged" hint="Every consumer is charged VAT unless exempt." /></Col>
             <Col xs={24} md={12}><NumberField control={control} name="flatRateAmount" label="Flat rate per month" min={0} precision={2} step={10} hint="For a consumer without a meter. Leave empty for a metered consumer: they are billed from readings." /></Col>
             <Col xs={24} md={12}><TextAreaField control={control} name="notes" label="Notes" rows={2} maxLength={1000} /></Col>
           </Row>
+
+          {!consumer && (
+            <>
+              <PermissionGate permission="waterworks:Meter:Edit">
+                <Divider titlePlacement="start">Meter and last reading</Divider>
+                <Typography.Paragraph type="secondary">For a consumer you already serve. Leave empty if they have no meter yet.</Typography.Paragraph>
+                <Row gutter={16}>
+                  <Col xs={24} md={6}><TextField control={control} name="meterNo" label="Meter number" maxLength={50} /></Col>
+                  <Col xs={24} md={6}>
+                    <SelectField control={control} name="brandId" label="Meter brand" allowClear placeholder="Choose"
+                      options={(brands ?? []).filter((b) => b.isActive).map((b) => ({ value: b.id, label: b.name }))}
+                      renderAdd={(choose) => <AddMeterBrand onCreated={choose} />} />
+                  </Col>
+                  <Col xs={24} md={4}><TextField control={control} name="meterSize" label="Meter size" maxLength={16} /></Col>
+                  <Col xs={24} md={4}><NumberField control={control} name="lastReading" label="Last reading" min={0} precision={3} /></Col>
+                  <Col xs={24} md={4}><DateField control={control} name="lastReadingDate" label="Last reading date" hint="Blank: today." /></Col>
+                </Row>
+              </PermissionGate>
+              <PermissionGate permission="waterworks:Data Import:Run">
+                <Divider titlePlacement="start">Opening balance</Divider>
+                <Row gutter={16}>
+                  <Col xs={24} md={6}><NumberField control={control} name="balance" label="Unpaid balance" precision={2} step={10} hint="Negative for an advance. No penalty is added to it." /></Col>
+                  <Col xs={24} md={6}><DateField control={control} name="balanceDate" label="Balance as of" /></Col>
+                </Row>
+              </PermissionGate>
+            </>
+          )}
 
           <div className="flex gap-2">
             <Button type="primary" htmlType="submit" loading={save.isPending || formState.isSubmitting}>Save</Button>

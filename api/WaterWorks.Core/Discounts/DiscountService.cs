@@ -29,8 +29,10 @@ public interface IDiscountService
 /// Discount types and who is enrolled. An enrollment needs the documents the type asks for and a renewal
 /// date; billing reads only approved enrollments whose dates cover the bill date.
 /// </summary>
-public sealed class DiscountService(WaterWorksContext db, ICurrentUser user, TimeProvider clock, IApprovalEngine approvals) : IDiscountService
+public sealed class DiscountService(IUnitOfWorkService uow, ICurrentUser user, TimeProvider clock, IApprovalEngine approvals) : IDiscountService
 {
+    private readonly WaterWorksContext db = uow.Context;
+
     private const int MaxPageSize = 100;
     private DateOnly Today => LocalClock.Today(clock);
 
@@ -58,9 +60,21 @@ public sealed class DiscountService(WaterWorksContext db, ICurrentUser user, Tim
         return (code, name, documents, LabelTemplate.Clean(request.LabelTemplate, LabelTemplate.DiscountTokens));
     }
 
-    public async Task<DiscountTypeDto> SaveTypeAsync(Guid? id, DiscountTypeRequest request, CancellationToken token)
+    /// <summary>Checks the request and writes it on the discount (all but the surcharges it waives). The import uses it too.</summary>
+    public static void Apply(DiscountType type, DiscountTypeRequest request)
     {
         var (code, name, documents, label) = Check(request);
+        type.Code = code; type.Name = name; type.Method = request.Method; type.Value = request.Value; type.MaxConsumption = request.MaxConsumption;
+        type.RequiredDocuments = documents.Count == 0 ? null : string.Join('\n', documents); type.ValidityMonths = request.ValidityMonths; type.IsActive = request.IsActive;
+        type.AppliesTo = request.AppliesTo; type.SortOrder = request.SortOrder; type.CanStack = request.CanStack; type.MaxAmountPerBill = request.MaxAmountPerBill;
+        type.LabelTemplate = label; type.EffectiveFrom = request.EffectiveFrom; type.EffectiveTo = request.EffectiveTo;
+        type.LegalBasis = Text.Optional(request.LegalBasis, "The legal basis", 200); type.RequiresIdNumber = request.RequiresIdNumber;
+        type.ConsumptionRule = request.ConsumptionRule;
+    }
+
+    public async Task<DiscountTypeDto> SaveTypeAsync(Guid? id, DiscountTypeRequest request, CancellationToken token)
+    {
+        var code = Check(request).Code;
 
         DiscountType type;
         if (id is null) { type = new DiscountType(); db.DiscountTypes.Add(type); }
@@ -69,17 +83,14 @@ public sealed class DiscountService(WaterWorksContext db, ICurrentUser user, Tim
         var waived = (request.WaivedSurchargeIds ?? []).Distinct().ToList();
         if (waived.Count > 0 && await db.Surcharges.CountAsync(s => waived.Contains(s.Id), token) != waived.Count) throw new RuleException("One of the surcharges this discount waives doesn't exist any more.");
 
+        if (await db.Surcharges.FirstOrDefaultAsync(s => s.IsVat && waived.Contains(s.Id), token) is { } vat) throw new RuleException($"A discount can't waive {vat.Name}. To exempt someone, mark that consumer VAT exempt.");
+
         if (await db.DiscountTypes.AnyAsync(t => t.Code == code && t.Id != type.Id, token)) throw new RuleException($"There is already a discount with the code {code}.");
 
-        type.Code = code; type.Name = name; type.Method = request.Method; type.Value = request.Value; type.MaxConsumption = request.MaxConsumption;
-        type.RequiredDocuments = documents.Count == 0 ? null : string.Join('\n', documents); type.ValidityMonths = request.ValidityMonths; type.IsActive = request.IsActive;
-        type.AppliesTo = request.AppliesTo; type.SortOrder = request.SortOrder; type.CanStack = request.CanStack; type.MaxAmountPerBill = request.MaxAmountPerBill;
-        type.LabelTemplate = label; type.EffectiveFrom = request.EffectiveFrom; type.EffectiveTo = request.EffectiveTo;
-        type.LegalBasis = Text.Optional(request.LegalBasis, "The legal basis", 200); type.RequiresIdNumber = request.RequiresIdNumber;
-        type.ConsumptionRule = request.ConsumptionRule;
+        Apply(type, request);
         foreach (var gone in type.Waivers.Where(w => !waived.Contains(w.SurchargeId)).ToList()) db.DiscountWaivers.Remove(gone);
         foreach (var add in waived.Where(sid => type.Waivers.All(w => w.SurchargeId != sid))) db.DiscountWaivers.Add(new DiscountWaiver { DiscountTypeId = type.Id, SurchargeId = add });
-        await db.SaveChangesAsync(token);
+        await uow.CommitChangesAsync("", token);
         return ToDto(await db.DiscountTypes.AsNoTracking().Include(t => t.Waivers).FirstAsync(t => t.Id == type.Id, token));
     }
 
@@ -98,10 +109,14 @@ public sealed class DiscountService(WaterWorksContext db, ICurrentUser user, Tim
             SortOrder = source.SortOrder, CanStack = source.CanStack, MaxAmountPerBill = source.MaxAmountPerBill, LabelTemplate = source.LabelTemplate,
             EffectiveFrom = source.EffectiveFrom, EffectiveTo = source.EffectiveTo, IsActive = false, ConsumptionRule = source.ConsumptionRule,
         };
-        db.DiscountTypes.Add(copy);
-        await db.SaveChangesAsync(token);
-        foreach (var w in source.Waivers) db.DiscountWaivers.Add(new DiscountWaiver { DiscountTypeId = copy.Id, SurchargeId = w.SurchargeId });
-        await db.SaveChangesAsync(token);
+        // The copy and what it waives go together: a copy without its waivers would discount differently.
+        await uow.InTransactionAsync(async () =>
+        {
+            db.DiscountTypes.Add(copy);
+            await uow.CommitChangesAsync("", token);
+            foreach (var w in source.Waivers) db.DiscountWaivers.Add(new DiscountWaiver { DiscountTypeId = copy.Id, SurchargeId = w.SurchargeId });
+            await uow.CommitChangesAsync("", token);
+        }, token);
         return ToDto(await db.DiscountTypes.AsNoTracking().Include(t => t.Waivers).FirstAsync(t => t.Id == copy.Id, token));
     }
 
@@ -167,7 +182,7 @@ public sealed class DiscountService(WaterWorksContext db, ICurrentUser user, Tim
         enrollment.Consumer = await db.Consumers.FirstAsync(c => c.Id == consumer.Id, token);
         enrollment.DiscountType = await db.DiscountTypes.FirstAsync(t => t.Id == type.Id, token);
         await approvals.StartAsync(ApprovalSubjects.From(enrollment), token);
-        await db.SaveChangesAsync(token);
+        await uow.CommitChangesAsync("", token);
         return await GetAsync(enrollment.Id, token);
     }
 
@@ -176,7 +191,7 @@ public sealed class DiscountService(WaterWorksContext db, ICurrentUser user, Tim
         var e = await LoadAsync(id, tracking: true, token);
         if (e.EnrollmentState is EnrollmentStatus.Rejected or EnrollmentStatus.Revoked) throw new RuleException("This enrollment is closed. Start a new one.");
         e.DocumentsReceived = Join(CleanDocuments(request.Documents));
-        await db.SaveChangesAsync(token);
+        await uow.CommitChangesAsync("", token);
         return ToDto(e);
     }
 
@@ -189,7 +204,7 @@ public sealed class DiscountService(WaterWorksContext db, ICurrentUser user, Tim
         await EnsureIdNotUsedAsync(e.DiscountTypeId, idNumber, e.Id, token);
         e.IdNumber = idNumber;
         e.BeneficiaryName = Text.Optional(request.BeneficiaryName, "The beneficiary", 200);
-        await db.SaveChangesAsync(token);
+        await uow.CommitChangesAsync("", token);
         return ToDto(e);
     }
 
@@ -207,13 +222,13 @@ public sealed class DiscountService(WaterWorksContext db, ICurrentUser user, Tim
         var result = await approvals.ApproveAsync(ApprovalSubjects.From(e), request.Note, token);
         if (!result.Final)
         {
-            await db.SaveChangesAsync(token);
+            await uow.CommitChangesAsync("", token);
             return await GetAsync(id, token);
         }
 
         e.ValidFrom = from; e.ValidTo = to;
         Decide(e, EnrollmentStatus.Approved, null);
-        await db.SaveChangesAsync(token);
+        await uow.CommitChangesAsync("", token);
         return ToDto(e);
     }
 
@@ -224,7 +239,7 @@ public sealed class DiscountService(WaterWorksContext db, ICurrentUser user, Tim
         var reason = Text.Required(request.Reason, "The reason", 500);
         await approvals.DeclineAsync(ApprovalSubjects.From(e), reason, token);
         Decide(e, EnrollmentStatus.Rejected, reason);
-        await db.SaveChangesAsync(token);
+        await uow.CommitChangesAsync("", token);
         return ToDto(e);
     }
 
@@ -233,7 +248,7 @@ public sealed class DiscountService(WaterWorksContext db, ICurrentUser user, Tim
         var e = await LoadAsync(id, tracking: true, token);
         if (e.EnrollmentState != EnrollmentStatus.Approved) throw new RuleException("Only an approved enrollment can be revoked.");
         Decide(e, EnrollmentStatus.Revoked, Text.Required(request.Reason, "The reason", 500));
-        await db.SaveChangesAsync(token);
+        await uow.CommitChangesAsync("", token);
         return ToDto(e);
     }
 
@@ -250,7 +265,7 @@ public sealed class DiscountService(WaterWorksContext db, ICurrentUser user, Tim
         if (current < Today) e.ValidFrom = Today; // a lapse is not covered retroactively
         e.ValidTo = to;
         Decide(e, EnrollmentStatus.Approved, null);
-        await db.SaveChangesAsync(token);
+        await uow.CommitChangesAsync("", token);
         return ToDto(e);
     }
 

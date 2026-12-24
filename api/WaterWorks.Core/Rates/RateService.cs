@@ -19,8 +19,10 @@ public interface IRateService
     Task<ResolvedRate> ResolveAsync(Guid consumerId, DateOnly date, CancellationToken token);
 }
 
-public sealed class RateService(WaterWorksContext db, TimeProvider clock) : IRateService
+public sealed class RateService(IUnitOfWorkService uow, TimeProvider clock) : IRateService
 {
+    private readonly WaterWorksContext db = uow.Context;
+
     private DateOnly Today => LocalClock.Today(clock);
 
     public async Task<IReadOnlyList<RateSetListItem>> ListAsync(CancellationToken token)
@@ -67,7 +69,7 @@ public sealed class RateService(WaterWorksContext db, TimeProvider clock) : IRat
         foreach (var old in set.Tiers.ToList()) db.RateTiers.Remove(old);
         set.Tiers = tiers;
         if (id is null) db.RateSets.Add(set);
-        await db.SaveChangesAsync(token);
+        await uow.CommitChangesAsync("", token);
         return await GetAsync(set.Id, token);
     }
 

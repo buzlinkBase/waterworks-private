@@ -8,16 +8,16 @@ using WaterWorks.Tests.TestSupport;
 
 namespace WaterWorks.Tests.Charges;
 
-/// <summary>Surcharges that follow the water charge (VAT, power per m³), discounts that waive them, and charges set for one consumer.</summary>
+/// <summary>Surcharges that follow the water charge (a percentage, power per m³), discounts that waive some of them, and charges set for one consumer.</summary>
 public class FlexibleChargesTests
 {
     // 20 m³ at 58.50 is 1,170.00, the water charge of the sample statement.
     private static readonly TariffTier[] Tiers = [new(null, 58.5m, 0m)];
-    private static readonly Guid Vat = Guid.Parse("11111111-0000-0000-0000-000000000001");
+    private static readonly Guid Fee = Guid.Parse("11111111-0000-0000-0000-000000000001");
 
-    private static SurchargeInput EVat(ChargeBase on = ChargeBase.Water) => new("E-VAT", 12m, SurchargeMethod.Percent, Id: Vat, Base: on);
-    private static DiscountInput Senior(decimal? max = null, bool waivesVat = true, DiscountConsumptionRule rule = DiscountConsumptionRule.OnlyIfBillAtMost, DiscountBase on = DiscountBase.WaterCharge) =>
-        new("Senior citizen", DiscountMethod.Percent, 5m, max, null, AppliesTo: on, ConsumptionRule: rule, Waives: waivesVat ? [Vat] : null);
+    private static SurchargeInput Environmental(ChargeBase on = ChargeBase.Water) => new("Environmental fee", 12m, SurchargeMethod.Percent, Id: Fee, Base: on);
+    private static DiscountInput Senior(decimal? max = null, bool waivesFee = true, DiscountConsumptionRule rule = DiscountConsumptionRule.OnlyIfBillAtMost, DiscountBase on = DiscountBase.WaterCharge) =>
+        new("Senior citizen", DiscountMethod.Percent, 5m, max, null, AppliesTo: on, ConsumptionRule: rule, Waives: waivesFee ? [Fee] : null);
 
     private static BillComputation Bill(decimal consumption, DiscountInput[]? discounts = null, SurchargeInput[]? surcharges = null, ConsumerChargeInput[]? charges = null, TariffTier[]? tiers = null) =>
         BillCalculator.Compute(new BillInput(consumption, RateMethod.WholeUsageBracket, tiers ?? Tiers, 0m, discounts, null, null, surcharges, charges));
@@ -25,10 +25,10 @@ public class FlexibleChargesTests
     // ── The calculation ────────────────────────────────────────────────────────────────────────────
 
     [Fact]
-    public void ASeniorWhoseDiscountWaivesVat_IsNotChargedVat_AndTheDiscountIsOnTheWaterChargeOnly()
+    public void ADiscountThatWaivesASurcharge_LeavesItOff_AndTheDiscountIsOnTheWaterChargeOnly()
     {
-        var senior = Bill(20m, [Senior()], [EVat()]);
-        var regular = Bill(20m, null, [EVat()]);
+        var senior = Bill(20m, [Senior()], [Environmental()]);
+        var regular = Bill(20m, null, [Environmental()]);
 
         senior.Lines.Select(l => (l.Kind, l.Amount)).Should().Equal((BillLineKind.Water, 1170m), (BillLineKind.Discount, -58.50m));
         senior.CurrentCharges.Should().Be(1111.50m);
@@ -37,9 +37,9 @@ public class FlexibleChargesTests
     }
 
     [Fact]
-    public void ADiscountThatDoesNotWaiveVat_LeavesTheVatLine()
+    public void ADiscountThatWaivesNothing_LeavesTheSurchargeLine()
     {
-        var bill = Bill(20m, [Senior(waivesVat: false)], [EVat()]);
+        var bill = Bill(20m, [Senior(waivesFee: false)], [Environmental()]);
 
         bill.Lines.Select(l => l.Kind).Should().Equal(BillLineKind.Water, BillLineKind.Discount, BillLineKind.Surcharge);
         bill.CurrentCharges.Should().Be(1170m - 58.50m + 140.40m);
@@ -48,9 +48,9 @@ public class FlexibleChargesTests
     [Fact]
     public void AWaiver_OnlyCountsWhenTheDiscountIsGivenOnThatBill()
     {
-        // 20 m³ is over this discount's 10 m³ limit, so it is not given and VAT is charged.
-        var over = Bill(20m, [Senior(max: 10m)], [EVat()]);
-        var within = Bill(8m, [Senior(max: 10m)], [EVat()]);
+        // 20 m³ is over this discount's 10 m³ limit, so it is not given and the fee is charged.
+        var over = Bill(20m, [Senior(max: 10m)], [Environmental()]);
+        var within = Bill(8m, [Senior(max: 10m)], [Environmental()]);
 
         over.Lines.Should().Contain(l => l.Kind == BillLineKind.Surcharge);
         within.Lines.Should().NotContain(l => l.Kind == BillLineKind.Surcharge);
@@ -61,8 +61,8 @@ public class FlexibleChargesTests
     {
         var discount = new DiscountInput("Promo", DiscountMethod.Percent, 10m, null, null);
 
-        var gross = Bill(20m, [discount], [EVat(ChargeBase.Water)]);
-        var net = Bill(20m, [discount], [EVat(ChargeBase.NetWater)]);
+        var gross = Bill(20m, [discount], [Environmental(ChargeBase.Water)]);
+        var net = Bill(20m, [discount], [Environmental(ChargeBase.NetWater)]);
 
         gross.Lines.Single(l => l.Kind == BillLineKind.Surcharge).Amount.Should().Be(140.40m);   // 12% of 1,170.00
         net.Lines.Single(l => l.Kind == BillLineKind.Surcharge).Amount.Should().Be(126.36m);     // 12% of 1,053.00
@@ -123,18 +123,18 @@ public class FlexibleChargesTests
     public async Task ADiscountType_KeepsTheSurchargesItWaives_AndCopiesThem_AndRefusesOnesThatDoNotExist()
     {
         await using var l = await Location.CreateAsync();
-        var surcharges = new SurchargeService(l.Db);
-        var vat = await surcharges.SaveAsync(null, new SurchargeRequest("E-VAT", 12m, null, true, SurchargeMethod.Percent), default);
+        var surcharges = new SurchargeService(l.Uow);
+        var fee = await surcharges.SaveAsync(null, new SurchargeRequest("Environmental fee", 12m, null, true, SurchargeMethod.Percent), default);
 
-        var saved = await l.Discounts.SaveTypeAsync(null, SeniorType([vat.Id]), default);
+        var saved = await l.Discounts.SaveTypeAsync(null, SeniorType([fee.Id]), default);
         var copy = await l.Discounts.CloneTypeAsync(saved.Id, default);
         var unknown = () => l.Discounts.SaveTypeAsync(saved.Id, SeniorType([Guid.NewGuid()]), default);
 
-        saved.WaivedSurchargeIds.Should().Equal(vat.Id);
-        copy.WaivedSurchargeIds.Should().Equal(vat.Id);
+        saved.WaivedSurchargeIds.Should().Equal(fee.Id);
+        copy.WaivedSurchargeIds.Should().Equal(fee.Id);
         await unknown.Should().ThrowAsync<RuleException>().WithMessage("*doesn't exist*");
         (await l.Discounts.SaveTypeAsync(saved.Id, SeniorType(), default)).WaivedSurchargeIds.Should().BeEmpty("saving without them stops waiving");
-        (await l.Discounts.GetTypesAsync(default)).Single(t => t.Id == copy.Id).WaivedSurchargeIds.Should().Equal(vat.Id);
+        (await l.Discounts.GetTypesAsync(default)).Single(t => t.Id == copy.Id).WaivedSurchargeIds.Should().Equal(fee.Id);
     }
 
     [Fact]
@@ -152,15 +152,15 @@ public class FlexibleChargesTests
     public async Task ASurcharge_CanBePerCubicMeter_OrOnTheWaterAfterDiscounts_AndIsCheckedForEach()
     {
         await using var l = await Location.CreateAsync();
-        var surcharges = new SurchargeService(l.Db);
+        var surcharges = new SurchargeService(l.Uow);
 
         var power = await surcharges.SaveAsync(null, new SurchargeRequest("Power cost", 0.75m, null, true, SurchargeMethod.PerCubicMeter), default);
-        var vat = await surcharges.SaveAsync(null, new SurchargeRequest("E-VAT", 12m, null, true, SurchargeMethod.Percent, Base: ChargeBase.NetWater), default);
+        var fee = await surcharges.SaveAsync(null, new SurchargeRequest("Environmental fee", 12m, null, true, SurchargeMethod.Percent, Base: ChargeBase.NetWater), default);
         var fixedOnNet = await surcharges.SaveAsync(null, new SurchargeRequest("Garbage", 25m, null, true, Base: ChargeBase.NetWater), default);
         var zero = () => surcharges.SaveAsync(null, new SurchargeRequest("Free", 0m, null, true, SurchargeMethod.PerCubicMeter), default);
 
         (power.Method, power.Amount).Should().Be((SurchargeMethod.PerCubicMeter, 0.75m));
-        vat.Base.Should().Be(ChargeBase.NetWater);
+        fee.Base.Should().Be(ChargeBase.NetWater);
         fixedOnNet.Base.Should().Be(ChargeBase.Water, "a base only matters for a percentage");
         await zero.Should().ThrowAsync<RuleException>();
     }
@@ -172,7 +172,7 @@ public class FlexibleChargesTests
     {
         await using var l = await Location.CreateAsync();
         var ana = await l.AddConsumerAsync("Ana Reyes", await l.AddRouteAsync());
-        var service = new ConsumerChargeService(l.Db);
+        var service = new ConsumerChargeService(l.Uow);
 
         var made = await service.SaveAsync(null, new ConsumerChargeRequest(ana.Id, " Installment: connection ", 250m, 6, new DateOnly(2026, 12, 1)), default);
         var book = await ConsumerChargeBook.LoadAsync(l.Db, [ana.Id], default);

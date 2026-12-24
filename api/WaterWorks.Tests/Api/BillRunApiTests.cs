@@ -82,7 +82,7 @@ public class BillRunApiTests : IClassFixture<ApiFactory>
 
         var run = await Ok(m.PostAsJsonAsync("/api/v1/billing/runs", new { billingPeriodId = periodId, scope = "Location" }));
         var runId = run.GetProperty("id").GetGuid();
-        (run.GetProperty("status").GetString(), run.GetProperty("drafts").GetInt32(), run.GetProperty("totalDue").GetDecimal()).Should().Be(("Draft", 1, 378m));
+        (run.GetProperty("status").GetString(), run.GetProperty("drafts").GetInt32(), run.GetProperty("totalDue").GetDecimal()).Should().Be(("Draft", 1, 423.36m), "378.00 of water and 12% E-VAT");
 
         var bills = await Ok(m.GetAsync($"/api/v1/billing/runs/{runId}/bills?page=1&pageSize=10"));
         bills.GetProperty("total").GetInt32().Should().Be(1);
@@ -94,12 +94,12 @@ public class BillRunApiTests : IClassFixture<ApiFactory>
         (await Ok(m.GetAsync($"/api/v1/billing/runs/{runId}/exceptions"))).GetArrayLength().Should().Be(0);
 
         var posted = await Ok(m.PostAsync($"/api/v1/billing/runs/{runId}/post", null));
-        (posted.GetProperty("posted").GetInt32(), posted.GetProperty("totalCharges").GetDecimal()).Should().Be((1, 378m));
+        (posted.GetProperty("posted").GetInt32(), posted.GetProperty("totalCharges").GetDecimal()).Should().Be((1, 423.36m));
         var afterPost = await Ok(m.GetAsync($"/api/v1/billing/runs/{runId}/bills"));
         afterPost.GetProperty("items")[0].GetProperty("billNumber").GetString().Should().Be("B-00000001");
 
         var consumer = await Ok(m.GetAsync($"/api/v1/consumers/{consumerId}"));
-        consumer.GetProperty("balance").GetDecimal().Should().Be(378m);
+        consumer.GetProperty("balance").GetDecimal().Should().Be(423.36m);
         consumer.GetProperty("ledger")[0].GetProperty("kind").GetString().Should().Be("Bill");
 
         (await Ok(m.PostAsync($"/api/v1/billing/runs/{runId}/release", null))).GetProperty("released").GetInt32().Should().Be(1);

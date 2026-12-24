@@ -20,6 +20,10 @@ public class LocationProfile : BaseEntity
     public DateTime? SetupStartedAt { get; set; }
     public DateTime? SetupCompletedAt { get; set; }
 
+    /// <summary>When the location declared its records moved in (null while the migration is going on), and who did.</summary>
+    public DateTime? MigrationCompletedAt { get; set; }
+    public string? MigrationCompletedBy { get; set; }
+
     /// <summary>The seed version applied, so a later release can add defaults to existing locations.</summary>
     public int SeedVersion { get; set; }
 

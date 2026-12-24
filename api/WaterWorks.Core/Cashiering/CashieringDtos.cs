@@ -3,7 +3,7 @@ using WaterWorks.Domain.Entities;
 
 namespace WaterWorks.Core.Cashiering;
 
-public sealed record ChannelDto(Guid Id, string Code, string Name, bool IsCash);
+public sealed record ChannelDto(Guid Id, string Code, string Name, bool IsCash, bool IsBiller);
 
 public sealed record ChannelTotal(Guid ChannelId, string Name, bool IsCash, int Count, decimal Amount);
 
@@ -34,7 +34,9 @@ public sealed record AllocationDto(string Description, decimal Amount);
 public sealed record PaymentDto(
     Guid Id, string ReceiptNumber, Guid ConsumerId, string AccountNo, string ConsumerName, string ChannelName, bool IsCash,
     DateOnly TransactionDate, decimal Amount, decimal AdvanceAmount, string? Reference, string? PayorName, string Status, string ReceivedBy,
-    DateTime ReceivedAt, IReadOnlyList<AllocationDto> Allocations, decimal? BalanceAfter, DateTime? ReversedAt, string? ReversalReason, bool Repeated);
+    DateTime ReceivedAt, IReadOnlyList<AllocationDto> Allocations, decimal? BalanceAfter, DateTime? ReversedAt, string? ReversalReason, bool Repeated,
+    /// <summary>Made through a payment app: its number is not an official receipt's.</summary>
+    bool IsBiller = false);
 
 public sealed record ReversePaymentRequest(string? Reason);
 

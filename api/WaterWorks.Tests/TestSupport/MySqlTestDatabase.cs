@@ -34,7 +34,7 @@ public sealed class MySqlTestDatabase : TestDatabase, IAsyncDisposable
     {
         var options = new DbContextOptionsBuilder<WaterWorksContext>()
             .UseWaterWorksMySql(_connection)
-            .AddInterceptors(new SoftDeleteInterceptor(), new ApplyTenantInterceptor(tenant))
+            .AddWaterWorksInterceptors(tenant)
             .Options;
         return new WaterWorksContext(options, tenant);
     }

@@ -82,7 +82,8 @@ public class ApiFactory : WebApplicationFactory<Program>
             services.RemoveAll(typeof(Microsoft.EntityFrameworkCore.Infrastructure.IDbContextOptionsConfiguration<WaterWorksContext>));
             services.AddDbContext<WaterWorksContext>((provider, options) => options
                 .UseInMemoryDatabase(_database)
-                .AddInterceptors(new SoftDeleteInterceptor(), new ApplyTenantInterceptor(provider.GetRequiredService<ITenantProvider>())));
+                .ConfigureWarnings(w => w.Ignore(Microsoft.EntityFrameworkCore.Diagnostics.InMemoryEventId.TransactionIgnoredWarning))
+                .AddWaterWorksInterceptors(provider.GetRequiredService<ITenantProvider>()));
 
             // The permission lookup asks Tenant Service: leave the claims exactly as the test gave them.
             services.RemoveAll<Microsoft.AspNetCore.Authentication.IClaimsTransformation>();

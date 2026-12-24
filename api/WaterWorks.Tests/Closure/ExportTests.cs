@@ -7,7 +7,7 @@ namespace WaterWorks.Tests.Closure;
 
 public class ExportTests
 {
-    private static ExportService Service(Location l) => new(l.Db, l.Consumers, l.Cashiering, new WaterWorks.Core.Aging.AgingService(l.Db, l.Time), l.Time);
+    private static ExportService Service(Location l) => new(l.Uow, l.Consumers, l.Cashiering, new WaterWorks.Core.Aging.AgingService(l.Uow, l.Time), l.Time);
 
     private static IXLWorksheet Open(ExportFile f) { using var s = new MemoryStream(f.Content); return new XLWorkbook(s).Worksheet(1); }
 

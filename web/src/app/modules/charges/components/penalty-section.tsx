@@ -5,6 +5,7 @@ import { FitTable } from "@onepunch/ui/components/fit-table/fit-table";
 import { Button } from "@onepunch/ui/components/button/button";
 import { PermissionGate } from "@onepunch/ui/components/permission-gate/permission-gate";
 import { IconAction } from "@onepunch/ui/components/icon-action/icon-action";
+import { ImportButton } from "@/app/modules/import/components/import-button";
 import { RowActions } from "@/shared/components/row-actions";
 import { ActiveTag } from "@/shared/components/active-tag";
 import { useCurrency } from "@/shared/hooks/use-currency";
@@ -40,7 +41,10 @@ export function PenaltySection() {
         <Typography.Paragraph type="secondary" className="!mb-0 max-w-2xl">
           {words.penalty} types the location charges when a bill is paid late. Each has its own name, amount, grace days and dates, and each is a line on the consumer's next bill. A consumer can be exempted on their own page.
         </Typography.Paragraph>
-        <PermissionGate permission={EDIT}><Button type="primary" icon={<PlusOutlined />} onClick={() => setEditing({ body: BLANK_PENALTY })}>New {words.penalty.toLowerCase()}</Button></PermissionGate>
+        <div className="flex shrink-0 gap-2">
+          <ImportButton kinds={["penalties"]} />
+          <PermissionGate permission={EDIT}><Button type="primary" icon={<PlusOutlined />} onClick={() => setEditing({ body: BLANK_PENALTY })}>New {words.penalty.toLowerCase()}</Button></PermissionGate>
+        </div>
       </div>
       <FitTable<Penalty> rowKey="id" size="small" loading={isLoading} dataSource={data ?? []} pagination={false}
         locale={{ emptyText: `No ${words.penalty.toLowerCase()} types. Late payments are not charged.` }}

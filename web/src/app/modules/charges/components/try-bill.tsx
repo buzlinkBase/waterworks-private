@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Alert, InputNumber, Select, Spin, Table, Typography } from "antd";
+import { Alert, Checkbox, InputNumber, Select, Spin, Table, Typography } from "antd";
 import { useQuery } from "@tanstack/react-query";
 import { useClassifications } from "@/app/modules/master-data/hooks/use-master-data-queries";
 import { useCurrency } from "@/shared/hooks/use-currency";
@@ -15,23 +15,27 @@ interface Props {
   draftSurcharge?: SurchargeRequest;
   /** Show the unpaid-amount box (penalties only). */
   withOverdue?: boolean;
+  /** Start from a consumer without discounts, with a box to add them. */
+  discountsOptional?: boolean;
 }
 
 /**
  * "Try a bill": the real bill calculation with the saved charges and the one being edited, so the manager sees
- * the lines and the total before saving. Discounts are tried as if the consumer held every active one.
+ * the lines and the total before saving. Discounts are tried as if the consumer held every active one:
+ * the bill then shows the one, or the ones that combine, that save the most.
  */
-export function TryBill({ editingId, draftPenalty, draftDiscount, draftSurcharge, withOverdue }: Props) {
+export function TryBill({ editingId, draftPenalty, draftDiscount, draftSurcharge, withOverdue, discountsOptional }: Props) {
   const currency = useCurrency();
   const { data: classifications } = useClassifications();
   const [classificationId, setClassificationId] = useState<string | undefined>();
   const [consumption, setConsumption] = useState<number>(21);
   const [overdue, setOverdue] = useState<number>(withOverdue ? 378 : 0);
+  const [withDiscounts, setWithDiscounts] = useState(!discountsOptional);
   const [meterSize, setMeterSize] = useState<string | undefined>();
   useEffect(() => { if (!classificationId && classifications?.length) setClassificationId((classifications.find((c) => /resid/i.test(c.name)) ?? classifications[0]).id); }, [classifications, classificationId]);
 
   const request: PreviewRequest | null = classificationId
-    ? { classificationId, consumption, date: null, overdueAmount: overdue, editingId, meterSize: meterSize ?? null, draftPenalty: draftPenalty ?? null, draftDiscount: draftDiscount ?? null, draftSurcharge: draftSurcharge ?? null }
+    ? { classificationId, consumption, date: null, overdueAmount: overdue, editingId, meterSize: meterSize ?? null, draftPenalty: draftPenalty ?? null, draftDiscount: draftDiscount ?? null, draftSurcharge: draftSurcharge ?? null, withoutDiscounts: !withDiscounts }
     : null;
   const { data, isFetching, error } = useQuery({
     queryKey: ["waterworks", "charges", "preview", request], queryFn: () => chargeApi.preview(request!), enabled: request !== null, retry: false, placeholderData: (previous) => previous,
@@ -57,6 +61,7 @@ export function TryBill({ editingId, draftPenalty, draftDiscount, draftSurcharge
             <InputNumber min={0} precision={2} value={overdue} onChange={(v) => setOverdue(v ?? 0)} />
           </label>
         )}
+        {discountsOptional && <Checkbox checked={withDiscounts} onChange={(e) => setWithDiscounts(e.target.checked)}>With the discounts</Checkbox>}
         {isFetching && <Spin size="small" />}
       </div>
       {error && <Alert type="warning" showIcon message={errorText(error)} />}

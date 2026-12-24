@@ -187,6 +187,7 @@ public class PaymentConfig : IEntityTypeConfiguration<Payment>
         b.HasIndex(x => new { x.TenantId, x.IdempotencyKey }).IsUnique();
         b.HasIndex(x => new { x.TenantId, x.ConsumerId });
         b.HasIndex(x => new { x.TenantId, x.CashSessionId });
+        b.HasIndex(x => new { x.TenantId, x.ImportBatchId });
         b.HasIndex(x => new { x.TenantId, x.TransactionDate });
     }
 }

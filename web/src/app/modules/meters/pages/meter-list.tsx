@@ -5,6 +5,7 @@ import { Link } from "@tanstack/react-router";
 import { z } from "zod";
 import { PermissionGate } from "@onepunch/ui/components/permission-gate/permission-gate";
 import { IconAction } from "@onepunch/ui/components/icon-action/icon-action";
+import { ImportButton } from "@/app/modules/import/components/import-button";
 import { RowActions } from "@/shared/components/row-actions";
 import { EditModal } from "@/shared/components/edit-modal";
 import { PageHeader } from "@/shared/components/page-header";
@@ -48,9 +49,12 @@ export default function MeterList() {
         title="Meters"
         subtitle="The meter stock and where each meter is. A meter goes on a consumer from that consumer's page."
         actions={
-          <PermissionGate permission="waterworks:Meter:Create">
-            <Button type="primary" icon={<PlusOutlined />} onClick={() => setEditing("new")}>Add meter</Button>
-          </PermissionGate>
+          <>
+            <ImportButton kinds={["meters"]} />
+            <PermissionGate permission="waterworks:Meter:Create">
+              <Button type="primary" icon={<PlusOutlined />} onClick={() => setEditing("new")}>Add meter</Button>
+            </PermissionGate>
+          </>
         }
       />
       <Card>

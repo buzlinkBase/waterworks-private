@@ -33,8 +33,10 @@ public interface IDisconnectionService
 /// other than the person who listed them, the work order, the cut (the consumer becomes Disconnected and is not billed),
 /// the request to reconnect (the fee is charged), and the reconnection once everything is paid.
 /// </summary>
-public sealed class DisconnectionService(WaterWorksContext db, INumberSeriesService numbers, ICurrentUser user, TimeProvider clock, IApprovalEngine approvals) : IDisconnectionService
+public sealed class DisconnectionService(IUnitOfWorkService uow, INumberSeriesService numbers, ICurrentUser user, TimeProvider clock, IApprovalEngine approvals) : IDisconnectionService
 {
+    private readonly WaterWorksContext db = uow.Context;
+
     private const int MaxPageSize = 100;
     private static readonly DisconnectionStatus[] InProgress =
         [DisconnectionStatus.Pending, DisconnectionStatus.Approved, DisconnectionStatus.Disconnected, DisconnectionStatus.Reconnecting];
@@ -64,7 +66,7 @@ public sealed class DisconnectionService(WaterWorksContext db, INumberSeriesServ
         await SetTextAsync(SettingKeys.DisconnectionNoDays, noDays ?? "", "Weekdays and dates on which service is not cut, comma separated (for example Sat, Sun, 2026-12-25).", token);
         await SetAsync(SettingKeys.DisconnectionMinAmount, request.MinAmount, "A consumer is listed for disconnection only when the overdue amount is at least this. 0 = any overdue amount.", token);
         await SetAsync(SettingKeys.ReconnectionFee, request.ReconnectionFee, "The fee charged when a disconnected consumer asks to be reconnected. 0 = none.", token);
-        await db.SaveChangesAsync(token);
+        await uow.CommitChangesAsync("", token);
         return await GetRulesAsync(token);
     }
 
@@ -177,7 +179,7 @@ public sealed class DisconnectionService(WaterWorksContext db, INumberSeriesServ
             order.Consumer = consumers[order.ConsumerId];
             await approvals.StartAsync(ApprovalSubjects.From(order), token);
         }
-        try { await db.SaveChangesAsync(token); }
+        try { await uow.CommitChangesAsync("", token); }
         catch (DbUpdateConcurrencyException) { throw new RuleException(NumberSeriesService.ConcurrencyMessage); }
 
         var ids = orders.Select(o => o.Id).ToList();
@@ -211,7 +213,7 @@ public sealed class DisconnectionService(WaterWorksContext db, INumberSeriesServ
         if (o.OrderState != DisconnectionStatus.Pending) throw new RuleException("Only a pending order can be approved.");
         var result = await approvals.ApproveAsync(ApprovalSubjects.From(o), note, token);
         if (result.Final) Decide(o, DisconnectionStatus.Approved, null);
-        await db.SaveChangesAsync(token);
+        await uow.CommitChangesAsync("", token);
         return await GetAsync(id, token);
     }
 
@@ -222,7 +224,7 @@ public sealed class DisconnectionService(WaterWorksContext db, INumberSeriesServ
         var reason = Text.Required(request.Reason, "The reason", 500);
         if (o.OrderState == DisconnectionStatus.Pending) await approvals.DeclineAsync(ApprovalSubjects.From(o), reason, token);
         Decide(o, DisconnectionStatus.Rejected, reason);
-        await db.SaveChangesAsync(token);
+        await uow.CommitChangesAsync("", token);
         return await GetAsync(id, token);
     }
 
@@ -233,7 +235,7 @@ public sealed class DisconnectionService(WaterWorksContext db, INumberSeriesServ
         if (o.RequestedByUserId != user.UserId) throw new RuleException("Only the person who listed the consumer can cancel the order.");
         o.OrderState = DisconnectionStatus.Cancelled;
         await approvals.CancelAsync(ApprovalType.Disconnection, o.Id, token);
-        await db.SaveChangesAsync(token);
+        await uow.CommitChangesAsync("", token);
         return await GetAsync(id, token);
     }
 
@@ -255,7 +257,7 @@ public sealed class DisconnectionService(WaterWorksContext db, INumberSeriesServ
         consumer.ConsumerState = ConsumerStatus.Disconnected;
         o.OrderState = DisconnectionStatus.Disconnected;
         o.DisconnectedOn = on; o.DisconnectedBy = user.Name ?? "Unknown"; o.FinalReading = request.FinalReading;
-        await db.SaveChangesAsync(token);
+        await uow.CommitChangesAsync("", token);
         return await GetAsync(id, token);
     }
 
@@ -278,7 +280,7 @@ public sealed class DisconnectionService(WaterWorksContext db, INumberSeriesServ
         o.ReconnectionFee = fee;
         o.ReconnectionRequestedBy = user.Name ?? "Unknown";
         o.OrderState = DisconnectionStatus.Reconnecting;
-        await db.SaveChangesAsync(token);
+        await uow.CommitChangesAsync("", token);
         return await GetAsync(id, token);
     }
 
@@ -295,7 +297,7 @@ public sealed class DisconnectionService(WaterWorksContext db, INumberSeriesServ
         consumer.ConsumerState = ConsumerStatus.Active;
         o.OrderState = DisconnectionStatus.Reconnected;
         o.ReconnectedOn = on; o.ReconnectedBy = user.Name ?? "Unknown";
-        await db.SaveChangesAsync(token);
+        await uow.CommitChangesAsync("", token);
         return await GetAsync(id, token);
     }
 

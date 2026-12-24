@@ -27,8 +27,8 @@ describe("canSeeNavItem", () => {
 
 describe("the menu", () => {
   it("finds the item for a page and its sub-pages", () => {
-    expect(findNavItem("/home")?.label).toBe("Home");
-    expect(findNavItem("/home/anything")?.label).toBe("Home");
+    expect(findNavItem("/consumers")?.label).toBe("Consumers");
+    expect(findNavItem("/consumers/new")?.label).toBe("Consumers");
     expect(findNavItem("/elsewhere")).toBeUndefined();
   });
 
@@ -56,8 +56,8 @@ describe("the menu's step-by-step order", () => {
     expect(at("/structure")).toBeLessThan(at("/rates"));
     expect(at("/rates")).toBeLessThan(at("/charges"));
     expect(at("/charges")).toBeLessThan(at("/periods"));
-    expect(at("/periods")).toBeLessThan(at("/import"));
-    expect(at("/import")).toBeLessThan(at("/readings/entry"));
+    expect(at("/periods")).toBeLessThan(at("/consumers"));
+    expect(at("/consumers")).toBeLessThan(at("/readings/entry"));
     expect(at("/readings/entry")).toBeLessThan(at("/billing/cycle"));
     expect(at("/billing/cycle")).toBeLessThan(at("/cashiering/counter"));
   });

@@ -15,21 +15,28 @@ public interface INumberSeriesService
     /// later one fails to save (see <see cref="ConcurrencyMessage"/>).
     /// </summary>
     Task<string> NextAsync(string code, CancellationToken token);
+
+    /// <summary>The next <paramref name="count"/> numbers, in order, for documents that are saved together.</summary>
+    Task<IReadOnlyList<string>> NextManyAsync(string code, int count, CancellationToken token);
 }
 
-public sealed class NumberSeriesService(WaterWorksContext db) : INumberSeriesService
+public sealed class NumberSeriesService(IUnitOfWorkService uow) : INumberSeriesService
 {
+    private readonly WaterWorksContext db = uow.Context;
+
     public const string ConcurrencyMessage = "Someone else took the next number at the same moment. Please try again.";
 
-    public async Task<string> NextAsync(string code, CancellationToken token)
+    public async Task<string> NextAsync(string code, CancellationToken token) => (await NextManyAsync(code, 1, token))[0];
+
+    public async Task<IReadOnlyList<string>> NextManyAsync(string code, int count, CancellationToken token)
     {
         var series = await db.NumberSeries.FirstOrDefaultAsync(x => x.Code == code, token) ?? await CreateKnownAsync(code, token)
             ?? throw new RuleException($"The number series '{code}' is not set up for this location. Set up the location first.");
 
-        var number = series.NextNumber;
-        series.NextNumber = number + 1;
+        var first = series.NextNumber;
+        series.NextNumber = first + count;
         series.ConcurrencyStamp = Guid.NewGuid();
-        return series.Prefix + number.ToString().PadLeft(series.Padding, '0');
+        return Enumerable.Range(0, count).Select(i => series.Prefix + (first + i).ToString().PadLeft(series.Padding, '0')).ToList();
     }
 
     /// <summary>A series that a later release added: the location gets it the first time it is needed, without a new setup.</summary>

@@ -41,7 +41,7 @@ public class ConfigurableChargesTests
     public async Task ASurcharge_IsValidatedByItsMethod_IsDatedAndCloned()
     {
         await using var l = await Location.CreateAsync();
-        var service = new SurchargeService(l.Db);
+        var service = new SurchargeService(l.Uow);
         foreach (var bad in new[] { new SurchargeRequest("Sewer", 0m, null, true, SurchargeMethod.Percent), new SurchargeRequest("Sewer", 101m, null, true, SurchargeMethod.Percent),
                      new SurchargeRequest("Sewer", 5m, null, true, SurchargeMethod.Percent, 20m, 10m), new SurchargeRequest("Sewer", 5m, null, true, EffectiveFrom: new DateOnly(2027, 2, 1), EffectiveTo: new DateOnly(2027, 1, 1)) })
             await ((Func<Task>)(() => service.SaveAsync(null, bad, default))).Should().ThrowAsync<RuleException>();
@@ -185,7 +185,7 @@ public class ConfigurableChargesTests
     public async Task TheLocationsWords_FallBackToTheDefaults_AndAreSaved()
     {
         await using var l = await Location.CreateAsync();
-        var service = new ChargesService(l.Db, l.Time);
+        var service = new ChargesService(l.Uow, l.Time);
         (await service.GetTerminologyAsync(default)).Should().Be(Terminology.Default);
 
         (await service.SaveTerminologyAsync(new("Late fee", "Concession", "Add-on"), default)).Should().Be(new Terminology("Late fee", "Concession", "Add-on"));
@@ -198,14 +198,14 @@ public class ConfigurableChargesTests
     public async Task ANewLocation_GetsTheStarterPresetsOnce_EachCouldBeSavedAsACharge_AndRemovingThemStaysRemoved()
     {
         await using var l = await Location.CreateAsync();
-        var service = new ChargePresetService(l.Db);
+        var service = new ChargePresetService(l.Uow);
         var presets = await service.ListAsync(default);
-        (presets.Penalties.Count, presets.Discounts.Count, presets.Surcharges.Count).Should().Be((3, 5, 4));
+        (presets.Penalties.Count, presets.Discounts.Count, presets.Surcharges.Count).Should().Be((3, 5, 3));
         (await service.ListAsync(default)).Penalties.Should().HaveCount(3, "listing again doesn't seed again");
 
         foreach (var p in presets.Penalties) await l.Penalties.SaveAsync(null, p.Values with { Name = $"{p.Values.Name} {p.Id}" }, default);
         foreach (var p in presets.Discounts) await l.Discounts.SaveTypeAsync(null, p.Values, default);
-        foreach (var p in presets.Surcharges) await new SurchargeService(l.Db).SaveAsync(null, p.Values, default);
+        foreach (var p in presets.Surcharges) await new SurchargeService(l.Uow).SaveAsync(null, p.Values, default);
 
         foreach (var p in presets.Penalties) await service.DeleteAsync(p.Id, default);
         foreach (var p in presets.Discounts) await service.DeleteAsync(p.Id, default);
@@ -221,7 +221,7 @@ public class ConfigurableChargesTests
     public async Task APreset_IsAddedChangedAndRemoved_ByTheLocation_AndMustBeSomethingThatCouldBeSaved()
     {
         await using var l = await Location.CreateAsync();
-        var service = new ChargePresetService(l.Db);
+        var service = new ChargePresetService(l.Uow);
         var made = await service.SaveAsync(null, new(ChargeKind.Penalty, "Quarterly fee", "5% each quarter", Values(Penalty("Quarterly fee", 5m)), 9), default);
         var preset = made.Penalties.Single(p => p.Title == "Quarterly fee");
         (preset.Description, preset.Values.Value, preset.SortOrder).Should().Be(("5% each quarter", 5m, 9));
@@ -245,8 +245,8 @@ public class ConfigurableChargesTests
     {
         await using var a = await Location.CreateAsync();
         await using var b = await Location.CreateAsync();
-        await new ChargePresetService(a.Db).SaveAsync(null, new(ChargeKind.Penalty, "Only in A", null, Values(Penalty("Only in A"))), default);
-        (await new ChargePresetService(b.Db).ListAsync(default)).Penalties.Should().NotContain(p => p.Title == "Only in A");
+        await new ChargePresetService(a.Uow).SaveAsync(null, new(ChargeKind.Penalty, "Only in A", null, Values(Penalty("Only in A"))), default);
+        (await new ChargePresetService(b.Uow).ListAsync(default)).Penalties.Should().NotContain(p => p.Title == "Only in A");
     }
 
     [Fact]
@@ -255,8 +255,8 @@ public class ConfigurableChargesTests
         var s = await PenaltyTests.SetUpAsync(none: true);
         await using var _ = s.L;
         var residential = (await s.L.ResidentialAsync()).Id;
-        await new SurchargeService(s.L.Db).SaveAsync(null, new SurchargeRequest("Garbage", 25m, null, true), default);
-        var charges = new ChargesService(s.L.Db, s.L.Time);
+        await new SurchargeService(s.L.Uow).SaveAsync(null, new SurchargeRequest("Garbage", 25m, null, true), default);
+        var charges = new ChargesService(s.L.Uow, s.L.Time);
 
         var preview = await charges.PreviewAsync(new(residential, 21m, new DateOnly(2027, 1, 8), 378m, null, Penalty("Late fee"), null, null), default);
         preview.Lines.Select(x => (x.Kind, x.Amount)).Should().Equal(("Water", 378m), ("Penalty", 37.80m), ("Surcharge", 25m));
@@ -274,7 +274,7 @@ public class ConfigurableChargesTests
         var residential = (await l.ResidentialAsync()).Id;
         await l.Rates.SaveAsync(null, new RateSetRequest("Res01", RateMethod.WholeUsageBracket, RateScope.Location, null, new DateOnly(2026, 1, 1), null, true,
             [new RateTierRequest(residential, "1/2", 10m, 0m, 150m), new RateTierRequest(residential, "1/2", null, 18m, 0m)]), default);
-        var charges = new ChargesService(l.Db, l.Time);
+        var charges = new ChargesService(l.Uow, l.Time);
 
         var preview = await charges.PreviewAsync(new(residential, 21m, null, 0m, null, null, null, null), default);
         (preview.MeterSize, preview.CurrentCharges).Should().Be(("1/2", 378m));

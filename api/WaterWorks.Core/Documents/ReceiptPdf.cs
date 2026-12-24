@@ -41,7 +41,7 @@ public static class ReceiptPdf
                 });
                 row.ConstantItem(140).AlignRight().Column(c =>
                 {
-                    c.Item().AlignRight().Text("OFFICIAL RECEIPT").FontSize(12).Bold();
+                    c.Item().AlignRight().Text(payment.IsBiller ? "PAYMENT RECEIPT" : "OFFICIAL RECEIPT").FontSize(12).Bold();
                     c.Item().AlignRight().Text($"No. {payment.ReceiptNumber}").FontSize(11).Bold();
                     c.Item().AlignRight().Text(payment.TransactionDate.ToString("MMM d, yyyy", System.Globalization.CultureInfo.InvariantCulture)).FontSize(8);
                 });
@@ -97,7 +97,7 @@ public static class ReceiptPdf
 
             column.Item().PaddingTop(10).Row(row =>
             {
-                row.RelativeItem().Text($"Received by {payment.ReceivedBy}").FontSize(8).FontColor(Colors.Grey.Darken2);
+                row.RelativeItem().Text($"{(payment.IsBiller ? "Posted" : "Received")} by {payment.ReceivedBy}").FontSize(8).FontColor(Colors.Grey.Darken2);
                 row.RelativeItem().AlignRight().Text("Authorized signature: ____________________").FontSize(8);
             });
 

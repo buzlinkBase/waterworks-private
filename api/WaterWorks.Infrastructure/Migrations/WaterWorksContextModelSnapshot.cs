@@ -1483,6 +1483,9 @@ namespace WaterWorks.Infrastructure.Migrations
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("datetime(6)");
 
+                    b.Property<bool>("VatExempt")
+                        .HasColumnType("tinyint(1)");
+
                     b.Property<Guid>("ZoneId")
                         .HasColumnType("char(36)");
 
@@ -2065,6 +2068,13 @@ namespace WaterWorks.Infrastructure.Migrations
                     b.Property<DateTime?>("DeletedAt")
                         .HasColumnType("datetime(6)");
 
+                    b.Property<DateTime?>("MigrationCompletedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("MigrationCompletedBy")
+                        .HasMaxLength(200)
+                        .HasColumnType("varchar(200)");
+
                     b.Property<int>("SeedVersion")
                         .HasColumnType("int");
 
@@ -2443,7 +2453,7 @@ namespace WaterWorks.Infrastructure.Migrations
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
 
-                    b.Property<Guid>("CashSessionId")
+                    b.Property<Guid?>("CashSessionId")
                         .HasColumnType("char(36)");
 
                     b.Property<Guid>("ChannelId")
@@ -2462,6 +2472,9 @@ namespace WaterWorks.Infrastructure.Migrations
                         .IsRequired()
                         .HasMaxLength(100)
                         .HasColumnType("varchar(100)");
+
+                    b.Property<Guid?>("ImportBatchId")
+                        .HasColumnType("char(36)");
 
                     b.Property<Guid>("LedgerEntryId")
                         .HasColumnType("char(36)");
@@ -2484,6 +2497,9 @@ namespace WaterWorks.Infrastructure.Migrations
                         .IsRequired()
                         .HasMaxLength(200)
                         .HasColumnType("varchar(200)");
+
+                    b.Property<Guid?>("ReceivedByUserId")
+                        .HasColumnType("char(36)");
 
                     b.Property<string>("Reference")
                         .HasMaxLength(100)
@@ -2531,6 +2547,8 @@ namespace WaterWorks.Infrastructure.Migrations
 
                     b.HasIndex("TenantId", "IdempotencyKey")
                         .IsUnique();
+
+                    b.HasIndex("TenantId", "ImportBatchId");
 
                     b.HasIndex("TenantId", "ReceiptNumber")
                         .IsUnique();
@@ -2606,6 +2624,9 @@ namespace WaterWorks.Infrastructure.Migrations
                         .HasColumnType("datetime(6)");
 
                     b.Property<bool>("IsActive")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<bool>("IsBiller")
                         .HasColumnType("tinyint(1)");
 
                     b.Property<bool>("IsCash")
@@ -3287,6 +3308,9 @@ namespace WaterWorks.Infrastructure.Migrations
                     b.Property<bool>("IsActive")
                         .HasColumnType("tinyint(1)");
 
+                    b.Property<bool>("IsVat")
+                        .HasColumnType("tinyint(1)");
+
                     b.Property<decimal?>("MaxAmount")
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
@@ -3657,8 +3681,7 @@ namespace WaterWorks.Infrastructure.Migrations
                     b.HasOne("WaterWorks.Domain.Entities.CashSession", "CashSession")
                         .WithMany()
                         .HasForeignKey("CashSessionId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("WaterWorks.Domain.Entities.PaymentChannel", "Channel")
                         .WithMany()

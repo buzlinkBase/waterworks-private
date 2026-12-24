@@ -16,8 +16,10 @@ public interface IChargesService
 }
 
 /// <summary>What the setup of charges needs beyond each kind's own list: the location's words, presets, and a try-out bill.</summary>
-public sealed class ChargesService(WaterWorksContext db, TimeProvider clock) : IChargesService
+public sealed class ChargesService(IUnitOfWorkService uow, TimeProvider clock) : IChargesService
 {
+    private readonly WaterWorksContext db = uow.Context;
+
     private const int MaxWord = 40;
 
     public async Task<Terminology> GetTerminologyAsync(CancellationToken token)
@@ -47,7 +49,7 @@ public sealed class ChargesService(WaterWorksContext db, TimeProvider clock) : I
             if (row is null) db.LocationSettings.Add(new LocationSetting { Key = key, Value = value, Description = "What this location calls this kind of charge." });
             else row.Value = value;
         }
-        await db.SaveChangesAsync(token);
+        await uow.CommitChangesAsync("", token);
         return await GetTerminologyAsync(token);
     }
 
@@ -85,7 +87,7 @@ public sealed class ChargesService(WaterWorksContext db, TimeProvider clock) : I
         }
 
         // Discounts: every active type in force, as if the consumer held them all, in the order billing takes them.
-        var types = await db.DiscountTypes.AsNoTracking().Include(t => t.Waivers).Where(t => t.IsActive && t.Id != request.EditingId).ToListAsync(token);
+        var types = await db.DiscountTypes.AsNoTracking().Include(t => t.Waivers).Where(t => !request.WithoutDiscounts && t.IsActive && t.Id != request.EditingId).ToListAsync(token);
         var discounts = types.Where(t => InWindow(t.EffectiveFrom, t.EffectiveTo, date))
             .Select(t => (t.SortOrder, t.Name, Input: new DiscountInput(t.Name, t.Method, t.Value, t.MaxConsumption, null, t.Code, t.AppliesTo, t.CanStack, t.MaxAmountPerBill, t.LabelTemplate, t.ConsumptionRule, t.Waivers.Select(w => w.SurchargeId).ToList()))).ToList();
         if (request.DraftDiscount is { } dd && InWindow(dd.EffectiveFrom, dd.EffectiveTo, date))

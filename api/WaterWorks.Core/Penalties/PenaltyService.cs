@@ -27,8 +27,10 @@ public interface IPenaltyService
 /// The location's late-payment penalties: any number of named types, each with its own amount, grace days, repeat
 /// rule, window and scope. None until the location adds and enables one.
 /// </summary>
-public sealed class PenaltyService(WaterWorksContext db) : IPenaltyService
+public sealed class PenaltyService(IUnitOfWorkService uow) : IPenaltyService
 {
+    private readonly WaterWorksContext db = uow.Context;
+
     public async Task<IReadOnlyList<PenaltyDto>> ListAsync(CancellationToken token) =>
         await db.PenaltyRules.AsNoTracking().OrderBy(r => r.SortOrder).ThenBy(r => r.Name)
             .Select(r => new PenaltyDto(r.Id, r.Name, r.IsEnabled, r.Method, r.Value, r.GraceDays, r.Recurrence, r.CapPercent, r.MinAmount, r.MaxAmount,
@@ -48,9 +50,19 @@ public sealed class PenaltyService(WaterWorksContext db) : IPenaltyService
         return (name, LabelTemplate.Clean(request.LabelTemplate, LabelTemplate.PenaltyTokens));
     }
 
-    public async Task<PenaltyDto> SaveAsync(Guid? id, PenaltyRequest request, CancellationToken token)
+    /// <summary>Checks the request and writes it on the penalty. The import uses it too.</summary>
+    public static void Apply(PenaltyRule rule, PenaltyRequest request)
     {
         var (name, label) = Check(request);
+        rule.Name = name; rule.IsEnabled = request.IsEnabled; rule.Method = request.Method; rule.Value = request.Value;
+        rule.GraceDays = request.GraceDays; rule.Recurrence = request.Recurrence; rule.CapPercent = request.CapPercent;
+        rule.MinAmount = request.MinAmount; rule.MaxAmount = request.MaxAmount; rule.ClassificationId = request.ClassificationId;
+        rule.EffectiveFrom = request.EffectiveFrom; rule.EffectiveTo = request.EffectiveTo; rule.LabelTemplate = label; rule.SortOrder = request.SortOrder;
+    }
+
+    public async Task<PenaltyDto> SaveAsync(Guid? id, PenaltyRequest request, CancellationToken token)
+    {
+        var name = Check(request).Name;
         if (request.ClassificationId is { } k && !await db.Classifications.AnyAsync(c => c.Id == k, token)) throw new RuleException("That classification doesn't exist.");
 
         PenaltyRule rule;
@@ -58,11 +70,8 @@ public sealed class PenaltyService(WaterWorksContext db) : IPenaltyService
         else rule = await db.PenaltyRules.FirstOrDefaultAsync(r => r.Id == id, token) ?? throw new NotFoundException("The penalty");
         if (await db.PenaltyRules.AnyAsync(r => r.Name == name && r.Id != rule.Id, token)) throw new RuleException($"There is already a penalty named {name}.");
 
-        rule.Name = name; rule.IsEnabled = request.IsEnabled; rule.Method = request.Method; rule.Value = request.Value;
-        rule.GraceDays = request.GraceDays; rule.Recurrence = request.Recurrence; rule.CapPercent = request.CapPercent;
-        rule.MinAmount = request.MinAmount; rule.MaxAmount = request.MaxAmount; rule.ClassificationId = request.ClassificationId;
-        rule.EffectiveFrom = request.EffectiveFrom; rule.EffectiveTo = request.EffectiveTo; rule.LabelTemplate = label; rule.SortOrder = request.SortOrder;
-        await db.SaveChangesAsync(token);
+        Apply(rule, request);
+        await uow.CommitChangesAsync("", token);
         return (await ListAsync(token)).First(r => r.Id == rule.Id);
     }
 
@@ -78,7 +87,7 @@ public sealed class PenaltyService(WaterWorksContext db) : IPenaltyService
             ClassificationId = source.ClassificationId, EffectiveFrom = source.EffectiveFrom, EffectiveTo = source.EffectiveTo, LabelTemplate = source.LabelTemplate, SortOrder = source.SortOrder,
         };
         db.PenaltyRules.Add(copy);
-        await db.SaveChangesAsync(token);
+        await uow.CommitChangesAsync("", token);
         return (await ListAsync(token)).First(r => r.Id == copy.Id);
     }
 }

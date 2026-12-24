@@ -55,5 +55,5 @@ export function describeDiscount(d: DiscountTypeRequest, currency: string, waive
   if (d.maxConsumption) parts.push(d.consumptionRule === "FirstCubicMetersOnly" ? `only on the first ${d.maxConsumption} m³` : `for bills up to ${d.maxConsumption} m³`);
   if (d.maxAmountPerBill) parts.push(`never more than ${formatMoney(d.maxAmountPerBill, currency)} a bill`);
   const waives = waivedNames?.length ? ` The consumer is not charged ${waivedNames.join(", ")}.` : d.waivedSurchargeIds?.length ? ` It also waives ${d.waivedSurchargeIds.length} surcharge${d.waivedSurchargeIds.length === 1 ? "" : "s"}.` : "";
-  return `${parts.join(", ")}. ${d.canStack ? "Can be combined with other discounts." : "Given alone: not combined with other discounts."}${waives}${d.requiresIdNumber ? " The ID number must be recorded." : ""}`;
+  return `${parts.join(", ")}. ${d.canStack ? "Can be combined with other discounts." : "Given alone: a consumer with other discounts gets whichever saves more."}${waives}${d.requiresIdNumber ? " The ID number must be recorded." : ""}`;
 }

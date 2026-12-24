@@ -83,12 +83,16 @@ export const SETUP_ARTICLES: HelpArticle[] = [
     paths: ["/charges"],
     sections: [
       {
-        heading: "Three kinds of charge",
+        heading: "Three kinds of charge, and E-VAT",
         steps: [
           { text: "Surcharges: add-on charges such as garbage or sewer. A fixed amount, or a percentage of the water charge with an optional minimum and maximum." },
           { text: "Penalties: late-payment charges on an overdue earlier bill. You can have several, each with its own name, percentage or fixed amount, grace days, how often it repeats, cap, dates and classification." },
           { text: "Discount types: senior citizen, PWD, solo parent, lifeline, or your own. Percent or fixed, a consumption limit, the documents needed, how long an approval lasts, and whether it combines with other discounts." },
         ],
+      },
+      {
+        heading: "E-VAT",
+        body: ["Every location starts with E-VAT, 12% of the water charge after discounts, on the bill of every consumer. Seniors and PWD pay it too, on their discounted charge.", "Change the rate, or turn it off if the location is VAT exempt, on the E-VAT tab. To leave one consumer out, edit that consumer and set VAT to Exempt: the bill then shows E-VAT (exempt) at 0.00."],
       },
       {
         heading: "Adding one",
@@ -99,7 +103,7 @@ export const SETUP_ARTICLES: HelpArticle[] = [
         ],
         tips: [
           "Turn a charge off instead of deleting it. Clone one to make a variation.",
-          "Discounts come off in the order you set. A discount that does not combine is given only when the consumer has no other discount.",
+          "Discounts come off in the order you set. A discount that does not combine, such as senior or PWD, is never added to another: the consumer gets whichever makes the lowest bill.",
           "Penalties are never discounted.",
         ],
       },
@@ -155,21 +159,44 @@ export const SETUP_ARTICLES: HelpArticle[] = [
   },
   {
     id: "setup-import",
-    title: "Importing your consumers",
+    title: "Importing from Excel and moving in",
     audience: "setup",
     chapter: "1 · Setup",
-    summary: "Load consumers, their meters and opening balances from a spreadsheet.",
-    permission: "waterworks:Data Import:Run",
-    paths: ["/import"],
+    summary: "Load your places, lists, meters, charges and consumers from Excel files, with their last readings and unpaid balances.",
+    purpose: ["Every import works the same way: download the template, fill it in, check it, fix what is wrong, load it. Nothing is saved until you load."],
+    paths: ["/import", "/migration"],
     sections: [
       {
-        heading: "Load them",
+        heading: "Any import",
         steps: [
-          { text: "Open Import and choose your spreadsheet.", link: { label: "Import", to: "/import" } },
-          { text: "Review what it found. Nothing is saved until you load it, and problems are listed row by row." },
-          { text: "Load it. Opening balances become the first line of each consumer's ledger." },
+          { text: "Open the page of what you want to load (Structure, Master data, Meters, Charges or Consumers) and press Import." },
+          { text: "Download the template. Its dropdowns hold your own setup." },
+          { text: "Choose the filled-in file and press Check the file." },
+          { text: "Correct the rows with problems on the screen and press Check again, or download only those rows, fix them in Excel and choose that file." },
+          { text: "Load it. You can also load only the rows without problems and come back to the rest." },
         ],
-        warning: "Set up the structure, classifications and rates first. The import needs the barangays, zones and routes to exist.",
+        tips: [
+          "Lists skip what is already there, so a longer version of the same file can be loaded again.",
+          "Rates are different: the file fills in the New rate set form, and you save it yourself.",
+        ],
+      },
+      {
+        heading: "Consumers, in three files",
+        steps: [
+          { text: "Consumer details adds the consumers. Choose the barangay first in the file, then the zone and route.", link: { label: "Consumer details", to: "/import/consumers" } },
+          { text: "Meters and last readings already lists everyone still without a meter. The last reading is where their first reading here starts from.", link: { label: "Meters and last readings", to: "/import/consumer-meters" } },
+          { text: "Unpaid balances lists everyone without a balance yet. Leave the row blank for those who owe nothing.", link: { label: "Unpaid balances", to: "/import/consumer-balances" } },
+          { text: "For one consumer at a time, use New consumer and fill in Beginning entry.", link: { label: "New consumer", to: "/consumers/new" } },
+        ],
+        tips: [
+          "Enter one total balance per consumer, with penalties already included: none are added to it. A negative amount is an advance.",
+          "An opening balance is entered once. Correct it with a debit or credit memo.",
+          "A file that already has everything on one sheet loads through Consumer details.",
+        ],
+      },
+      {
+        heading: "The Migration page",
+        body: ["Migration lists the steps in order and what is still missing. It stays at the top of the menu until the owner or a location manager declares the migration complete."],
       },
     ],
   },

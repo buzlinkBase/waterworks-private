@@ -20,9 +20,7 @@ import {
   EditOutlined,
   FileSearchOutlined,
   DatabaseOutlined,
-  HomeOutlined,
   TeamOutlined,
-  UploadOutlined,
   ToolOutlined,
   PhoneOutlined,
   ScheduleOutlined,
@@ -30,13 +28,11 @@ import {
 import { APPROVE_PERMISSIONS } from "@/app/modules/approvals/models/approval.model";
 import type { FeatureKey } from "@onepunch/core/constants/entitlement-keys.const";
 
-/** A page that is also a step of getting a location running: the Home checklist and "Next step" read these. */
+/** A page that is also a step of getting a location running: "Next step" reads these. */
 export interface NavGuide {
-  /** The step's name on the Home checklist. */
+  /** The step's name. */
   title: string;
   description: string;
-  /** The setup checklist entry (from the API) that says whether the step is done. */
-  checklistKey?: string;
 }
 
 export interface NavItem {
@@ -62,16 +58,17 @@ export interface NavGroup {
 
 /**
  * Water Works' menu, in the order a location is set up and run: set up, bring in the consumers, read, bill, take
- * payments, follow up, report. The groups are numbered and so are the pages that are steps (see `guide`); the Home
- * checklist and the "Next step" button read this same list, so they can never disagree with the menu. Permission
+ * payments, follow up, report. The groups are numbered and so are the pages that are steps (see `guide`); the
+ * "Next step" button reads this same list, so it can never disagree with the menu. Permission
  * codes are the catalog's (`waterworks:Feature:Action`, see WaterWorksPermissionCatalog in TenantApi).
  */
 export const WATERWORKS_NAV: NavGroup[] = [
   {
-    label: "Home",
+    label: "Start",
     flat: true,
     items: [
-      { label: "Home", path: "/home", icon: createElement(HomeOutlined) },
+      // Listed only until the migration is declared complete (see main-layout).
+      { label: "Migration", path: "/migration", icon: createElement(SwapOutlined), permission: ["waterworks:Data Import:Run", "waterworks:Location Settings:View"] },
       { label: "Dashboard", path: "/dashboard", icon: createElement(DashboardOutlined), permission: ["waterworks:Water Reports:View"] },
     ],
   },
@@ -80,15 +77,15 @@ export const WATERWORKS_NAV: NavGroup[] = [
     icon: createElement(DatabaseOutlined),
     items: [
       { label: "Structure", path: "/structure", icon: createElement(ApartmentOutlined), permission: ["waterworks:Structure:View"],
-        guide: { title: "Set up the places", description: "Add your barangays, zones and the routes meter readers walk.", checklistKey: "structure" } },
+        guide: { title: "Set up the places", description: "Add your barangays, zones and the routes meter readers walk." } },
       { label: "Master data", path: "/master-data", icon: createElement(DatabaseOutlined), permission: ["waterworks:Master Data:View"],
         guide: { title: "Check the lists", description: "Consumer classifications and meter brands. Rates will be set per classification." } },
       { label: "Rates", path: "/rates", icon: createElement(DollarOutlined), permission: ["waterworks:Rates:View"],
-        guide: { title: "Set the rates", description: "The tariff per classification, from the date it takes effect. Try it with a consumption before the first bill.", checklistKey: "rates" } },
+        guide: { title: "Set the rates", description: "The tariff per classification, from the date it takes effect. Try it with a consumption before the first bill." } },
       { label: "Charges", path: "/charges", icon: createElement(PercentageOutlined), permission: ["waterworks:Rates:View", "waterworks:Location Settings:View", "waterworks:Discount:View"],
-        guide: { title: "Set the charges (optional)", description: "Add-on charges, late-payment penalties and discount types. Name them your way and try a bill before saving.", checklistKey: "charges" } },
+        guide: { title: "Set the charges (optional)", description: "Add-on charges, late-payment penalties and discount types. Name them your way and try a bill before saving." } },
       { label: "Billing periods", path: "/periods", icon: createElement(CalendarOutlined), permission: ["waterworks:Billing Schedule:View"],
-        guide: { title: "Plan the month", description: "Add the billing period and set the reading, bill, due and penalty dates of each zone.", checklistKey: "periods" } },
+        guide: { title: "Plan the month", description: "Add the billing period and set the reading, bill, due and penalty dates of each zone." } },
       { label: "Bill layout", path: "/billing/layout", icon: createElement(AuditOutlined), permission: ["waterworks:Location Settings:View"],
         guide: { title: "Choose what the bill says", description: "The header and footer lines printed on every bill." } },
       { label: "Approval workflows", path: "/approvals/workflows", icon: createElement(ToolOutlined), permission: ["waterworks:Location Settings:View"] },
@@ -98,13 +95,11 @@ export const WATERWORKS_NAV: NavGroup[] = [
     label: "2 · Consumers",
     icon: createElement(TeamOutlined),
     items: [
-      { label: "Import", path: "/import", icon: createElement(UploadOutlined), permission: ["waterworks:Data Import:Run"],
-        guide: { title: "Bring in your consumers", description: "Import them with their meters and opening balances from a spreadsheet.", checklistKey: "consumers" } },
       { label: "Consumers", path: "/consumers", icon: createElement(TeamOutlined), permission: ["waterworks:Consumer:View"],
-        guide: { title: "Look them over", description: "Search the consumers, open one to see its meter and ledger." } },
+        guide: { title: "Bring in your consumers", description: "Import them, then their last readings and unpaid balances, and look them over." } },
       { label: "Meters", path: "/meters", icon: createElement(DashboardOutlined), permission: ["waterworks:Meter:View"] },
       { label: "New connections", path: "/applications", icon: createElement(PhoneOutlined), permission: ["waterworks:Service Application:View"],
-        guide: { title: "Connection fees (optional)", description: "Fees and deposits charged to new connections.", checklistKey: "fees" } },
+        guide: { title: "Connection fees (optional)", description: "Fees and deposits charged to new connections." } },
       { label: "Discount enrollments", path: "/discounts", icon: createElement(PercentageOutlined), permission: ["waterworks:Discount:View"] },
     ],
   },
@@ -145,7 +140,7 @@ export const WATERWORKS_NAV: NavGroup[] = [
     items: [
       { label: "Aging", path: "/aging", icon: createElement(HourglassOutlined), permission: ["waterworks:Ledger:View"] },
       { label: "Disconnection", path: "/disconnections", icon: createElement(ScheduleOutlined), permission: ["waterworks:Disconnection:View"],
-        guide: { title: "Disconnection rules (optional)", description: "Notice period, no-disconnect days and the reconnection fee.", checklistKey: "disconnection" } },
+        guide: { title: "Disconnection rules (optional)", description: "Notice period, no-disconnect days and the reconnection fee." } },
     ],
   },
   {

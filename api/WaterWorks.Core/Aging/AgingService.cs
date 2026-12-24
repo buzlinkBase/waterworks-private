@@ -23,8 +23,10 @@ public interface IAgingService
 /// Who owes, split by how long the charge has been open. Charges are aged from the ledger date with the same
 /// oldest-first payment rule the cashier uses. The bucket boundaries are a setting (days, default 30, 60, 90).
 /// </summary>
-public sealed class AgingService(WaterWorksContext db, TimeProvider clock) : IAgingService
+public sealed class AgingService(IUnitOfWorkService uow, TimeProvider clock) : IAgingService
 {
+    private readonly WaterWorksContext db = uow.Context;
+
     public const string Default = "30,60,90";
 
     public async Task<AgingBucketsDto> GetBucketsAsync(CancellationToken token)
@@ -40,7 +42,7 @@ public sealed class AgingService(WaterWorksContext db, TimeProvider clock) : IAg
         var setting = await db.LocationSettings.FirstOrDefaultAsync(s => s.Key == SettingKeys.AgingBuckets, token);
         if (setting is null) db.LocationSettings.Add(new LocationSetting { Key = SettingKeys.AgingBuckets, Value = text, Description = "Days that split the aging report into buckets, comma separated." });
         else setting.Value = text;
-        await db.SaveChangesAsync(token);
+        await uow.CommitChangesAsync("", token);
         return new AgingBucketsDto(text);
     }
 

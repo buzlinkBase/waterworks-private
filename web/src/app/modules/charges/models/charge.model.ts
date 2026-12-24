@@ -19,7 +19,8 @@ export interface SurchargeRequest {
   name: string; method: SurchargeMethod; amount: number; minAmount: number | null; maxAmount: number | null; classificationId: string | null;
   effectiveFrom: string | null; effectiveTo: string | null; sortOrder: number; isActive: boolean; base: ChargeBase;
 }
-export interface Surcharge extends SurchargeRequest { id: string; classificationName: string | null }
+/** `isVat`: the location's VAT, charged to every consumer who isn't VAT exempt. */
+export interface Surcharge extends SurchargeRequest { id: string; classificationName: string | null; isVat: boolean }
 
 export interface DiscountTypeRequest {
   code: string; name: string; method: DiscountMethod; value: number; maxConsumption: number | null; requiredDocuments: string[]; validityMonths: number; isActive: boolean;
@@ -42,6 +43,8 @@ export interface PreviewRequest {
   meterSize?: string | null;
   classificationId: string; consumption: number; date: string | null; overdueAmount: number; editingId: string | null;
   draftPenalty: PenaltyRequest | null; draftDiscount: DiscountTypeRequest | null; draftSurcharge: SurchargeRequest | null;
+  /** Try the bill of a consumer without any discount, instead of one holding them all. */
+  withoutDiscounts?: boolean;
 }
 export interface PreviewLine { kind: string; description: string; amount: number }
 export interface Preview { lines: PreviewLine[]; currentCharges: number; rateName: string; meterSize: string | null; sizes: string[] }

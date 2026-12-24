@@ -35,6 +35,13 @@ public sealed record ExceptionDto(Guid ConsumerId, string AccountNo, string Cons
 public sealed record PostResult(int Posted, decimal TotalCharges, decimal TotalDue);
 public sealed record ReleaseResult(int Released);
 
+/// <param name="Reason">Why, for the ledger. Needed once any bill was posted.</param>
+public sealed record RemoveRunRequest(string? Reason);
+
+/// <param name="Kept">Bills something was already done on, so they stay, and the run with them.</param>
+public sealed record RemoveRunResult(int Removed, bool RunRemoved, IReadOnlyList<KeptBill> Kept);
+public sealed record KeptBill(string AccountNo, string ConsumerName, string BillNumber, string Reason);
+
 /// <summary>How far each zone is through the month: schedule, readings, review, bills.</summary>
 public sealed record BoardZoneRow(
     Guid ZoneId, string ZoneName, string BarangayName, bool HasSchedule, DateOnly? ReadingFrom, DateOnly? ReadingTo, DateOnly? BillDate,

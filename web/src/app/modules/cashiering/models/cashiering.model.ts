@@ -1,6 +1,10 @@
 import type { PagedResult } from "@/shared/models/paged-result.model";
 
-export interface Channel { id: string; code: string; name: string; isCash: boolean }
+export interface Channel {
+  id: string; code: string; name: string; isCash: boolean;
+  /** A payment app: its payments are uploaded, not received at the counter. */
+  isBiller: boolean;
+}
 export interface ChannelTotal { channelId: string; name: string; isCash: boolean; count: number; amount: number }
 
 export interface Session {
@@ -23,7 +27,7 @@ export interface Payment {
   id: string; receiptNumber: string; consumerId: string; accountNo: string; consumerName: string; channelName: string; isCash: boolean;
   transactionDate: string; amount: number; advanceAmount: number; reference: string | null; payorName: string | null; status: "Posted" | "Reversed";
   receivedBy: string; receivedAt: string; allocations: { description: string; amount: number }[]; balanceAfter: number | null;
-  reversedAt: string | null; reversalReason: string | null; repeated: boolean;
+  reversedAt: string | null; reversalReason: string | null; repeated: boolean; isBiller: boolean;
 }
 
 export interface PaymentQuery { from?: string; to?: string; channelId?: string; search?: string; state?: "Posted" | "Reversed"; page: number; pageSize: number }

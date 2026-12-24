@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Alert, Card, Checkbox, Col, Input, Popconfirm, Row, Select, Spin, Statistic, Tabs, Tag, notification } from "antd";
-import { ArrowRightOutlined, CalendarOutlined, FileExcelOutlined, PrinterOutlined, ReloadOutlined } from "@ant-design/icons";
+import { ArrowRightOutlined, CalendarOutlined, DeleteOutlined, FileExcelOutlined, PrinterOutlined, ReloadOutlined } from "@ant-design/icons";
 import { useNavigate, useParams } from "@tanstack/react-router";
 import { Button } from "@onepunch/ui/components/button/button";
 import { PermissionGate } from "@onepunch/ui/components/permission-gate/permission-gate";
@@ -10,6 +10,8 @@ import { useCurrency } from "@/shared/hooks/use-currency";
 import { formatMoney, formatReading } from "@/shared/utils/format";
 import { openFile } from "@/shared/utils/open-file";
 import { BillDrawer } from "../components/bill-drawer";
+import { RemoveBillModal, type RemovableBill } from "../components/remove-bill-modal";
+import { RemoveRunModal } from "../components/remove-run-modal";
 import { EXCEPTION_LABEL, SCOPE_LABEL, STATUS_COLOR, WARNING_COLOR } from "../constants/label.const";
 import { useGenerate, usePost, useRelease, useRun, useRunBills, useRunExceptions } from "../hooks/use-billing-queries";
 import type { BillException, BillListItem, BillQuery, BillState } from "../models/billing.model";
@@ -27,6 +29,8 @@ export default function BillRun() {
   const generate = useGenerate();
   const post = usePost();
   const release = useRelease();
+  const [removing, setRemoving] = useState(false);
+  const [removingBill, setRemovingBill] = useState<RemovableBill | null>(null);
   const [openBill, setOpenBill] = useState<string | null>(null);
 
   if (isLoading) return <div className="flex h-64 items-center justify-center"><Spin /></div>;
@@ -44,7 +48,11 @@ export default function BillRun() {
           <>
             <PermissionGate permission="waterworks:Bill Run:Run">
               <Button icon={<ReloadOutlined />} loading={generate.isPending}
-                onClick={async () => { await generate.mutateAsync({ billingPeriodId: run.periodId, scope: run.scope, scopeId: run.scopeId }); notification.success({ message: "The bills were made again." }); }}>
+                onClick={async () => {
+                  const r = await generate.mutateAsync({ billingPeriodId: run.periodId, scope: run.scope, scopeId: run.scopeId });
+                  if (r.drafts > 0 || r.posted + r.released === 0) notification.success({ message: "The bills were made again." });
+                  else notification.info({ message: "Nothing to make again", description: "Every bill here is already posted, so none changed. To bill this again from the start, use Remove run first." });
+                }}>
                 Make again
               </Button>
             </PermissionGate>
@@ -69,9 +77,13 @@ export default function BillRun() {
                 <Button disabled={run.posted === 0} loading={release.isPending}>Release</Button>
               </Popconfirm>
             </PermissionGate>
+            <PermissionGate permission="waterworks:Bill Run:Post">
+              <Button danger icon={<DeleteOutlined />} onClick={() => setRemoving(true)}>Remove run</Button>
+            </PermissionGate>
           </>
         }
       />
+      <RemoveRunModal run={run} open={removing} onClose={() => setRemoving(false)} />
 
       {run.drafts > 0 && (
         <Alert className="mb-4" type="info" showIcon
@@ -119,6 +131,17 @@ export default function BillRun() {
                       { title: "Total due", dataIndex: "totalDue", align: "right", render: (v: number) => <strong>{formatMoney(v, currency)}</strong> },
                       { title: "Check", dataIndex: "warnings", render: (w: string[]) => w.map((x) => <Tag key={x} color={WARNING_COLOR[x]}>{x}</Tag>) },
                       { title: "Status", dataIndex: "state", width: 100, render: (v: BillState) => <Tag color={v === "Draft" ? "blue" : v === "Posted" ? "green" : "default"}>{v}</Tag> },
+                      {
+                        title: "", key: "remove", width: 56,
+                        // The row opens the bill, so a click here must not reach it.
+                        render: (_, b) => (
+                          <span onClick={(e) => e.stopPropagation()}>
+                            <PermissionGate permission="waterworks:Bill Run:Post">
+                              <IconAction title="Remove bill" danger icon={<DeleteOutlined />} onClick={() => setRemovingBill(b)} />
+                            </PermissionGate>
+                          </span>
+                        ),
+                      },
                     ]}
                   />
                 </>
@@ -153,7 +176,8 @@ export default function BillRun() {
           ]}
         />
       </Card>
-      <BillDrawer billId={openBill} onClose={() => setOpenBill(null)} />
+      <BillDrawer billId={openBill} onClose={() => setOpenBill(null)} onRemove={(b) => { setOpenBill(null); setRemovingBill(b); }} />
+      {removingBill && <RemoveBillModal key={removingBill.id} bill={removingBill} onClose={() => setRemovingBill(null)} />}
     </>
   );
 }

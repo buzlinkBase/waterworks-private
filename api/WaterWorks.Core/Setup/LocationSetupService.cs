@@ -22,11 +22,13 @@ public interface ILocationSetupService
 }
 
 public sealed class LocationSetupService(
-    WaterWorksContext db,
+    IUnitOfWorkService uow,
     ITenantProvider tenant,
     TimeProvider clock,
     ILogger<LocationSetupService> logger) : ILocationSetupService
 {
+    private readonly WaterWorksContext db = uow.Context;
+
     /// <summary>A run that has shown no sign of life for this long is taken over rather than waited for.</summary>
     internal static readonly TimeSpan StaleAfter = TimeSpan.FromMinutes(5);
 
@@ -63,21 +65,21 @@ public sealed class LocationSetupService(
 
         try
         {
-            await db.SaveChangesAsync(token);
+            await uow.CommitChangesAsync("", token);
 
             foreach (var step in LocationSetupSteps.All)
             {
                 profile.SetupStep = step;
                 await RunStepAsync(step, token);
                 profile.SetupStartedAt = clock.GetUtcNow().UtcDateTime; // sign of life, so a slow run isn't taken over
-                await db.SaveChangesAsync(token);
+                await uow.CommitChangesAsync("", token);
             }
 
             profile.SetupStep = LocationSetupSteps.Done;
             profile.SetupState = LocationSetupState.Completed;
             profile.SetupCompletedAt = clock.GetUtcNow().UtcDateTime;
             profile.SeedVersion = SeedDefaults.Version;
-            await db.SaveChangesAsync(token);
+            await uow.CommitChangesAsync("", token);
             logger.LogInformation("Water Works set up for location {TenantId}", tenantId);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -110,24 +112,33 @@ public sealed class LocationSetupService(
         profile.SetupStep = step;
         var message = ex.GetBaseException().Message;
         profile.SetupError = message.Length > 900 ? message[..900] : message;
-        await db.SaveChangesAsync(token);
+        await uow.CommitChangesAsync("", token);
     }
 
     private Task RunStepAsync(string step, CancellationToken token) => step switch
     {
         LocationSetupSteps.Profile => Task.CompletedTask, // the profile row itself, saved above
-        LocationSetupSteps.Settings => SeedSettingsAsync(token),
+        LocationSetupSteps.Settings => SeedSettingsAndVatAsync(token),
         LocationSetupSteps.Classifications => SeedClassificationsAsync(token),
         LocationSetupSteps.NumberSeries => SeedNumberSeriesAsync(token),
         LocationSetupSteps.PaymentChannels => SeedPaymentChannelsAsync(token),
         _ => throw new InvalidOperationException($"Unknown setup step '{step}'."),
     };
 
-    private async Task SeedSettingsAsync(CancellationToken token)
+    private async Task SeedSettingsAndVatAsync(CancellationToken token)
     {
+        await SeedVatAsync(token);
         var have = await db.LocationSettings.Select(x => x.Key).ToListAsync(token);
         foreach (var (key, value, description) in SeedDefaults.Settings.Where(s => !have.Contains(s.Key)))
             db.LocationSettings.Add(new LocationSetting { Key = key, Value = value, Description = description });
+    }
+
+    // Locations set up before VAT was a default were given theirs by the VatOnEveryBill migration.
+    private async Task SeedVatAsync(CancellationToken token)
+    {
+        if (await db.Surcharges.AnyAsync(s => s.IsVat, token)) return;
+        if (await db.Surcharges.FirstOrDefaultAsync(s => s.Name == SeedDefaults.VatName, token) is { } own) { own.IsVat = true; own.ClassificationId = null; return; }
+        db.Surcharges.Add(new Surcharge { Name = SeedDefaults.VatName, Method = SurchargeMethod.Percent, Amount = SeedDefaults.VatPercent, Base = ChargeBase.NetWater, IsVat = true });
     }
 
     private async Task SeedClassificationsAsync(CancellationToken token)
@@ -149,8 +160,8 @@ public sealed class LocationSetupService(
     {
         var have = await db.PaymentChannels.Select(x => x.Code).ToListAsync(token);
         var order = have.Count;
-        foreach (var (code, name, isCash) in SeedDefaults.PaymentChannels.Where(c => !have.Contains(c.Code)))
-            db.PaymentChannels.Add(new PaymentChannel { Code = code, Name = name, IsCash = isCash, SortOrder = ++order });
+        foreach (var (code, name, isCash, isBiller) in SeedDefaults.PaymentChannels.Where(c => !have.Contains(c.Code)))
+            db.PaymentChannels.Add(new PaymentChannel { Code = code, Name = name, IsCash = isCash, IsBiller = isBiller, SortOrder = ++order });
     }
 
     private static LocationStatus ToStatus(LocationProfile p) => new(

@@ -21,6 +21,7 @@ public static class SeedDefaults
     [
         (NumberSeriesCodes.Account, "Account number", string.Empty, 6),
         (NumberSeriesCodes.OfficialReceipt, "Official receipt", string.Empty, 8),
+        (NumberSeriesCodes.ElectronicPayment, "Payment app payment", "EP-", 6),
         (NumberSeriesCodes.Bill, "Bill number", "B-", 8),
         (NumberSeriesCodes.CreditMemo, "Credit memo", "CM-", 6),
         (NumberSeriesCodes.DebitMemo, "Debit memo", "DM-", 6),
@@ -28,11 +29,19 @@ public static class SeedDefaults
         (NumberSeriesCodes.WorkOrder, "Work order", "WO-", 6),
     ];
 
-    public static readonly IReadOnlyList<(string Code, string Name, bool IsCash)> PaymentChannels =
+    public static readonly IReadOnlyList<(string Code, string Name, bool IsCash, bool IsBiller)> PaymentChannels =
     [
-        ("CASH", "Cash", true),
-        ("CHECK", "Check", false),
+        ("CASH", "Cash", true, false),
+        ("CHECK", "Check", false, false),
+        ("GCASH", "GCash", false, true),
+        ("MAYA", "Maya", false, true),
+        ("BAYAD", "Bayad", false, true),
+        ("MLHUILLIER", "M Lhuillier", false, true),
     ];
+
+    /// <summary>The VAT every bill carries: a percentage of the water charge after discounts. The location may change the rate or turn it off.</summary>
+    public const string VatName = "E-VAT";
+    public const decimal VatPercent = 12m;
 
     /// <summary>Key, value, what it does.</summary>
     public static readonly IReadOnlyList<(string Key, string Value, string Description)> Settings =
