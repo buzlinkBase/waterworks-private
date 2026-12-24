@@ -13,9 +13,12 @@ const STEPS: Record<string, { title: string; todo: string; open: string; path: s
   lists: { title: "Check the lists", todo: "Consumer classifications and meter brands. They fill the dropdowns of the import templates.", open: "Master data", path: "/master-data", unit: "classification(s)", imports: ["classifications", "meter-brands"] },
   rates: { title: "Set the rates", todo: "The tariff for each classification.", open: "Rates", path: "/rates", unit: "rate set(s)", imports: ["rates"] },
   charges: { title: "Set the charges", todo: "Surcharges, penalties and discount types, if you use them.", open: "Charges", path: "/charges", unit: "charge(s)", imports: ["surcharges", "penalties", "discounts"] },
+  "payment-apps": { title: "Check the payment apps", todo: "GCash and other apps or centers where consumers pay you as a biller. Add the ones you use.", open: "Payment apps", path: "/master-data/payment-apps", unit: "payment app(s)" },
   consumers: { title: "Bring in your consumers", todo: "Their names, addresses, classifications and routes.", open: "Consumers", path: "/consumers", unit: "consumer(s)", imports: ["consumers"] },
   readings: { title: "Give every meter its last reading", todo: "The template already lists the consumers still without a meter. Fill in the meter number and last reading of each.", open: "Consumers", path: "/consumers", unit: "meter(s) in place", imports: ["consumer-meters"] },
   balances: { title: "Enter the unpaid balances", todo: "One total per consumer who owes (or has an advance). Skip if nobody does.", open: "Consumers", path: "/consumers", unit: "consumer(s) with a balance", imports: ["consumer-balances"] },
+  installments: { title: "Enter the installments still being paid", todo: "Connection fees, repairs and promissory notes, with only the bills still left. Leave them out of the unpaid balances. Skip if nobody has one.", open: "Consumers", path: "/consumers", unit: "installment(s)", imports: ["consumer-installments"] },
+  discounts: { title: "Enter the discounts already given", todo: "Seniors, PWD and others who already had a discount, so their first bill has it too. Skip if nobody does.", open: "Discount enrollments", path: "/discounts", unit: "discount(s) given", imports: ["consumer-discounts"] },
   periods: { title: "Plan the first month", todo: "Add the first billing period and each zone's dates.", open: "Billing periods", path: "/periods", unit: "period(s)" },
 };
 

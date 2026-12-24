@@ -13,9 +13,11 @@ public interface IMasterDataService
     Task<MeterBrandDto> SaveMeterBrandAsync(Guid? id, MeterBrandRequest request, CancellationToken token);
     Task<IReadOnlyList<PaymentAppDto>> GetPaymentAppsAsync(CancellationToken token);
     Task<PaymentAppDto> SavePaymentAppAsync(Guid? id, PaymentAppRequest request, CancellationToken token);
+    Task<IReadOnlyList<FeeTypeDto>> GetFeeTypesAsync(CancellationToken token);
+    Task<FeeTypeDto> SaveFeeTypeAsync(Guid? id, FeeTypeRequest request, CancellationToken token);
 }
 
-/// <summary>Classifications, meter brands and payment apps. Like the structure, they are made inactive, never deleted.</summary>
+/// <summary>Classifications, meter brands, payment apps and fee types. Like the structure, they are made inactive, never deleted.</summary>
 public sealed class MasterDataService(IUnitOfWorkService uow) : IMasterDataService
 {
     private readonly WaterWorksContext db = uow.Context;
@@ -73,5 +75,25 @@ public sealed class MasterDataService(IUnitOfWorkService uow) : IMasterDataServi
         if (id is null) db.PaymentChannels.Add(row);
         await uow.CommitChangesAsync("", token);
         return new PaymentAppDto(row.Id, row.Code, row.Name, row.SortOrder, row.IsActive);
+    }
+
+    public async Task<IReadOnlyList<FeeTypeDto>> GetFeeTypesAsync(CancellationToken token) =>
+        await db.FeeTypes.AsNoTracking().OrderBy(x => x.SortOrder).ThenBy(x => x.Name)
+            .Select(x => new FeeTypeDto(x.Id, x.Code, x.Name, x.IsDeposit, x.SortOrder, x.IsActive)).ToListAsync(token);
+
+    public async Task<FeeTypeDto> SaveFeeTypeAsync(Guid? id, FeeTypeRequest request, CancellationToken token)
+    {
+        var code = Text.Code(request.Code, "Code");
+        var name = Text.Required(request.Name, "Name", 100);
+        var row = id is null ? new FeeType() : await db.FeeTypes.FirstOrDefaultAsync(x => x.Id == id, token) ?? throw new NotFoundException("The fee type");
+        if (await db.FeeTypes.AnyAsync(x => x.Code == code && x.Id != row.Id, token)) throw new RuleException($"A fee type with code {code} already exists.");
+        if (name != row.Name && await db.FeeTypes.AnyAsync(x => x.Name == name && x.Id != row.Id, token)) throw new RuleException($"There is already a fee type named {name}.");
+        if (id is not null && row.IsActive && !request.IsActive && await db.ConnectionFees.AnyAsync(f => f.FeeTypeId == row.Id && f.IsActive, token))
+            throw new RuleException("The fee schedule still charges this. Turn that fee off first, in Charges, Connection fees.");
+
+        row.Code = code; row.Name = name; row.IsDeposit = request.IsDeposit; row.SortOrder = request.SortOrder; row.IsActive = request.IsActive;
+        if (id is null) db.FeeTypes.Add(row);
+        await uow.CommitChangesAsync("", token);
+        return new FeeTypeDto(row.Id, row.Code, row.Name, row.IsDeposit, row.SortOrder, row.IsActive);
     }
 }

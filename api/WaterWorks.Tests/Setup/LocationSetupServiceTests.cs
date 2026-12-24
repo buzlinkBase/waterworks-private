@@ -46,6 +46,7 @@ public class LocationSetupServiceTests
         status.NeedsSetup.Should().BeFalse();
         status.SeedVersion.Should().Be(SeedDefaults.Version);
         (await db.Classifications.Select(x => x.Code).ToListAsync()).Should().BeEquivalentTo(SeedDefaults.Classifications.Select(x => x.Code));
+        (await db.FeeTypes.Select(x => x.Code).ToListAsync()).Should().BeEquivalentTo(SeedDefaults.FeeTypes.Select(x => x.Code));
         (await db.NumberSeries.Select(x => x.Code).ToListAsync()).Should().BeEquivalentTo(SeedDefaults.NumberSeries.Select(x => x.Code));
         (await db.PaymentChannels.Select(x => x.Code).ToListAsync()).Should().BeEquivalentTo(SeedDefaults.PaymentChannels.Select(x => x.Code));
         (await db.LocationSettings.Select(x => x.Key).ToListAsync()).Should().BeEquivalentTo(SeedDefaults.Settings.Select(x => x.Key));

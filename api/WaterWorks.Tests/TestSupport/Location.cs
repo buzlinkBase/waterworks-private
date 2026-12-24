@@ -69,7 +69,7 @@ public sealed class Location : IAsyncDisposable
         Consumers = new ConsumerService(Uow, Numbers, Time);
         Meters = new MeterService(Uow, User, Time);
         Import = new ConsumerImportService(Uow, Numbers, Time);
-        Masters = new MasterImportService(Uow);
+        Masters = new MasterImportService(Uow, User, Time);
         Rates = new RateService(Uow, Time);
         Periods = new PeriodService(Uow, Time, User);
         Readings = new ReadingService(Uow, User, Time);
@@ -140,6 +140,14 @@ public sealed class Location : IAsyncDisposable
         User.UserId = Guid.Parse("99999999-2222-2222-2222-222222222222");
         try { return await Discounts.EnrollAsync(request, token); }
         finally { User.UserId = id; User.Name = name; }
+    }
+
+    /// <summary>A fee of the schedule for this fee type, which is added when the location has none of that code or name.</summary>
+    public async Task<FeeDto> AddFeeAsync(string code, string name, decimal amount, bool isDeposit = false, Guid? classificationId = null)
+    {
+        var type = (await Master.GetFeeTypesAsync(default)).FirstOrDefault(f => f.Code == code || f.Name == name)
+            ?? await Master.SaveFeeTypeAsync(null, new FeeTypeRequest(code, name, isDeposit), default);
+        return await Applications.SaveFeeAsync(null, new FeeRequest(type.Id, amount, classificationId, true), default);
     }
 
     /// <summary>One barangay, zone and route, ready for consumers.</summary>

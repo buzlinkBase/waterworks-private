@@ -5,6 +5,7 @@ import { useNavigate, useParams } from "@tanstack/react-router";
 import { Button } from "@onepunch/ui/components/button/button";
 import { PermissionGate } from "@onepunch/ui/components/permission-gate/permission-gate";
 import { IconAction } from "@onepunch/ui/components/icon-action/icon-action";
+import { ServiceCard } from "@/app/modules/disconnections/components/service-card";
 import { ConsumerChargesCard } from "../components/consumer-charges-card";
 import { PageHeader } from "@/shared/components/page-header";
 import { useCurrency } from "@/shared/hooks/use-currency";
@@ -134,6 +135,10 @@ export default function ConsumerDetail() {
             />
           </Card>
         </Col>
+
+        <PermissionGate permission="waterworks:Disconnection:View">
+          <Col xs={24}><ServiceCard consumerId={consumer.id} consumerName={consumer.name} state={consumer.state} /></Col>
+        </PermissionGate>
 
         <Col xs={24}><ConsumerChargesCard consumerId={consumer.id} /></Col>
 

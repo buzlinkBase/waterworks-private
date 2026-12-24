@@ -3,8 +3,8 @@ import type { PagedResult } from "@/shared/models/paged-result.model";
 
 export type ApplicationStatus = "Applied" | "Inspected" | "Approved" | "Installed" | "Completed" | "Rejected" | "Cancelled";
 
-export interface Fee { id: string; code: string; name: string; amount: number; isDeposit: boolean; classificationId: string | null; classificationName: string | null; isActive: boolean }
-export type FeeRequest = Omit<Fee, "id" | "classificationName">;
+export interface Fee { id: string; feeTypeId: string; code: string; name: string; amount: number; isDeposit: boolean; classificationId: string | null; classificationName: string | null; isActive: boolean }
+export type FeeRequest = Pick<Fee, "feeTypeId" | "amount" | "classificationId" | "isActive">;
 
 export interface ApplicationFee { description: string; amount: number; isDeposit: boolean; paid: boolean }
 export interface Application {

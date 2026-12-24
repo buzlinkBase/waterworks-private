@@ -35,10 +35,7 @@ public sealed class ConsumerChargeService(IUnitOfWorkService uow) : IConsumerCha
 
     public async Task<ConsumerChargeDto> SaveAsync(Guid? id, ConsumerChargeRequest request, CancellationToken token)
     {
-        var name = Text.Required(request.Name, "The name", 100);
-        if (request.Amount <= 0 || decimal.Round(request.Amount, 2) != request.Amount) throw new RuleException("The amount must be more than 0, with at most two decimals.");
-        if (request.Bills is < 1 or > 120) throw new RuleException("The number of bills must be from 1 to 120, or left empty to charge every bill until stopped.");
-        var notes = Text.Optional(request.Notes, "The notes", 500);
+        var checkedRequest = Check(request);
 
         var charge = id is null ? new ConsumerCharge() : await db.ConsumerCharges.FirstOrDefaultAsync(c => c.Id == id, token) ?? throw new NotFoundException("The charge");
         if (id is null)
@@ -56,9 +53,23 @@ public sealed class ConsumerChargeService(IUnitOfWorkService uow) : IConsumerCha
         if (billed > 0 && (request.Amount != charge.Amount || request.StartDate != charge.StartDate))
             throw new RuleException("Bills have already carried this charge, so its amount and start date can't change. Stop it and add a new one.");
 
-        charge.Name = name; charge.Amount = request.Amount; charge.Bills = request.Bills; charge.StartDate = request.StartDate; charge.Notes = notes;
+        Apply(charge, checkedRequest);
         await uow.CommitChangesAsync("", token);
         return (await ListAsync(charge.ConsumerId, token)).First(c => c.Id == charge.Id);
+    }
+
+    /// <summary>The request with its texts trimmed, once it follows the rules of the form.</summary>
+    internal static ConsumerChargeRequest Check(ConsumerChargeRequest request)
+    {
+        var name = Text.Required(request.Name, "The name", 100);
+        if (request.Amount <= 0 || decimal.Round(request.Amount, 2) != request.Amount) throw new RuleException("The amount must be more than 0, with at most two decimals.");
+        if (request.Bills is < 1 or > 120) throw new RuleException("The number of bills must be from 1 to 120, or left empty to charge every bill until stopped.");
+        return request with { Name = name, Notes = Text.Optional(request.Notes, "The notes", 500) };
+    }
+
+    internal static void Apply(ConsumerCharge charge, ConsumerChargeRequest request)
+    {
+        charge.Name = request.Name!; charge.Amount = request.Amount; charge.Bills = request.Bills; charge.StartDate = request.StartDate; charge.Notes = request.Notes;
     }
 
     public async Task<ConsumerChargeDto> SetActiveAsync(Guid id, bool active, CancellationToken token)

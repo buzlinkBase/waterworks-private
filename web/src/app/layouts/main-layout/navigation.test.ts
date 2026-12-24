@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canSeeNavItem, findNavItem, guidedSteps, nextGuidedStep, WATERWORKS_NAV, type NavItem } from "./navigation";
+import { canSeeNavItem, findNavItem, guidedSteps, nextGuidedStep, SETTINGS_PATH, WATERWORKS_NAV, type NavItem } from "./navigation";
 
 const item = (extra: Partial<NavItem>): NavItem => ({
   label: "x",
@@ -40,40 +40,45 @@ describe("the menu", () => {
 
 describe("the menu's step-by-step order", () => {
   const paths = WATERWORKS_NAV.flatMap((g) => g.items).map((i) => i.path);
+  const steps = guidedSteps().map((s) => s.path);
 
   it("lists each page once", () => {
     expect(new Set(paths).size).toBe(paths.length);
   });
 
-  it("numbers the groups in the order a location is set up and run", () => {
-    const numbered = WATERWORKS_NAV.map((g) => g.label).filter((l) => /^\d · /.test(l));
-    expect(numbered.map((l) => Number(l[0]))).toEqual([1, 2, 3, 4, 5, 6, 7]);
-    expect(numbered[0]).toBe("1 · Setup");
+  it("lists the daily work first and Setup at the bottom, without numbers", () => {
+    expect(WATERWORKS_NAV.map((g) => g.label)).toEqual(["Start", "Consumers", "Readings", "Billing", "Payments", "Follow-up", "Reports", "Approvals", "Setup"]);
   });
 
-  it("puts setup before consumers, readings before billing, and billing before payments", () => {
-    const at = (p: string) => paths.indexOf(p);
+  it("still guides through setup before consumers, readings before billing, and billing before payments", () => {
+    const at = (p: string) => steps.indexOf(p);
+    expect(at("/structure")).toBe(0);
     expect(at("/structure")).toBeLessThan(at("/rates"));
     expect(at("/rates")).toBeLessThan(at("/charges"));
     expect(at("/charges")).toBeLessThan(at("/periods"));
-    expect(at("/periods")).toBeLessThan(at("/consumers"));
+    expect(at("/periods")).toBeLessThan(at("/settings"));
+    expect(at("/settings")).toBeLessThan(at("/consumers"));
     expect(at("/consumers")).toBeLessThan(at("/readings/entry"));
     expect(at("/readings/entry")).toBeLessThan(at("/billing/cycle"));
     expect(at("/billing/cycle")).toBeLessThan(at("/cashiering/counter"));
   });
 
-  it("numbers the guided steps in menu order and finds the next one the caller may open", () => {
+  it("numbers the guided steps and finds the next one the caller may open", () => {
     const steps = guidedSteps();
     expect(steps.map((s) => s.number)).toEqual(steps.map((_, i) => i + 1));
     expect(steps[0].path).toBe("/structure");
     expect(nextGuidedStep("/structure", () => true)?.path).toBe("/master-data");
     expect(nextGuidedStep("/rates/new", () => true)?.path).toBe("/charges");
     expect(nextGuidedStep("/rates", (i) => i.path !== "/charges")?.path).toBe("/periods");
-    expect(nextGuidedStep("/disconnections", () => true)).toBeUndefined();
+    expect(nextGuidedStep("/settings/disputes", () => true)?.path).toBe("/consumers");
+    expect(nextGuidedStep("/cashiering/counter", () => true)).toBeUndefined();
     expect(nextGuidedStep("/home", () => true)).toBeUndefined();
   });
 
   it("finds Charges for each of its tabs", () => {
     expect(findNavItem("/charges/penalties")?.label).toBe("Charges");
+    expect(findNavItem("/charges/connection-fees")?.label).toBe("Charges");
+    expect(findNavItem(SETTINGS_PATH)?.label).toBe("Settings");
+    expect(findNavItem("/settings/disconnection")?.label).toBe("Settings");
   });
 });

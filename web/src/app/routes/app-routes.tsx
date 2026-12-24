@@ -10,6 +10,7 @@ import {
 import { authStorage } from "@onepunch/core/auth/auth-storage";
 import { APPROVE_PERMISSIONS } from "@/app/modules/approvals/models/approval.model";
 import { findImportKind } from "@/app/modules/import/constants/import-kinds";
+import { mayImport } from "@/app/modules/import/utils/may-import";
 import { MainLayout } from "@/app/layouts/main-layout/main-layout";
 import { ensureSignedIn, leaveForAdmin } from "./sign-in";
 import { NotFoundPage } from "./not-found-page";
@@ -30,7 +31,6 @@ const ReadingReview = lazy(() => import("@/app/modules/readings/pages/reading-re
 const BillingCycle = lazy(() => import("@/app/modules/billing/pages/billing-cycle"));
 const BillRunList = lazy(() => import("@/app/modules/billing/pages/bill-run-list"));
 const BillRun = lazy(() => import("@/app/modules/billing/pages/bill-run"));
-const BillLayout = lazy(() => import("@/app/modules/billing/pages/bill-layout"));
 const DiscountsPage = lazy(() => import("@/app/modules/discounts/pages/discounts"));
 const ChargesPage = lazy(() => import("@/app/modules/charges/pages/charges"));
 const HelpCenterPage = lazy(() => import("@/app/modules/help/pages/help-center"));
@@ -51,6 +51,7 @@ const Payments = lazy(() => import("@/app/modules/cashiering/pages/payments"));
 const Sessions = lazy(() => import("@/app/modules/cashiering/pages/sessions"));
 const Collections = lazy(() => import("@/app/modules/cashiering/pages/collections"));
 const ImportPage = lazy(() => import("@/app/modules/import/pages/import-page"));
+const SettingsPage = lazy(() => import("@/app/modules/settings/pages/settings"));
 const Migration = lazy(() => import("@/app/modules/migration/pages/migration"));
 
 function PageLoading() {
@@ -117,8 +118,11 @@ function redirectTo(path: string, tab: string) {
 
 const homeRoute = page("home", Home);
 const migrationRoute = page("migration", Migration, ["waterworks:Data Import:Run", "waterworks:Location Settings:View"]);
+const settingsRoute = page("settings", SettingsPage, "waterworks:Location Settings:View");
+const settingsSectionRoute = page("settings/$section", SettingsPage, "waterworks:Location Settings:View");
 const structureRoute = page("structure", Structure, "waterworks:Structure:View");
 const masterDataRoute = page("master-data", MasterData, "waterworks:Master Data:View");
+const masterDataTabRoute = page("master-data/$tab", MasterData, "waterworks:Master Data:View");
 const consumersRoute = page("consumers", ConsumerList, "waterworks:Consumer:View");
 const consumerNewRoute = page("consumers/new", ConsumerForm, "waterworks:Consumer:Create");
 const consumerDetailRoute = page("consumers/$id", ConsumerDetail, "waterworks:Consumer:View");
@@ -137,7 +141,7 @@ const importRoute = createRoute({
   path: "import/$kind",
   beforeLoad: ({ params }) => {
     const kind = findImportKind(params.kind);
-    if (!kind || !authStorage.hasAnyPermission(kind.permission)) throw redirect({ to: "/home" });
+    if (!kind || !mayImport(kind)) throw redirect({ to: "/home" });
     if (kind.formPath) throw redirect({ to: kind.formPath });
   },
   component: () => (
@@ -156,10 +160,17 @@ const readingReviewRoute = page("readings/review", ReadingReview, "waterworks:Re
 const billingCycleRoute = page("billing/cycle", BillingCycle, "waterworks:Bill Run:View");
 const billRunsRoute = page("billing/runs", BillRunList, "waterworks:Bill Run:View");
 const billRunRoute = page("billing/runs/$id", BillRun, "waterworks:Bill Run:View");
-const billLayoutRoute = page("billing/layout", BillLayout, "waterworks:Location Settings:View");
+// Bill layout is a section of Settings now; its old address still leads there.
+const billLayoutRoute = createRoute({
+  getParentRoute: () => layoutRoute,
+  path: "billing/layout",
+  beforeLoad: () => {
+    throw redirect({ to: "/settings/$section", params: { section: "bill-layout" } });
+  },
+});
 const discountsRoute = page("discounts", DiscountsPage, "waterworks:Discount:View");
-const chargesRoute = page("charges", ChargesPage, ["waterworks:Rates:View", "waterworks:Location Settings:View", "waterworks:Discount:View"]);
-const chargesTabRoute = page("charges/$tab", ChargesPage, ["waterworks:Rates:View", "waterworks:Location Settings:View", "waterworks:Discount:View"]);
+const chargesRoute = page("charges", ChargesPage, ["waterworks:Rates:View", "waterworks:Location Settings:View", "waterworks:Discount:View", "waterworks:Service Application:Manage"]);
+const chargesTabRoute = page("charges/$tab", ChargesPage, ["waterworks:Rates:View", "waterworks:Location Settings:View", "waterworks:Discount:View", "waterworks:Service Application:Manage"]);
 // The pages these two used to be: kept so bookmarks and old links land on the right tab of Charges.
 const helpRoute = page("help", HelpCenterPage);
 const helpArticleRoute = page("help/$articleId", HelpCenterPage);
@@ -229,12 +240,12 @@ const routeTree = rootRoute.addChildren([
   movedToAdmin("security"),
   layoutRoute.addChildren([
     homeRoute,
-    migrationRoute, structureRoute, masterDataRoute,
+    migrationRoute, settingsRoute, settingsSectionRoute, structureRoute, masterDataRoute,
     consumersRoute, consumerNewRoute, consumerDetailRoute, consumerEditRoute,
     metersRoute, importOldRoute, importRoute,
     ratesRoute, rateNewRoute, rateDetailRoute, periodsRoute, periodDetailRoute, readingEntryRoute, readingReviewRoute,
     billingCycleRoute, billRunsRoute, billRunRoute, billLayoutRoute,
-    disconnectionsRoute, applicationsRoute, approvalInboxRoute, approvalWorkflowsRoute, approvalWorkflowNewRoute, approvalWorkflowEditRoute, approvalDelegationsRoute, adjustmentsRoute, disputesRoute, agingRoute, surchargesRoute, reportsRoute, dashboardRoute, analyticsRoute, discountsRoute, penaltiesRoute, chargesRoute, chargesTabRoute, helpRoute, helpArticleRoute, counterRoute, paymentsRoute, sessionsRoute, collectionsRoute,
+    disconnectionsRoute, applicationsRoute, approvalInboxRoute, approvalWorkflowsRoute, approvalWorkflowNewRoute, approvalWorkflowEditRoute, approvalDelegationsRoute, adjustmentsRoute, disputesRoute, agingRoute, surchargesRoute, reportsRoute, dashboardRoute, analyticsRoute, discountsRoute, penaltiesRoute, chargesRoute, chargesTabRoute, masterDataTabRoute, helpRoute, helpArticleRoute, counterRoute, paymentsRoute, sessionsRoute, collectionsRoute,
   ]),
 ]);
 

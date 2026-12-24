@@ -381,6 +381,23 @@ public class DiscountTests
     }
 
     [Fact]
+    public async Task ADiscountAndAnInstallment_FromTheMigrationFiles_AreOnTheFirstBill()
+    {
+        var (l, ana, periodId) = await ReadyToBillAsync();
+        await using var _ = l;
+        await l.Discounts.SaveTypeAsync(null, SeniorType(), default);
+        Task Load(string kind, Dictionary<string, string?> row) => l.Masters.CommitAsync(kind, new WaterWorks.Core.Import.MasterImportRequest(kind, "f.xlsx", false, [new(2, row)]), default);
+        await Load(ImportKinds.ConsumerDiscounts, new() { ["Account no."] = ana.AccountNo, ["Discount"] = "Senior citizen", ["Documents"] = "All", ["Valid from"] = "2026-01-15", ["Valid until"] = "2027-01-14" });
+        await Load(ImportKinds.ConsumerInstallments, new() { ["Account no."] = ana.AccountNo, ["What it is for"] = "Connection fee", ["Amount per bill"] = "100", ["Bills left"] = "4", ["Start date"] = "2026-12-01" });
+
+        var run = await l.BillRuns.GenerateAsync(new GenerateRequest(periodId, BillRunScope.Location, null), default);
+        var bill = await l.BillRuns.GetBillAsync((await l.BillRuns.GetBillsAsync(run.Id, new BillQuery(), default)).Items.Single().Id, default);
+
+        bill.CurrentCharges.Should().Be(378m - 18.90m + 100m);
+        bill.Lines.Single(x => x.Kind == BillLineKind.ConsumerCharge).Description.Should().Be("Connection fee (1 of 4)");
+    }
+
+    [Fact]
     public async Task AnInstallment_IsOnTheBill_CountedFromPostedBills_AndNotDoubledByMakingTheBillsAgain()
     {
         var (l, ana, periodId) = await ReadyToBillAsync();

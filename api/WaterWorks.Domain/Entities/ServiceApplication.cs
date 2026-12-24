@@ -2,16 +2,29 @@ using Onepunch.AuditEngine;
 
 namespace WaterWorks.Domain.Entities;
 
-/// <summary>A fee charged to a new connection (a connection fee, a meter, an inspection) or a deposit held for it.</summary>
+/// <summary>What a new connection can be charged for (a connection fee, a meter, an inspection) or a deposit held for it. The fee schedule prices it.</summary>
 [Audited]
-public class ConnectionFee : BaseEntity
+public class FeeType : BaseEntity
 {
     public string Code { get; set; } = string.Empty;
+
+    /// <summary>What appears on the application and the consumer's bill.</summary>
     public string Name { get; set; } = string.Empty;
-    public decimal Amount { get; set; }
 
     /// <summary>A deposit is held for the consumer and given back or applied later; it is not income.</summary>
     public bool IsDeposit { get; set; }
+
+    public int SortOrder { get; set; }
+    public bool IsActive { get; set; } = true;
+}
+
+/// <summary>A line of the fee schedule: what a fee costs, for every applicant or for one classification.</summary>
+[Audited]
+public class ConnectionFee : BaseEntity
+{
+    public Guid FeeTypeId { get; set; }
+    public virtual FeeType FeeType { get; set; } = null!;
+    public decimal Amount { get; set; }
 
     /// <summary>Only for applicants of this classification. Null: every classification.</summary>
     public Guid? ClassificationId { get; set; }

@@ -1,7 +1,7 @@
 namespace WaterWorks.Core.Applications;
 
-public sealed record FeeDto(Guid Id, string Code, string Name, decimal Amount, bool IsDeposit, Guid? ClassificationId, string? ClassificationName, bool IsActive);
-public sealed record FeeRequest(string? Code, string? Name, decimal Amount, bool IsDeposit, Guid? ClassificationId, bool IsActive);
+public sealed record FeeDto(Guid Id, Guid FeeTypeId, string Code, string Name, decimal Amount, bool IsDeposit, Guid? ClassificationId, string? ClassificationName, bool IsActive);
+public sealed record FeeRequest(Guid FeeTypeId, decimal Amount, Guid? ClassificationId, bool IsActive);
 
 public sealed record ApplicationFeeDto(string Description, decimal Amount, bool IsDeposit, bool Paid);
 

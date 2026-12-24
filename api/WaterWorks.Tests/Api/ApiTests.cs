@@ -263,6 +263,7 @@ public class ApiTests : IClassFixture<ApiFactory>
     [InlineData("penalties", "waterworks:Location Settings:Edit")]
     [InlineData("discounts", "waterworks:Discount:Manage")]
     [InlineData("rates", "waterworks:Rates:Create")]
+    [InlineData("consumer-installments", "waterworks:Consumer:Edit")]
     public async Task AMasterImport_TakesThePermissionToAddByHand(string kind, string permission)
     {
         var holder = _factory.ClientFor(Location, permission);
@@ -273,6 +274,15 @@ public class ApiTests : IClassFixture<ApiFactory>
         template.Content.Headers.ContentDisposition!.FileName.Should().Contain(kind);
         (await other.GetAsync($"/api/v1/import/masters/{kind}/template")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
         (await other.PostAsJsonAsync($"/api/v1/import/masters/{kind}/commit", new { key = "x", rows = Array.Empty<object>() })).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
+    public async Task DiscountsAlreadyGiven_SkipApproval_SoTheyTakeBothPermissions()
+    {
+        const string address = "/api/v1/import/masters/consumer-discounts/";
+        (await _factory.ClientFor(Location, "waterworks:Discount:Approve", "waterworks:Data Import:Run").GetAsync(address + "template")).StatusCode.Should().Be(HttpStatusCode.OK);
+        foreach (var one in new[] { "waterworks:Discount:Approve", "waterworks:Data Import:Run" })
+            (await _factory.ClientFor(Location, one).PostAsJsonAsync(address + "commit", new { key = "x", rows = Array.Empty<object>() })).StatusCode.Should().Be(HttpStatusCode.Forbidden);
     }
 
     [Fact]

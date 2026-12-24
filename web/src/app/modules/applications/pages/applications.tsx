@@ -1,19 +1,16 @@
 import { useState } from "react";
-import { Card, Input, Select, Steps, Table, Tabs, Tag } from "antd";
+import { Card, Input, Select, Steps, Table, Tag } from "antd";
 import { Button } from "@onepunch/ui/components/button/button";
 import { PermissionGate } from "@onepunch/ui/components/permission-gate/permission-gate";
-import { IconAction } from "@onepunch/ui/components/icon-action/icon-action";
-import { EditOutlined } from "@ant-design/icons";
-import { Link } from "@tanstack/react-router";
-import { ActiveTag } from "@/shared/components/active-tag";
+import { DollarOutlined } from "@ant-design/icons";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { PageHeader } from "@/shared/components/page-header";
 import { useCurrency } from "@/shared/hooks/use-currency";
 import { formatDate, formatMoney } from "@/shared/utils/format";
 import { ApplicationActions } from "../components/application-actions";
 import { ApplyModal } from "../components/apply-modal";
-import { FeeModal } from "../components/fee-modal";
-import { useApplications, useFees } from "../hooks/use-application-queries";
-import type { Application, ApplicationStatus, Fee } from "../models/application.model";
+import { useApplications } from "../hooks/use-application-queries";
+import type { Application, ApplicationStatus } from "../models/application.model";
 import { FitTable } from "@onepunch/ui/components/fit-table/fit-table";
 
 const STATUS_COLOR: Record<ApplicationStatus, string> = {
@@ -24,18 +21,19 @@ const STATUS_COLOR: Record<ApplicationStatus, string> = {
 const STEP: Partial<Record<ApplicationStatus, number>> = { Applied: 0, Inspected: 1, Approved: 2, Installed: 3, Completed: 4 };
 
 export default function Applications() {
+  const navigate = useNavigate();
   const [applying, setApplying] = useState(false);
-  const [editing, setEditing] = useState<Fee | null | undefined>(undefined);
   return (
     <>
       <PageHeader title="New connections" subtitle="Apply, inspect, approve, pay the fees, install the meter, activate. Approval creates the account and charges the fees; the consumer pays them at the cashier."
-        actions={<PermissionGate permission="waterworks:Service Application:Create"><Button type="primary" onClick={() => setApplying(true)}>New application</Button></PermissionGate>} />
-      <Tabs items={[
-        { key: "list", label: "Applications", children: <List /> },
-        { key: "fees", label: "Fee schedule", children: <Fees onEdit={setEditing} onNew={() => setEditing(null)} /> },
-      ]} />
+        actions={
+          <>
+            <PermissionGate permission="waterworks:Service Application:Manage"><Button icon={<DollarOutlined />} onClick={() => void navigate({ to: "/charges/$tab", params: { tab: "connection-fees" } })}>Connection fees</Button></PermissionGate>
+            <PermissionGate permission="waterworks:Service Application:Create"><Button type="primary" onClick={() => setApplying(true)}>New application</Button></PermissionGate>
+          </>
+        } />
+      <List />
       <ApplyModal open={applying} onClose={() => setApplying(false)} />
-      <FeeModal open={editing !== undefined} fee={editing ?? null} onClose={() => setEditing(undefined)} />
     </>
   );
 }
@@ -83,26 +81,6 @@ function List() {
           { title: "Account", key: "a", render: (_, a) => (a.consumerId ? <Link to="/consumers/$id" params={{ id: a.consumerId }}>{a.accountNo}</Link> : "—") },
           { title: "Taken by", dataIndex: "requestedBy" },
           { title: "", key: "x", render: (_, a) => <ApplicationActions application={a} /> },
-        ]} />
-    </Card>
-  );
-}
-
-function Fees({ onEdit, onNew }: { onEdit: (f: Fee) => void; onNew: () => void }) {
-  const currency = useCurrency();
-  const { data, isLoading } = useFees();
-  return (
-    <Card extra={<PermissionGate permission="waterworks:Service Application:Manage"><Button type="primary" onClick={onNew}>New fee</Button></PermissionGate>}>
-      <Table<Fee> rowKey="id" loading={isLoading} dataSource={data ?? []} pagination={false}
-        locale={{ emptyText: "No fees yet. Add the connection fee, the meter and any deposit that new connections pay." }}
-        columns={[
-          { title: "Code", dataIndex: "code" },
-          { title: "Name", dataIndex: "name" },
-          { title: "Amount", dataIndex: "amount", align: "right", render: (v: number) => formatMoney(v, currency) },
-          { title: "Kind", dataIndex: "isDeposit", render: (v: boolean) => (v ? <Tag color="purple">Deposit</Tag> : <Tag>Fee</Tag>) },
-          { title: "For", dataIndex: "classificationName", render: (v: string | null) => v ?? "Everyone" },
-          { title: "Status", dataIndex: "isActive", render: (v: boolean) => <ActiveTag active={v} /> },
-          { title: "", key: "a", render: (_, f) => <PermissionGate permission="waterworks:Service Application:Manage"><IconAction title="Change" icon={<EditOutlined />} write onClick={() => onEdit(f)} /></PermissionGate> },
         ]} />
     </Card>
   );

@@ -54,7 +54,7 @@ public class ReportTests
         var order = (await c.L.Disconnections.CreateOrdersAsync(new CreateOrdersRequest([c.Ana.Id], null), default)).Single();
         c.L.User.UserId = Guid.Parse("aaaaaaaa-2222-2222-2222-222222222222"); c.L.User.Name = "manager@example.com";
         await c.L.Disconnections.ApproveAsync(order.Id, default);
-        await c.L.Disconnections.DisconnectAsync(order.Id, new DisconnectRequest(new DateOnly(2026, 12, 15), null), default);
+        await c.L.Disconnections.DisconnectAsync(order.Id, new DisconnectRequest(new DateOnly(2026, 12, 15), null, "Meter buried"), default);
 
         var r = await Reports(c.L).RunAsync("disconnected", new ReportQuery(), default);
         var row = r.Rows.Single();

@@ -267,6 +267,30 @@ public class ConsumerImportTests
     }
 
     [Fact]
+    public async Task ALastReading_StaysOnceACutWasBilledFromIt()
+    {
+        await using var l = await Location.CreateAsync();
+        await l.Import.CommitAsync(Request([Row(2, "Ana", account: "A-1", meter: "M-1", reading: "100")]), default);
+        var assignment = await l.Db.MeterAssignments.SingleAsync();
+        l.Db.DisconnectionOrders.Add(new DisconnectionOrder { OrderNumber = "WO-1", ConsumerId = assignment.ConsumerId, MeterAssignmentId = assignment.Id, FinalReading = 120, DisconnectedOn = new DateOnly(2026, 12, 1) });
+        await l.Db.SaveChangesAsync();
+
+        var preview = await l.Import.PreviewAsync(Meters("k2", Only(2, "A-1", reading: "150")), default);
+
+        preview.Problems.Single().Errors.Single().Should().Contain("can't be changed");
+    }
+
+    [Theory]
+    [InlineData("Applicant"), InlineData("3"), InlineData("Gone")]
+    public async Task AStatusTheTemplateDoesNotOffer_IsAnError(string state)
+    {
+        await using var l = await Location.CreateAsync();
+        var preview = await l.Import.PreviewAsync(Request([Row(2, "Ana") with { State = state }, Row(3, "Ben") with { State = "disconnected" }]), default);
+        preview.Valid.Should().Be(1);
+        preview.Problems.Single(p => p.Errors.Count > 0).Errors.Single().Should().Contain("is not Active, Disconnected or Closed");
+    }
+
+    [Fact]
     public async Task ExistingAccounts_RefuseASecondBalance_AnotherMeter_AndAnAccountNobodyHas()
     {
         await using var l = await Location.CreateAsync();

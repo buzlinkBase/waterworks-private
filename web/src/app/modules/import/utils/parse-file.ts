@@ -68,9 +68,23 @@ export function toImportRows(matrix: unknown[][], columns: ImportColumn[]): Pars
   return { rows, mapping, blankLines };
 }
 
+/** An .xlsx is a zip and an .xls an OLE file; anything else is text. */
+const isWorkbook = (bytes: Uint8Array) => (bytes[0] === 0x50 && bytes[1] === 0x4b) || (bytes[0] === 0xd0 && bytes[1] === 0xcf);
+
+/** Excel saves a CSV as UTF-8 or in the Windows alphabet; reading one as the other would spoil the ñ in a name. */
+function decodeText(bytes: Uint8Array): string {
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    return new TextDecoder("windows-1252").decode(bytes);
+  }
+}
+
 /** Reads the first sheet of an Excel or CSV file in the browser. Nothing is uploaded until the person checks it. */
 export async function readSpreadsheet(file: File, columns: ImportColumn[]): Promise<ParsedFile> {
-  const workbook = XLSX.read(await file.arrayBuffer(), { type: "array", cellDates: true });
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  // A CSV's cells stay as typed: read as numbers and dates, account 000123 would become 123 and the size 1/2 a day in January.
+  const workbook = isWorkbook(bytes) ? XLSX.read(bytes, { type: "array", cellDates: true }) : XLSX.read(decodeText(bytes), { type: "string", raw: true });
   const sheet = workbook.Sheets[workbook.SheetNames[0]];
   return toImportRows(sheet ? XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1, raw: true, defval: null, blankrows: true }) : [], columns);
 }

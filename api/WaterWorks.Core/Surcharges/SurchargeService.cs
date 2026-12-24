@@ -98,6 +98,9 @@ public sealed class SurchargeBook(IReadOnlyList<Surcharge> all)
     public static async Task<SurchargeBook> LoadAsync(WaterWorksContext db, CancellationToken token) =>
         new(await db.Surcharges.AsNoTracking().Where(s => s.IsActive).OrderBy(s => s.SortOrder).ThenBy(s => s.Name).ToListAsync(token));
 
+    /// <summary>VAT alone, for a charge for water outside the monthly bill.</summary>
+    public SurchargeBook VatOnly() => new(all.Where(s => s.IsVat).ToList());
+
     /// <summary>The surcharges of this consumer's bill: VAT is a line of 0.00 when the consumer is exempt.</summary>
     public IReadOnlyList<SurchargeInput> For(Consumer consumer, DateOnly billDate) => For(consumer.ClassificationId, billDate, consumer.VatExempt);
 

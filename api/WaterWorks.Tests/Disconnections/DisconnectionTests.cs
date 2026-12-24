@@ -203,14 +203,14 @@ public class DisconnectionTests
         var c = await SetUpAsync();
         await using var _ = c.L;
         var order = (await c.L.Disconnections.CreateOrdersAsync(new CreateOrdersRequest([c.Ana.Id], null), default)).Single();
-        var pending = () => c.L.Disconnections.DisconnectAsync(order.Id, new DisconnectRequest(null, null), default);
+        var pending = () => c.L.Disconnections.DisconnectAsync(order.Id, new DisconnectRequest(null, null, "Meter buried"), default);
         await pending.Should().ThrowAsync<RuleException>().WithMessage("Only an approved order*");
 
         Become(c.L, Manager, "manager@example.com");
         await c.L.Disconnections.ApproveAsync(order.Id, default);
         Become(c.L, Lister, "cashier@example.com");
         await PayAsync(c, 378m); // pays between the approval and the crew's visit
-        var cut = () => c.L.Disconnections.DisconnectAsync(order.Id, new DisconnectRequest(null, null), default);
+        var cut = () => c.L.Disconnections.DisconnectAsync(order.Id, new DisconnectRequest(null, null, "Meter buried"), default);
         await cut.Should().ThrowAsync<RuleException>().WithMessage("*has paid what was overdue*");
         (await c.L.Consumers.GetAsync(c.Ana.Id, false, default)).State.Should().Be("Active");
     }
@@ -224,7 +224,7 @@ public class DisconnectionTests
         await using var _ = c.L;
         await c.L.Disconnections.SaveRulesAsync(new DisconnectionRulesDto(0m, 150m), default);
         var order = await ApprovedAsync(c);
-        await c.L.Disconnections.DisconnectAsync(order.Id, new DisconnectRequest(null, null), default);
+        await c.L.Disconnections.DisconnectAsync(order.Id, new DisconnectRequest(null, null, "Meter buried"), default);
 
         var asked = await c.L.Disconnections.RequestReconnectionAsync(order.Id, default);
 
@@ -251,7 +251,7 @@ public class DisconnectionTests
         var order = await ApprovedAsync(c);
         var notYet = () => c.L.Disconnections.RequestReconnectionAsync(order.Id, default);
         await notYet.Should().ThrowAsync<RuleException>().WithMessage("Only a disconnected consumer*");
-        await c.L.Disconnections.DisconnectAsync(order.Id, new DisconnectRequest(null, null), default);
+        await c.L.Disconnections.DisconnectAsync(order.Id, new DisconnectRequest(null, null, "Meter buried"), default);
 
         var asked = await c.L.Disconnections.RequestReconnectionAsync(order.Id, default);
 
@@ -264,7 +264,7 @@ public class DisconnectionTests
         var c = await SetUpAsync();
         await using var _ = c.L;
         var order = await ApprovedAsync(c);
-        await c.L.Disconnections.DisconnectAsync(order.Id, new DisconnectRequest(null, null), default);
+        await c.L.Disconnections.DisconnectAsync(order.Id, new DisconnectRequest(null, null, "Meter buried"), default);
         await c.L.Disconnections.RequestReconnectionAsync(order.Id, default);
         await PayAsync(c, 378m);
         await c.L.Disconnections.ReconnectAsync(order.Id, new ReconnectRequest(null), default);

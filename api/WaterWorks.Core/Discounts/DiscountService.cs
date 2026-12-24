@@ -214,10 +214,7 @@ public sealed class DiscountService(IUnitOfWorkService uow, ICurrentUser user, T
         if (e.EnrollmentState != EnrollmentStatus.Pending) throw new RuleException("Only a pending enrollment can be approved.");
         RequireDocuments(e);
 
-        var from = request.ValidFrom ?? Today;
-        var to = request.ValidTo ?? from.AddMonths(e.DiscountType.ValidityMonths).AddDays(-1);
-        if (to < from) throw new RuleException("The renewal date can't be before the start date.");
-        if (to < Today) throw new RuleException("The renewal date has already passed.");
+        var (from, to) = Term(e.DiscountType, request.ValidFrom, request.ValidTo, Today);
 
         var result = await approvals.ApproveAsync(ApprovalSubjects.From(e), request.Note, token);
         if (!result.Final)
@@ -279,6 +276,16 @@ public sealed class DiscountService(IUnitOfWorkService uow, ICurrentUser user, T
         e.DecisionReason = reason;
     }
 
+    /// <summary>The days an approval covers: from today, for as long as the type is valid, unless given.</summary>
+    internal static (DateOnly From, DateOnly To) Term(DiscountType type, DateOnly? validFrom, DateOnly? validTo, DateOnly today)
+    {
+        var from = validFrom ?? today;
+        var to = validTo ?? from.AddMonths(type.ValidityMonths).AddDays(-1);
+        if (to < from) throw new RuleException("The renewal date can't be before the start date.");
+        if (to < today) throw new RuleException("The renewal date has already passed.");
+        return (from, to);
+    }
+
     private static void RequireDocuments(DiscountEnrollment e)
     {
         var missing = Missing(e);
@@ -305,10 +312,10 @@ public sealed class DiscountService(IUnitOfWorkService uow, ICurrentUser user, T
         return await q.FirstOrDefaultAsync(e => e.Id == id, token) ?? throw new NotFoundException("The enrollment");
     }
 
-    private static List<string> Lines(string? text) => string.IsNullOrWhiteSpace(text) ? [] : text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
-    private static string? Join(IReadOnlyCollection<string> lines) => lines.Count == 0 ? null : string.Join('\n', lines);
+    internal static List<string> Lines(string? text) => string.IsNullOrWhiteSpace(text) ? [] : text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
+    internal static string? Join(IReadOnlyCollection<string> lines) => lines.Count == 0 ? null : string.Join('\n', lines);
 
-    private static List<string> CleanDocuments(IReadOnlyList<string>? documents)
+    internal static List<string> CleanDocuments(IReadOnlyList<string>? documents)
     {
         var list = (documents ?? []).Select(d => d?.Trim() ?? "").Where(d => d.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         if (list.Count > 10) throw new RuleException("At most 10 documents.");
@@ -318,9 +325,11 @@ public sealed class DiscountService(IUnitOfWorkService uow, ICurrentUser user, T
 
     private static List<string> Missing(DiscountEnrollment e)
     {
-        var have = Lines(e.DocumentsReceived);
-        return Lines(e.DiscountType.RequiredDocuments).Where(r => !have.Contains(r, StringComparer.OrdinalIgnoreCase)).ToList();
+        return Missing(e.DiscountType, Lines(e.DocumentsReceived));
     }
+
+    internal static List<string> Missing(DiscountType type, IReadOnlyCollection<string> have) =>
+        Lines(type.RequiredDocuments).Where(r => !have.Contains(r, StringComparer.OrdinalIgnoreCase)).ToList();
 
     private static DiscountTypeDto ToDto(DiscountType t) =>
         new(t.Id, t.Code, t.Name, t.Method.ToString(), t.Value, t.MaxConsumption, Lines(t.RequiredDocuments), t.ValidityMonths, t.IsActive,

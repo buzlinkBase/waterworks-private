@@ -10,12 +10,23 @@ docs/  the plan
 
 ## Run locally
 1. Infra (MySQL 3315, Redis, RabbitMQ) and the platform APIs (Auth, Tenant, Notification) must be running, as for HRIS.
-2. API settings: copy `api/WaterWorks.Api/appsettings.Development.example.json` to `appsettings.Development.json` and fill in the passwords (it is git-ignored). Create the database once: `CREATE DATABASE waterworks;`
+2. API settings: `api/WaterWorks.Api/appsettings.Development.json` is kept in git, so its values are not lost; change them there if yours differ. Keep the repository private, and never put production passwords in it. Create the database once: `CREATE DATABASE waterworks;`
 3. API: `dotnet run --project api/WaterWorks.Api` (http://localhost:5085, `/health`, API docs at `/swagger`). In Development it applies migrations on start.
 4. Web: `cd web && cp .env.example .env && pnpm install && pnpm dev` (http://localhost:5175). Sign-in, company choice, users and roles are the Admin app's pages (5174).
 5. Switch the product on for an account: in the console, override `waterworks.core` = true (or put the account on a plan that includes it).
 
-Approval emails need `RabbitMqSettings:Uri` in the API settings (see the example file); without it none are sent. Approver names and roles come from TenantApi, so `ApiServices:TenantServiceApiKey` must be set.
+Approval emails, and the starting data of new companies, need `RabbitMqSettings:Uri` in the API settings (see the example file). Without it no email is sent and a location is set up on its first request instead. Approver names and roles come from TenantApi, so `ApiServices:TenantServiceApiKey` must be set.
+
+### Starting data of a new company
+`LocationSetupService` generates it (E-VAT, settings, classifications, fee types, number series, payment channels). It runs on its own when Tenant Service says so:
+- `TenantCreationCompleted` with `waterworks` among its products: a company created with Water Works (`TenantInitConfigWorker`).
+- `SubscriptionChanged`, for each of the account's companies whose plan now has `waterworks.core` (`SubscriptionChangedWorker`).
+
+A location nobody set up, because it is older than these workers or its message never arrived, gets it on its first request, from any page (`LocationReadyFilter`).
+
+When a release adds defaults (`SeedDefaults.Version`), the API gives them to the locations already set up when it starts (`LocationCatchUpWorker`).
+
+Running it again adds only what is missing. If it fails, the message is retried, and the button in the app stays as the way to try again.
 
 ## Tests and checks
 - API: `dotnet test api/WaterWorks.slnx` (in-memory database). To also run the real-MySQL test, set `WATERWORKS_TEST_MYSQL` to a server connection string without a database, e.g. `server=127.0.0.1;port=3315;user=root;pwd=...`; it creates and drops its own database.

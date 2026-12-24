@@ -25,13 +25,28 @@ public interface IDisconnectionService
     Task<OrderDto> CancelAsync(Guid id, CancellationToken token);
     Task<OrderDto> DisconnectAsync(Guid id, DisconnectRequest request, CancellationToken token);
     Task<OrderDto> RequestReconnectionAsync(Guid id, CancellationToken token);
+
+    /// <summary>Who has a bill past its due date and can be given a notice, or only those asked for.</summary>
+    Task<IReadOnlyList<NoticeDto>> GetNoticesAsync(IReadOnlyCollection<Guid>? consumerIds, CancellationToken token);
+
+    /// <summary>The approved orders in the order the crew walks: zone, route, reading order.</summary>
+    Task<IReadOnlyList<CrewStop>> GetCrewSheetAsync(CancellationToken token);
+
+    /// <summary>An order for one consumer, who need not owe anything when they asked for it or broke the rules.</summary>
+    Task<OrderDto> CreateForConsumerAsync(Guid consumerId, ConsumerOrderRequest request, CancellationToken token);
+    Task<FinalChargePreview> PreviewFinalChargeAsync(Guid id, DateOnly? on, decimal? reading, CancellationToken token);
+    Task<OrderDto> RecordVisitAsync(Guid id, VisitRequest request, CancellationToken token);
+    Task<OrderDto> UndoReconnectionRequestAsync(Guid id, CancellationToken token);
+
+    /// <summary>For a consumer who was cut before the location used Water Works, so has no order yet.</summary>
+    Task<OrderDto> RequestReconnectionForConsumerAsync(Guid consumerId, CancellationToken token);
     Task<OrderDto> ReconnectAsync(Guid id, ReconnectRequest request, CancellationToken token);
 }
 
 /// <summary>
-/// Cutting and restoring service for unpaid bills: the list of who is past a disconnection date, approval by someone
-/// other than the person who listed them, the work order, the cut (the consumer becomes Disconnected and is not billed),
-/// the request to reconnect (the fee is charged), and the reconnection once everything is paid.
+/// Cutting and restoring service: the notices, the list of who is past a disconnection date, approval by someone
+/// other than the person who listed them, the work order, the crew's visits, the cut (the last usage is charged, the
+/// consumer becomes Disconnected and is not billed), the request to reconnect (the fee is charged), and the reconnection once everything is paid.
 /// </summary>
 public sealed class DisconnectionService(IUnitOfWorkService uow, INumberSeriesService numbers, ICurrentUser user, TimeProvider clock, IApprovalEngine approvals) : IDisconnectionService
 {
@@ -187,6 +202,86 @@ public sealed class DisconnectionService(IUnitOfWorkService uow, INumberSeriesSe
         return await ToDtosAsync(made, token);
     }
 
+    public async Task<OrderDto> CreateForConsumerAsync(Guid consumerId, ConsumerOrderRequest request, CancellationToken token)
+    {
+        if (request.Reason == DisconnectionReason.UnpaidBills) return (await CreateOrdersAsync(new CreateOrdersRequest([consumerId], request.Notes), token)).Single();
+        if (request.Reason is not (DisconnectionReason.ConsumerRequest or DisconnectionReason.Violation)) throw new RuleException("Choose the reason for the disconnection.");
+
+        var userId = user.UserId ?? throw new RuleException("Sign in to make a work order.");
+        var consumer = await db.Consumers.FirstOrDefaultAsync(c => c.Id == consumerId, token) ?? throw new NotFoundException("The consumer");
+        if (consumer.ConsumerState != ConsumerStatus.Active) throw new RuleException("Only an active consumer can be disconnected.");
+        await EnsureNoOrderAsync(consumerId, token);
+        var violation = request.Reason == DisconnectionReason.Violation;
+        var notes = violation ? Text.Required(request.Notes, "What the violation is", 500) : Text.Optional(request.Notes, "The note", 500);
+        var order = new DisconnectionOrder
+        {
+            Id = Guid.CreateVersion7(), OrderNumber = await numbers.NextAsync(NumberSeriesCodes.WorkOrder, token), ConsumerId = consumerId, Consumer = consumer,
+            ReasonKind = request.Reason, Reason = violation ? "Violation" : "Consumer's request", Notes = notes,
+            RequestedByUserId = userId, RequestedBy = user.Name ?? "Unknown", CreatedAt = clock.GetUtcNow().UtcDateTime,
+        };
+        db.DisconnectionOrders.Add(order);
+        await approvals.StartAsync(ApprovalSubjects.From(order), token);
+        try { await uow.CommitChangesAsync("", token); }
+        catch (DbUpdateConcurrencyException) { throw new RuleException(NumberSeriesService.ConcurrencyMessage); }
+        return await GetAsync(order.Id, token);
+    }
+
+    // ── Printing ───────────────────────────────────────────────────────────────────────────────────
+
+    public async Task<IReadOnlyList<NoticeDto>> GetNoticesAsync(IReadOnlyCollection<Guid>? consumerIds, CancellationToken token)
+    {
+        var rules = await GetRulesAsync(token);
+        var today = Today;
+        var holdDisputed = (await Disputes.DisputeService.ReadRulesAsync(db, token)).HoldDisconnection;
+        var q = db.Bills.AsNoTracking()
+            .Where(b => b.BillState != BillStatus.Draft && b.BillNumber != null && b.DueDate < today && b.Consumer.ConsumerState == ConsumerStatus.Active)
+            .Where(b => !holdDisputed || !db.BillDisputes.Any(d => d.BillId == b.Id && d.DisputeState == DisputeStatus.Open))
+            .Where(b => !db.DisconnectionOrders.Any(o => o.ConsumerId == b.ConsumerId && InProgress.Contains(o.OrderState)));
+        if (consumerIds is not null) q = q.Where(b => consumerIds.Contains(b.ConsumerId));
+        var bills = await q.Select(b => new { b.ConsumerId, BillNumber = b.BillNumber!, b.DueDate, b.DisconnectionDate, b.BillingPeriod.Year, b.BillingPeriod.Month }).ToListAsync(token);
+        if (bills.Count == 0) return [];
+
+        var ids = bills.Select(b => b.ConsumerId).Distinct().ToList();
+        var ledger = (await db.LedgerEntries.AsNoTracking().Where(l => ids.Contains(l.ConsumerId))
+            .Select(l => new { l.ConsumerId, Row = new LedgerRow(l.Id, l.EntryDate, l.CreatedAt, l.Kind, l.Description, l.Reference, l.Debit, l.Credit, l.ReversesEntryId) }).ToListAsync(token)).ToLookup(l => l.ConsumerId, l => l.Row);
+        var consumers = await db.Consumers.AsNoTracking().Include(c => c.Route).ThenInclude(r => r.Zone).Where(c => ids.Contains(c.Id)).ToListAsync(token);
+
+        var result = new List<NoticeDto>();
+        foreach (var c in consumers.OrderBy(c => c.Route.Zone.Name).ThenBy(c => c.Route.Name).ThenBy(c => c.Sequence).ThenBy(c => c.AccountNo))
+        {
+            var due = Receivables.Compute(c.Id, ledger[c.Id].ToList());
+            var kinds = ledger[c.Id].ToDictionary(r => r.Id, r => r.Kind);
+            var open = due.OpenItems.Where(i => i.Reference is not null && kinds[i.LedgerEntryId] is LedgerEntryKind.Bill or LedgerEntryKind.Penalty).ToLookup(i => i.Reference!);
+            var unpaid = bills.Where(b => b.ConsumerId == c.Id).Select(b => (Bill: b, Open: open[b.BillNumber].Sum(i => i.Open))).Where(x => x.Open > 0).OrderBy(x => x.Bill.DueDate).ToList();
+            var amount = unpaid.Sum(x => x.Open);
+            if (unpaid.Count == 0 || amount < rules.MinAmount) continue;
+
+            var cut = unpaid.Min(x => x.Bill.DisconnectionDate).AddDays(rules.NoticeDays + 1);
+            if (cut < today) cut = today;
+            for (var i = 0; i < 366 && IsNoDisconnectDay(cut, rules.NoDisconnectDays); i++) cut = cut.AddDays(1);
+            result.Add(new NoticeDto(c.Id, c.AccountNo, c.Name, c.Address, c.Route.Name,
+                unpaid.Select(x => new NoticeBill(x.Bill.BillNumber, new DateOnly(x.Bill.Year, x.Bill.Month, 1).ToString("MMMM yyyy", System.Globalization.CultureInfo.InvariantCulture), x.Bill.DueDate, x.Open)).ToList(),
+                amount, due.Balance, cut));
+        }
+        return result;
+    }
+
+    public async Task<IReadOnlyList<CrewStop>> GetCrewSheetAsync(CancellationToken token)
+    {
+        var orders = await db.DisconnectionOrders.AsNoTracking().Include(o => o.Consumer).ThenInclude(c => c.Route).ThenInclude(r => r.Zone)
+            .Where(o => o.OrderState == DisconnectionStatus.Approved && o.Consumer.ConsumerState == ConsumerStatus.Active).ToListAsync(token);
+        var stops = new List<CrewStop>();
+        foreach (var o in orders.OrderBy(o => o.Consumer.Route.Zone.Name).ThenBy(o => o.Consumer.Route.Name).ThenBy(o => o.Consumer.Sequence).ThenBy(o => o.Consumer.AccountNo))
+        {
+            var c = o.Consumer;
+            var charge = await FinalCharge.WorkOutAsync(db, c, Today, null, token);
+            decimal? overdue = o.ReasonKind == DisconnectionReason.UnpaidBills ? await OverdueNowAsync(c.Id, token) : null;
+            stops.Add(new CrewStop(o.OrderNumber, c.AccountNo, c.Name, c.Address, c.ContactNo, c.Route.Zone.Name, c.Route.Name, charge.Meter?.Meter.MeterNo,
+                charge.NeedsReading ? charge.LastReading : null, o.Reason, overdue, overdue <= 0, o.Notes));
+        }
+        return stops;
+    }
+
     // ── Orders ─────────────────────────────────────────────────────────────────────────────────────
 
     public async Task<PagedResult<OrderDto>> SearchAsync(OrderQuery query, CancellationToken token)
@@ -195,6 +290,7 @@ public sealed class DisconnectionService(IUnitOfWorkService uow, INumberSeriesSe
         var size = Math.Clamp(query.PageSize, 1, MaxPageSize);
         var q = Query(false);
         if (Text.Clean(query.Search) is { } search) q = q.Where(o => o.Consumer.Name.Contains(search) || o.Consumer.AccountNo.Contains(search) || o.OrderNumber.Contains(search));
+        if (query.ConsumerId is { } only) q = q.Where(o => o.ConsumerId == only);
         if (query.Status is { Length: > 0 } status)
         {
             if (status == "Open") q = q.Where(o => InProgress.Contains(o.OrderState));
@@ -232,7 +328,9 @@ public sealed class DisconnectionService(IUnitOfWorkService uow, INumberSeriesSe
     {
         var o = await LoadAsync(id, true, token);
         if (o.OrderState is not (DisconnectionStatus.Pending or DisconnectionStatus.Approved)) throw new RuleException("Only an order that is not carried out yet can be cancelled.");
-        if (o.RequestedByUserId != user.UserId) throw new RuleException("Only the person who listed the consumer can cancel the order.");
+        // Once paid there is nothing to decide, so it need not wait for whoever listed the consumer.
+        var paid = o.ReasonKind == DisconnectionReason.UnpaidBills && await OverdueNowAsync(o.ConsumerId, token) <= 0;
+        if (o.RequestedByUserId != user.UserId && !paid) throw new RuleException("Only the person who listed the consumer can cancel the order.");
         o.OrderState = DisconnectionStatus.Cancelled;
         await approvals.CancelAsync(ApprovalType.Disconnection, o.Id, token);
         await uow.CommitChangesAsync("", token);
@@ -245,18 +343,78 @@ public sealed class DisconnectionService(IUnitOfWorkService uow, INumberSeriesSe
         if (o.OrderState != DisconnectionStatus.Approved) throw new RuleException("Only an approved order can be carried out.");
         var on = request.On ?? Today;
         if (on > Today) throw new RuleException("The disconnection can't be dated in the future.");
-        if (request.FinalReading is < 0) throw new RuleException("The reading can't be negative.");
-        if (IsNoDisconnectDay(on, (await GetRulesAsync(token)).NoDisconnectDays))
+        await EnsureMonthOpenAsync(on, token);
+        var consumer = await db.Consumers.FirstAsync(c => c.Id == o.ConsumerId, token);
+        if (consumer.ConsumerState != ConsumerStatus.Active) throw new RuleException($"This account is {consumer.ConsumerState.ToString().ToLowerInvariant()}, so there is no service to cut.");
+        var unpaid = o.ReasonKind == DisconnectionReason.UnpaidBills;
+        if (unpaid && IsNoDisconnectDay(on, (await GetRulesAsync(token)).NoDisconnectDays))
             throw new RuleException($"Service is not cut on {on:dddd, MMMM d, yyyy}. It is on this location's no-disconnect list.");
 
         // Paid in the meantime: the service stays on. The order is cancelled by the crew's refusal, not by silence.
-        var overdue = (await GetCandidatesForOrderAsync(o.ConsumerId, token));
-        if (overdue <= 0) throw new RuleException("This consumer has paid what was overdue. Cancel the order instead of cutting the service.");
+        if (unpaid && await OverdueNowAsync(o.ConsumerId, token) <= 0) throw new RuleException("This consumer has paid what was overdue. Cancel the order instead of cutting the service.");
 
-        var consumer = await db.Consumers.FirstAsync(c => c.Id == o.ConsumerId, token);
+        await ChargeLastUsageAsync(o, consumer, on, request, token);
         consumer.ConsumerState = ConsumerStatus.Disconnected;
         o.OrderState = DisconnectionStatus.Disconnected;
         o.DisconnectedOn = on; o.DisconnectedBy = user.Name ?? "Unknown"; o.FinalReading = request.FinalReading;
+        await SaveAsync(token);
+        return await GetAsync(id, token);
+    }
+
+    /// <summary>
+    /// Charges the water used since the last bill, and takes back the readings and draft bills this replaces. A meter that
+    /// can't be read charges nothing now: the readings are still taken back, so the first bill after the reconnection
+    /// counts from the last bill.
+    /// </summary>
+    private async Task ChargeLastUsageAsync(DisconnectionOrder o, Consumer consumer, DateOnly on, DisconnectRequest request, CancellationToken token)
+    {
+        var charge = await FinalCharge.WorkOutAsync(db, consumer, on, request.FinalReading, token);
+        if (charge.NeedsReading && request.FinalReading is null)
+            o.UnreadableReason = Text.Optional(request.UnreadableReason, "The reason", 200) ?? throw new RuleException("Enter the meter reading, or say why the meter could not be read.");
+        if (!charge.NeedsReading) return;
+
+        if (request.FinalReading is not null) o.MeterAssignmentId = charge.Meter!.Id;
+        o.FinalUsage = charge.Usage; o.FinalCharge = charge.Amount;
+        o.FinalChargeDetail = charge.Detail is { Length: > 2000 } d ? d[..2000] : charge.Detail;
+        if (charge.Amount > 0)
+        {
+            var entry = new LedgerEntry
+            {
+                Id = Guid.CreateVersion7(), ConsumerId = consumer.Id, EntryDate = on, Kind = LedgerEntryKind.Bill, Reference = o.OrderNumber, Debit = charge.Amount,
+                Description = $"Last usage before disconnection, {charge.From:0.###} to {request.FinalReading:0.###} ({charge.Usage:0.###} m³)",
+            };
+            db.LedgerEntries.Add(entry);
+            o.FinalChargeEntryId = entry.Id;
+        }
+
+        foreach (var reading in charge.Covered)
+        {
+            reading.ReadingState = ReadingStatus.Rejected;
+            reading.RejectionReason = request.FinalReading is null ? $"Not billed before disconnection {o.OrderNumber}. Counted in the next bill." : $"Charged at disconnection {o.OrderNumber}.";
+            reading.ReviewedBy = user.UserId; reading.ReviewedAt = clock.GetUtcNow().UtcDateTime;
+        }
+        var drafts = await db.Bills.Include(b => b.Lines).Where(b => b.ConsumerId == consumer.Id && b.BillState == BillStatus.Draft && b.ReadingId != null).ToListAsync(token);
+        foreach (var draft in drafts) { db.BillLines.RemoveRange(draft.Lines); db.Bills.Remove(draft); }
+    }
+
+    public async Task<FinalChargePreview> PreviewFinalChargeAsync(Guid id, DateOnly? on, decimal? reading, CancellationToken token)
+    {
+        var o = await LoadAsync(id, false, token);
+        var consumer = await db.Consumers.AsNoTracking().FirstAsync(c => c.Id == o.ConsumerId, token);
+        var charge = await FinalCharge.WorkOutAsync(db, consumer, on ?? Today, reading, token);
+        return new FinalChargePreview(charge.NeedsReading, charge.Meter?.Meter.MeterNo, charge.From, charge.LastReading, charge.Usage,
+            charge.Computation?.Lines.Select(l => new FinalChargeLine(l.Description, l.Amount)).ToList() ?? [], charge.Amount, await BalanceAsync(o.ConsumerId, token) + charge.Amount);
+    }
+
+    public async Task<OrderDto> RecordVisitAsync(Guid id, VisitRequest request, CancellationToken token)
+    {
+        var o = await LoadAsync(id, true, token);
+        if (o.OrderState != DisconnectionStatus.Approved) throw new RuleException("A visit is recorded on an approved order that is not carried out yet.");
+        var on = request.On ?? Today;
+        if (on > Today) throw new RuleException("The visit can't be dated in the future.");
+        if (!Enum.IsDefined(request.Result)) throw new RuleException("Choose what happened at the visit.");
+        var note = request.Result == VisitResult.Other ? Text.Required(request.Note, "The note", 500) : Text.Optional(request.Note, "The note", 500);
+        db.DisconnectionVisits.Add(new DisconnectionVisit { Id = Guid.CreateVersion7(), OrderId = o.Id, VisitedOn = on, Result = request.Result, Note = note, RecordedBy = user.Name ?? "Unknown" });
         await uow.CommitChangesAsync("", token);
         return await GetAsync(id, token);
     }
@@ -265,6 +423,32 @@ public sealed class DisconnectionService(IUnitOfWorkService uow, INumberSeriesSe
     {
         var o = await LoadAsync(id, true, token);
         if (o.OrderState != DisconnectionStatus.Disconnected) throw new RuleException("Only a disconnected consumer can ask to be reconnected.");
+        EnsureStillCut(o.Consumer);
+        await AskAsync(o, token);
+        await SaveAsync(token);
+        return await GetAsync(id, token);
+    }
+
+    public async Task<OrderDto> RequestReconnectionForConsumerAsync(Guid consumerId, CancellationToken token)
+    {
+        var userId = user.UserId ?? throw new RuleException("Sign in to ask for a reconnection.");
+        var consumer = await db.Consumers.FirstOrDefaultAsync(c => c.Id == consumerId, token) ?? throw new NotFoundException("The consumer");
+        if (consumer.ConsumerState != ConsumerStatus.Disconnected) throw new RuleException("Only a disconnected consumer can ask to be reconnected.");
+        await EnsureNoOrderAsync(consumerId, token);
+        var o = new DisconnectionOrder
+        {
+            Id = Guid.CreateVersion7(), OrderNumber = await numbers.NextAsync(NumberSeriesCodes.WorkOrder, token), ConsumerId = consumerId,
+            ReasonKind = DisconnectionReason.AlreadyDisconnected, Reason = "Disconnected before Water Works", RequestedByUserId = userId, RequestedBy = user.Name ?? "Unknown",
+        };
+        db.DisconnectionOrders.Add(o);
+        await AskAsync(o, token);
+        await SaveAsync(token);
+        return await GetAsync(o.Id, token);
+    }
+
+    /// <summary>Charges the fee, if there is one, and moves the order to waiting for payment and the crew.</summary>
+    private async Task AskAsync(DisconnectionOrder o, CancellationToken token)
+    {
         var fee = (await GetRulesAsync(token)).ReconnectionFee;
 
         if (fee > 0)
@@ -279,8 +463,27 @@ public sealed class DisconnectionService(IUnitOfWorkService uow, INumberSeriesSe
         }
         o.ReconnectionFee = fee;
         o.ReconnectionRequestedBy = user.Name ?? "Unknown";
+        o.ReconnectionRequestedAt = clock.GetUtcNow().UtcDateTime;
         o.OrderState = DisconnectionStatus.Reconnecting;
-        await uow.CommitChangesAsync("", token);
+    }
+
+    public async Task<OrderDto> UndoReconnectionRequestAsync(Guid id, CancellationToken token)
+    {
+        var o = await LoadAsync(id, true, token);
+        if (o.OrderState != DisconnectionStatus.Reconnecting) throw new RuleException("There is no reconnection request to undo.");
+        if (o.ReconnectionFeeEntryId is { } feeId)
+        {
+            if (await db.PaymentAllocations.AnyAsync(a => a.LedgerEntryId == feeId && a.Payment.PaymentState == PaymentStatus.Posted, token))
+                throw new RuleException("The reconnection fee was already paid. Reverse that payment first, or reconnect the consumer.");
+            db.LedgerEntries.Add(new LedgerEntry
+            {
+                Id = Guid.CreateVersion7(), ConsumerId = o.ConsumerId, EntryDate = Today, Kind = LedgerEntryKind.Reversal,
+                Description = "Reconnection fee cancelled: the request was undone", Reference = o.OrderNumber, Credit = o.ReconnectionFee, ReversesEntryId = feeId,
+            });
+        }
+        o.ReconnectionFee = 0; o.ReconnectionFeeEntryId = null; o.ReconnectionRequestedBy = null; o.ReconnectionRequestedAt = null;
+        o.OrderState = DisconnectionStatus.Disconnected;
+        await SaveAsync(token);
         return await GetAsync(id, token);
     }
 
@@ -288,16 +491,18 @@ public sealed class DisconnectionService(IUnitOfWorkService uow, INumberSeriesSe
     {
         var o = await LoadAsync(id, true, token);
         if (o.OrderState != DisconnectionStatus.Reconnecting) throw new RuleException("Ask for the reconnection first; the service is restored once it is paid.");
+        EnsureStillCut(o.Consumer);
         var balance = await BalanceAsync(o.ConsumerId, token);
         if (balance > 0) throw new RuleException($"{balance:N2} is still unpaid. The service is restored once everything owed, with the reconnection fee, is paid.");
         var on = request.On ?? Today;
         if (on > Today) throw new RuleException("The reconnection can't be dated in the future.");
+        if (on < o.DisconnectedOn) throw new RuleException("The reconnection can't be before the disconnection.");
 
         var consumer = await db.Consumers.FirstAsync(c => c.Id == o.ConsumerId, token);
         consumer.ConsumerState = ConsumerStatus.Active;
         o.OrderState = DisconnectionStatus.Reconnected;
         o.ReconnectedOn = on; o.ReconnectedBy = user.Name ?? "Unknown";
-        await uow.CommitChangesAsync("", token);
+        await SaveAsync(token);
         return await GetAsync(id, token);
     }
 
@@ -308,8 +513,31 @@ public sealed class DisconnectionService(IUnitOfWorkService uow, INumberSeriesSe
         o.OrderState = state; o.DecidedBy = user.Name ?? "Unknown"; o.DecidedAt = clock.GetUtcNow().UtcDateTime; o.DecisionReason = reason;
     }
 
+    private async Task SaveAsync(CancellationToken token)
+    {
+        try { await uow.CommitChangesAsync("", token); }
+        catch (DbUpdateConcurrencyException) { throw new RuleException("Someone else just changed this order. Refresh and try again."); }
+    }
+
+    private static void EnsureStillCut(Consumer consumer)
+    {
+        if (consumer.ConsumerState != ConsumerStatus.Disconnected) throw new RuleException($"This account is {consumer.ConsumerState.ToString().ToLowerInvariant()}, not disconnected.");
+    }
+
+    private async Task EnsureNoOrderAsync(Guid consumerId, CancellationToken token)
+    {
+        if (await db.DisconnectionOrders.Where(o => o.ConsumerId == consumerId && InProgress.Contains(o.OrderState)).Select(o => o.OrderNumber).FirstOrDefaultAsync(token) is { } number)
+            throw new RuleException($"This consumer is already on order {number}.");
+    }
+
+    private async Task EnsureMonthOpenAsync(DateOnly date, CancellationToken token)
+    {
+        if (await db.BillingPeriods.AnyAsync(p => p.IsLocked && p.Year == date.Year && p.Month == date.Month, token))
+            throw new RuleException($"{date.ToString("MMMM yyyy", System.Globalization.CultureInfo.InvariantCulture)} is locked, so the disconnection can't be dated in it.");
+    }
+
     /// <summary>What is still overdue for a consumer who is on an order (the list leaves them out, so it is worked out directly).</summary>
-    private async Task<decimal> GetCandidatesForOrderAsync(Guid consumerId, CancellationToken token)
+    private async Task<decimal> OverdueNowAsync(Guid consumerId, CancellationToken token)
     {
         var today = Today;
         var numbers = await db.Bills.AsNoTracking().Where(b => b.ConsumerId == consumerId && b.BillState != BillStatus.Draft && b.BillNumber != null && b.DisconnectionDate < today)
@@ -326,7 +554,7 @@ public sealed class DisconnectionService(IUnitOfWorkService uow, INumberSeriesSe
 
     private IQueryable<DisconnectionOrder> Query(bool tracking)
     {
-        var q = db.DisconnectionOrders.Include(o => o.Consumer).AsQueryable();
+        var q = db.DisconnectionOrders.Include(o => o.Consumer).Include(o => o.Visits).AsQueryable();
         return tracking ? q : q.AsNoTracking();
     }
 
@@ -339,9 +567,15 @@ public sealed class DisconnectionService(IUnitOfWorkService uow, INumberSeriesSe
         var balances = await db.LedgerEntries.AsNoTracking().Where(l => ids.Contains(l.ConsumerId)).GroupBy(l => l.ConsumerId)
             .Select(g => new { Id = g.Key, Balance = g.Sum(l => l.Debit) - g.Sum(l => l.Credit) }).ToDictionaryAsync(x => x.Id, x => x.Balance, token);
         var infos = await approvals.DescribeAsync(orders.Where(o => o.OrderState == DisconnectionStatus.Pending).Select(ApprovalSubjects.From).ToList(), token);
+        var overdue = new Dictionary<Guid, decimal>();
+        foreach (var o in orders.Where(o => o.ReasonKind == DisconnectionReason.UnpaidBills && o.OrderState is DisconnectionStatus.Pending or DisconnectionStatus.Approved))
+            overdue[o.Id] = await OverdueNowAsync(o.ConsumerId, token);
         return orders.Select(o => new OrderDto(
             o.Id, o.OrderNumber, o.ConsumerId, o.Consumer.AccountNo, o.Consumer.Name, o.Consumer.Address, o.OrderState.ToString(), o.Reason, o.AmountDue, o.OverdueBills,
             o.Notes, o.RequestedBy, o.CreatedAt, o.RequestedByUserId == user.UserId, o.DecidedBy, o.DecidedAt, o.DecisionReason,
-            o.DisconnectedOn, o.DisconnectedBy, o.FinalReading, o.ReconnectionFee, o.ReconnectedOn, o.ReconnectedBy, balances.GetValueOrDefault(o.ConsumerId), infos.GetValueOrDefault(o.Id))).ToList();
+            o.DisconnectedOn, o.DisconnectedBy, o.FinalReading, o.ReconnectionFee, o.ReconnectedOn, o.ReconnectedBy, balances.GetValueOrDefault(o.ConsumerId), infos.GetValueOrDefault(o.Id),
+            o.ReasonKind.ToString(), o.Consumer.ConsumerState.ToString(), overdue.TryGetValue(o.Id, out var late) ? late : null,
+            o.UnreadableReason, o.FinalUsage, o.FinalCharge, o.FinalChargeDetail, o.ReconnectionRequestedBy, o.ReconnectionRequestedAt,
+            o.Visits.OrderBy(v => v.VisitedOn).ThenBy(v => v.CreatedAt).Select(v => new VisitDto(v.Id, v.VisitedOn, v.Result.ToString(), v.Note, v.RecordedBy)).ToList())).ToList();
     }
 }

@@ -9,7 +9,9 @@ namespace WaterWorks.Core.Disputes;
 
 public sealed record DisputeDto(Guid Id, string BillNumber, Guid ConsumerId, string AccountNo, string ConsumerName, decimal BillAmount, string Reason,
     string Status, string RaisedBy, DateTime RaisedAt, string? ClosedBy, DateTime? ClosedAt, string? Outcome);
-public sealed record RaiseDisputeRequest(string? BillNumber, string? Reason);
+public sealed record RaiseDisputeRequest(Guid BillId, string? Reason);
+/// <summary>A posted bill to choose from when recording a dispute.</summary>
+public sealed record DisputableBill(Guid Id, string BillNumber, string AccountNo, string ConsumerName, string PeriodName, decimal TotalDue, bool Disputed);
 public sealed record CloseDisputeRequest(string? Outcome, bool Withdrawn);
 public sealed record DisputeRulesDto(bool HoldPenalty, bool HoldDisconnection);
 
@@ -18,6 +20,8 @@ public interface IDisputeService
     Task<DisputeRulesDto> GetRulesAsync(CancellationToken token);
     Task<DisputeRulesDto> SaveRulesAsync(DisputeRulesDto request, CancellationToken token);
     Task<IReadOnlyList<DisputeDto>> ListAsync(bool openOnly, CancellationToken token);
+    /// <summary>Posted bills matching part of a bill number, account number or name, newest first.</summary>
+    Task<IReadOnlyList<DisputableBill>> SearchBillsAsync(string? search, CancellationToken token);
     Task<DisputeDto> RaiseAsync(RaiseDisputeRequest request, CancellationToken token);
     Task<DisputeDto> CloseAsync(Guid id, CloseDisputeRequest request, CancellationToken token);
 }
@@ -61,11 +65,21 @@ public sealed class DisputeService(IUnitOfWorkService uow, ICurrentUser user, Ti
             d.Bill.TotalDue, d.Reason, d.DisputeState.ToString(), d.RaisedBy, d.CreatedAt, d.ClosedBy, d.ClosedAt, d.Outcome)).ToListAsync(token);
     }
 
+    public async Task<IReadOnlyList<DisputableBill>> SearchBillsAsync(string? search, CancellationToken token)
+    {
+        var q = db.Bills.AsNoTracking().Where(b => b.BillState != BillStatus.Draft);
+        var term = search?.Trim();
+        if (!string.IsNullOrEmpty(term))
+            q = q.Where(b => (b.BillNumber != null && b.BillNumber.Contains(term)) || b.Consumer.AccountNo.Contains(term) || b.Consumer.Name.Contains(term));
+        return await q.OrderByDescending(b => b.BillDate).ThenByDescending(b => b.BillNumber).Take(20)
+            .Select(b => new DisputableBill(b.Id, b.BillNumber ?? "", b.Consumer.AccountNo, b.Consumer.Name, b.BillingPeriod.Name, b.TotalDue,
+                db.BillDisputes.Any(d => d.BillId == b.Id && d.DisputeState == DisputeStatus.Open))).ToListAsync(token);
+    }
+
     public async Task<DisputeDto> RaiseAsync(RaiseDisputeRequest request, CancellationToken token)
     {
-        var number = Text.Required(request.BillNumber, "The bill number", 40);
         var reason = Text.Required(request.Reason, "The reason", 500);
-        var bill = await db.Bills.FirstOrDefaultAsync(b => b.BillNumber == number, token) ?? throw new RuleException($"There is no posted bill numbered {number}.");
+        var bill = await db.Bills.FirstOrDefaultAsync(b => b.Id == request.BillId, token) ?? throw new RuleException("Choose the bill.");
         if (bill.BillState == BillStatus.Draft) throw new RuleException("A draft bill can still be made again. Dispute it after it is posted.");
         if (await db.BillDisputes.AnyAsync(d => d.BillId == bill.Id && d.DisputeState == DisputeStatus.Open, token))
             throw new RuleException("This bill already has an open dispute.");

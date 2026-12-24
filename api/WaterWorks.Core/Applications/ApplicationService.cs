@@ -43,22 +43,25 @@ public sealed class ApplicationService(
     // ── Fee schedule ───────────────────────────────────────────────────────────────────────────────
 
     public async Task<IReadOnlyList<FeeDto>> GetFeesAsync(CancellationToken token) =>
-        await db.ConnectionFees.AsNoTracking().OrderByDescending(f => f.IsActive).ThenBy(f => f.SortOrder).ThenBy(f => f.Name)
-            .Select(f => new FeeDto(f.Id, f.Code, f.Name, f.Amount, f.IsDeposit, f.ClassificationId, f.Classification == null ? null : f.Classification.Name, f.IsActive)).ToListAsync(token);
+        await db.ConnectionFees.AsNoTracking().OrderByDescending(f => f.IsActive).ThenBy(f => f.SortOrder).ThenBy(f => f.FeeType.Name)
+            .Select(f => new FeeDto(f.Id, f.FeeTypeId, f.FeeType.Code, f.FeeType.Name, f.Amount, f.FeeType.IsDeposit, f.ClassificationId, f.Classification == null ? null : f.Classification.Name, f.IsActive)).ToListAsync(token);
 
     public async Task<FeeDto> SaveFeeAsync(Guid? id, FeeRequest request, CancellationToken token)
     {
-        var code = Text.Code(request.Code, "The code");
-        var name = Text.Required(request.Name, "The name", 100);
+        var type = await db.FeeTypes.AsNoTracking().FirstOrDefaultAsync(t => t.Id == request.FeeTypeId, token) ?? throw new RuleException("Choose the fee from the list.");
+        if (request.IsActive && !type.IsActive) throw new RuleException($"{type.Name} is not in use any more. Make it active under Master data first.");
         if (request.Amount <= 0 || decimal.Round(request.Amount, 2) != request.Amount) throw new RuleException("The amount must be more than 0, with at most two decimals.");
         if (request.ClassificationId is { } cid && !await db.Classifications.AnyAsync(c => c.Id == cid, token)) throw new RuleException("Choose a classification from the list.");
 
         ConnectionFee fee;
         if (id is null) { fee = new ConnectionFee { SortOrder = await db.ConnectionFees.CountAsync(token) + 1 }; db.ConnectionFees.Add(fee); }
         else fee = await db.ConnectionFees.FirstOrDefaultAsync(f => f.Id == id, token) ?? throw new NotFoundException("The fee");
-        if (await db.ConnectionFees.AnyAsync(f => f.Code == code && f.Id != fee.Id, token)) throw new RuleException($"There is already a fee with the code {code}.");
+        // One amount per applicant: the same fee for everyone and for a classification would be charged to it twice.
+        if (request.IsActive && await db.ConnectionFees.Include(f => f.Classification).FirstOrDefaultAsync(f => f.FeeTypeId == type.Id && f.IsActive && f.Id != fee.Id
+                && (f.ClassificationId == null || request.ClassificationId == null || f.ClassificationId == request.ClassificationId), token) is { } other)
+            throw new RuleException($"{type.Name} is already charged to {(other.Classification is { } only ? $"{only.Name} applicants" : "every applicant")}, so someone would pay it twice. Change that fee, or limit each one to its own classification.");
 
-        fee.Code = code; fee.Name = name; fee.Amount = request.Amount; fee.IsDeposit = request.IsDeposit; fee.ClassificationId = request.ClassificationId; fee.IsActive = request.IsActive;
+        fee.FeeTypeId = type.Id; fee.Amount = request.Amount; fee.ClassificationId = request.ClassificationId; fee.IsActive = request.IsActive;
         await uow.CommitChangesAsync("", token);
         return (await GetFeesAsync(token)).Single(f => f.Id == fee.Id);
     }
@@ -103,9 +106,9 @@ public sealed class ApplicationService(
             RequestedMeterSize = Text.Optional(request.RequestedMeterSize, "The meter size", 32), Notes = Text.Optional(request.Notes, "The note", 1000),
             RequestedByUserId = userId, RequestedBy = user.Name ?? "Unknown",
         };
-        var fees = await db.ConnectionFees.AsNoTracking().Where(f => f.IsActive && (f.ClassificationId == null || f.ClassificationId == classification.Id)).OrderBy(f => f.SortOrder).ToListAsync(token);
+        var fees = await db.ConnectionFees.AsNoTracking().Include(f => f.FeeType).Where(f => f.IsActive && (f.ClassificationId == null || f.ClassificationId == classification.Id)).OrderBy(f => f.SortOrder).ToListAsync(token);
         db.ServiceApplications.Add(app);
-        db.ServiceApplicationFees.AddRange(fees.Select(f => new ServiceApplicationFee { Id = Guid.CreateVersion7(), ApplicationId = app.Id, Description = f.Name, Amount = f.Amount, IsDeposit = f.IsDeposit }));
+        db.ServiceApplicationFees.AddRange(fees.Select(f => new ServiceApplicationFee { Id = Guid.CreateVersion7(), ApplicationId = app.Id, Description = f.FeeType.Name, Amount = f.Amount, IsDeposit = f.FeeType.IsDeposit }));
 
         try { await uow.CommitChangesAsync("", token); }
         catch (DbUpdateConcurrencyException) { throw new RuleException(NumberSeriesService.ConcurrencyMessage); }

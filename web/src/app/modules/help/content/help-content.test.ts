@@ -6,8 +6,8 @@ import { HELP_ARTICLES } from ".";
 
 const pages = WATERWORKS_NAV.flatMap((g) => g.items).map((i) => i.path);
 const isPage = (to: string) => pages.some((p) => to === p || to.startsWith(`${p}/`)) || to === "/help" || findImportKind(to.replace("/import/", "")) !== undefined;
-// A guide's screen path may be a section (/readings covers /readings/entry and /readings/review).
-const coversPage = (path: string) => pages.some((p) => p === path || p.startsWith(`${path}/`)) || ["/home", "/import"].includes(path);
+// A guide's screen path may cover several pages (/readings covers /readings/entry and /readings/review), or be one section of a page (/settings/bill-layout).
+const coversPage = (path: string) => pages.some((p) => p === path || p.startsWith(`${path}/`) || path.startsWith(`${p}/`)) || ["/home", "/import"].includes(path);
 
 describe("the help content", () => {
   it("gives every guide a unique id, a known audience and some content", () => {
@@ -34,10 +34,12 @@ describe("the help content", () => {
 
   it("opens the guide for a screen, and finds guides by words", () => {
     expect(articleForPath(HELP_ARTICLES, "/charges/penalties")?.id).toBe("setup-charges");
+    expect(articleForPath(HELP_ARTICLES, "/settings/bill-layout")?.id).toBe("setup-bill-layout");
+    expect(articleForPath(HELP_ARTICLES, "/settings/aging")?.id).toBe("setup-settings");
     expect(articleForPath(HELP_ARTICLES, "/billing/cycle")?.id).toBe("bill-cycle");
     expect(articleForPath(HELP_ARTICLES, "/readings/entry")?.id).toBe("readings");
     expect(searchArticles(HELP_ARTICLES, "senior pwd")[0].id).toBeDefined();
-    expect(searchArticles(HELP_ARTICLES, "fee schedule code").map((a) => a.id)).toContain("new-connections");
+    expect(searchArticles(HELP_ARTICLES, "fee schedule code").map((a) => a.id)).toContain("setup-charges");
   });
 
   it("shows a cashier only what their role can open", () => {

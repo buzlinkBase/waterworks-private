@@ -3,7 +3,7 @@ import type { NavGroup } from "../navigation";
 export interface PalettePage {
   path: string;
   label: string;
-  /** The menu group the page sits under, e.g. "1 · Setup". */
+  /** The menu group the page sits under, e.g. "Setup". */
   breadcrumb: string;
 }
 

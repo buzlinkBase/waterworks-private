@@ -23,8 +23,8 @@ public class ApplicationTests
         var residential = (await l.ResidentialAsync()).Id;
         if (withFees)
         {
-            await l.Applications.SaveFeeAsync(null, new FeeRequest("CONN", "Connection fee", 1500m, false, null, true), default);
-            await l.Applications.SaveFeeAsync(null, new FeeRequest("DEP", "Meter deposit", 500m, true, residential, true), default);
+            await l.AddFeeAsync("CONN", "Connection fee", 1500m, false, null);
+            await l.AddFeeAsync("DEP", "Meter deposit", 500m, true, residential);
         }
         return new Ctx(l, route, residential);
     }
@@ -54,23 +54,59 @@ public class ApplicationTests
     // ── Fee schedule ───────────────────────────────────────────────────────────────────────────────
 
     [Fact]
-    public async Task TheFeeSchedule_IsSaved_WithUniqueCodes_AndValidAmounts()
+    public async Task TheFeeSchedule_PricesAFeeTypeOfTheList_WithValidAmounts()
     {
         await using var l = await Location.CreateAsync();
-        var fee = await l.Applications.SaveFeeAsync(null, new FeeRequest("conn", "Connection fee", 1500m, false, null, true), default);
-        (fee.Code, fee.Amount, fee.IsDeposit).Should().Be(("CONN", 1500m, false));
+        var types = await l.Master.GetFeeTypesAsync(default);
+        var (conn, deposit) = (types.Single(x => x.Code == "CONN"), types.Single(x => x.Code == "DEPOSIT"));
 
-        var again = () => l.Applications.SaveFeeAsync(null, new FeeRequest("CONN", "Other", 10m, false, null, true), default);
-        await again.Should().ThrowAsync<RuleException>().WithMessage("*already a fee with the code CONN*");
+        var fee = await l.Applications.SaveFeeAsync(null, new FeeRequest(conn.Id, 1500m, null, true), default);
+        (fee.Code, fee.Name, fee.Amount, fee.IsDeposit).Should().Be(("CONN", "Connection fee", 1500m, false));
+        (await l.Applications.SaveFeeAsync(null, new FeeRequest(deposit.Id, 500m, null, true), default)).IsDeposit.Should().BeTrue();
+
         foreach (var amount in new[] { 0m, -5m, 10.005m })
         {
-            var bad = () => l.Applications.SaveFeeAsync(null, new FeeRequest("X", "X", amount, false, null, true), default);
+            var bad = () => l.Applications.SaveFeeAsync(null, new FeeRequest(types.Single(x => x.Code == "METER").Id, amount, null, true), default);
             await bad.Should().ThrowAsync<RuleException>();
         }
-        (await l.Applications.SaveFeeAsync(fee.Id, new FeeRequest("CONN", "Connection fee", 1800m, false, null, false), default)).IsActive.Should().BeFalse();
+        var unknown = () => l.Applications.SaveFeeAsync(null, new FeeRequest(Guid.NewGuid(), 5m, null, true), default);
+        await unknown.Should().ThrowAsync<RuleException>().WithMessage("Choose the fee from the list.");
+        (await l.Applications.SaveFeeAsync(fee.Id, new FeeRequest(conn.Id, 1800m, null, false), default)).IsActive.Should().BeFalse();
     }
 
-    // ── Applying ───────────────────────────────────────────────────────────────────────────────────
+    [Fact]
+    public async Task AFee_MayHaveAnAmountPerClassification_ButNobodyPaysItTwice()
+    {
+        await using var l = await Location.CreateAsync();
+        var classes = await l.Master.GetClassificationsAsync(default);
+        var (res, com) = (classes.Single(c => c.Code == "RES").Id, classes.Single(c => c.Code == "COM").Id);
+        await l.AddFeeAsync("CONN", "Connection fee", 1500m, false, res);
+        await l.AddFeeAsync("CONN", "Connection fee", 3000m, false, com);
+
+        var same = () => l.AddFeeAsync("CONN", "Connection fee", 1m, false, res);
+        await same.Should().ThrowAsync<RuleException>().WithMessage("Connection fee is already charged to Residential applicants*");
+        var everyone = () => l.AddFeeAsync("CONN", "Connection fee", 1m);
+        await everyone.Should().ThrowAsync<RuleException>().WithMessage("*pay it twice*");
+    }
+
+    [Fact]
+    public async Task AFeeType_IsNamedOnce_AndStaysActiveWhileItIsCharged()
+    {
+        await using var l = await Location.CreateAsync();
+        var fee = await l.AddFeeAsync("CONN", "Connection fee", 1500m);
+
+        var code = () => l.Master.SaveFeeTypeAsync(null, new FeeTypeRequest("conn", "Other"), default);
+        await code.Should().ThrowAsync<RuleException>().WithMessage("*code CONN already exists*");
+        var name = () => l.Master.SaveFeeTypeAsync(null, new FeeTypeRequest("X", "Connection fee"), default);
+        await name.Should().ThrowAsync<RuleException>().WithMessage("*already a fee type named*");
+        var off = () => l.Master.SaveFeeTypeAsync(fee.FeeTypeId, new FeeTypeRequest("CONN", "Connection fee", IsActive: false), default);
+        await off.Should().ThrowAsync<RuleException>().WithMessage("*still charges this*");
+
+        await l.Applications.SaveFeeAsync(fee.Id, new FeeRequest(fee.FeeTypeId, 1500m, null, false), default);
+        (await off()).IsActive.Should().BeFalse();
+        var on = () => l.Applications.SaveFeeAsync(fee.Id, new FeeRequest(fee.FeeTypeId, 1500m, null, true), default);
+        await on.Should().ThrowAsync<RuleException>().WithMessage("*not in use any more*");
+    }
 
     [Fact]
     public async Task AnApplication_GetsItsNumber_AndTheFeesThatApplyToItsClassification()
@@ -78,7 +114,7 @@ public class ApplicationTests
         var c = await SetUpAsync();
         await using var _ = c.L;
         var commercial = (await c.L.Db.Classifications.FirstAsync(x => x.Code == "COM")).Id;
-        await c.L.Applications.SaveFeeAsync(null, new FeeRequest("COMM", "Commercial survey", 800m, false, commercial, true), default);
+        await c.L.AddFeeAsync("COMM", "Commercial survey", 800m, false, commercial);
 
         var app = await c.L.Applications.ApplyAsync(Apply(c), default);
 
@@ -108,7 +144,7 @@ public class ApplicationTests
         var app = await c.L.Applications.ApplyAsync(Apply(c), default);
         var conn = (await c.L.Applications.GetFeesAsync(default)).Single(f => f.Code == "CONN");
 
-        await c.L.Applications.SaveFeeAsync(conn.Id, new FeeRequest("CONN", "Connection fee", 3000m, false, null, true), default);
+        await c.L.Applications.SaveFeeAsync(conn.Id, new FeeRequest(conn.FeeTypeId, 3000m, null, true), default);
 
         (await c.L.Applications.GetAsync(app.Id, default)).FeesTotal.Should().Be(2000m);
     }

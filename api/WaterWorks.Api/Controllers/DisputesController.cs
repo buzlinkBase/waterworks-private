@@ -13,6 +13,10 @@ public class DisputesController(IDisputeService disputes) : ControllerBase
     [HttpGet, RequirePermission("waterworks:Dispute:View")]
     public async Task<ActionResult<IReadOnlyList<DisputeDto>>> List([FromQuery] bool openOnly, CancellationToken token) => Ok(await disputes.ListAsync(openOnly, token));
 
+    /// <summary>Find the bill to dispute by part of its number, or the consumer's account number or name.</summary>
+    [HttpGet("bills"), RequirePermission("waterworks:Dispute:Raise")]
+    public async Task<ActionResult<IReadOnlyList<DisputableBill>>> Bills([FromQuery] string? search, CancellationToken token) => Ok(await disputes.SearchBillsAsync(search, token));
+
     [HttpPost, RequirePermission("waterworks:Dispute:Raise")]
     public async Task<ActionResult<DisputeDto>> Raise(RaiseDisputeRequest request, CancellationToken token) => Ok(await disputes.RaiseAsync(request, token));
 
@@ -34,7 +38,7 @@ public class AgingController(IAgingService aging) : ControllerBase
     [HttpGet, RequirePermission("waterworks:Ledger:View")]
     public async Task<ActionResult<AgingReport>> Get([FromQuery] DateOnly? asOf, CancellationToken token) => Ok(await aging.GetAsync(asOf, token));
 
-    [HttpGet("buckets"), RequirePermission("waterworks:Ledger:View")]
+    [HttpGet("buckets"), RequirePermission("waterworks:Ledger:View", "waterworks:Location Settings:View")]
     public async Task<ActionResult<AgingBucketsDto>> Buckets(CancellationToken token) => Ok(await aging.GetBucketsAsync(token));
 
     [HttpPut("buckets"), RequirePermission("waterworks:Location Settings:Edit")]

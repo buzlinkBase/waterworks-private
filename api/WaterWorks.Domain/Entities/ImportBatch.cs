@@ -32,6 +32,10 @@ public static class ImportKinds
     public const string Surcharges = "surcharges";
     public const string Penalties = "penalties";
     public const string Discounts = "discounts";
+    /// <summary>Consumers who were already given a discount before Water Works.</summary>
+    public const string ConsumerDiscounts = "consumer-discounts";
+    /// <summary>Installments and promissory notes consumers were still paying.</summary>
+    public const string ConsumerInstallments = "consumer-installments";
     /// <summary>Payments made through payment apps.</summary>
     public const string BillerPayments = "biller-payments";
     /// <summary>A template only: the file fills in the new rate set form, which saves it.</summary>

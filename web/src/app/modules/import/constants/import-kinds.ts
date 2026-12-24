@@ -12,6 +12,7 @@ export interface ImportColumn {
 export type ImportKindId =
   | "consumers" | "consumer-meters" | "consumer-balances"
   | "structure" | "classifications" | "meter-brands" | "meters" | "surcharges" | "penalties" | "discounts" | "rates"
+  | "consumer-discounts" | "consumer-installments"
   | "biller-payments";
 
 export interface ImportKind {
@@ -20,6 +21,8 @@ export interface ImportKind {
   subtitle: string;
   /** The permission that adding the same thing by hand takes. */
   permission: string;
+  /** Other permissions it takes besides. */
+  alsoNeeds?: string[];
   columns: ImportColumn[];
   /** Where the loaded records are seen. */
   list: { label: string; path: string };
@@ -51,6 +54,9 @@ const BALANCE_COLUMNS: ImportColumn[] = [
 const column = (label: string, extra: Partial<ImportColumn> = {}): ImportColumn => ({ field: label, label, ...extra });
 const required = { required: true };
 const fromTo = [column("From", { synonyms: ["effectivefrom", "startdate"] }), column("To", { synonyms: ["effectiveto", "enddate"] })];
+const limits = [column("Least amount", { synonyms: ["minamount", "minimum"] }), column("Most amount", { synonyms: ["maxamount", "maximum"] })];
+const takenFrom = column("Taken from", { synonyms: ["appliesto", "base"] });
+const billText = column("Bill text");
 const amount = column("Amount", { required: true, synonyms: ["value", "percent"] });
 
 export const IMPORT_KINDS: Record<ImportKindId, ImportKind> = {
@@ -120,23 +126,47 @@ export const IMPORT_KINDS: Record<ImportKindId, ImportKind> = {
   },
   surcharges: {
     id: "surcharges", title: "Surcharges", permission: "waterworks:Rates:Create",
-    subtitle: "A blank method is a fixed amount; a blank classification is every consumer. Other settings can be changed after.",
+    subtitle: "A blank method is a fixed amount; a blank classification is every consumer. E-VAT is already there: change its rate on the E-VAT tab.",
     list: { label: "Charges", path: "/charges/surcharges" },
-    columns: [column("Name", required), column("Method"), amount, column("Classification"), column("Least amount", { synonyms: ["minamount", "minimum"] }), column("Most amount", { synonyms: ["maxamount", "maximum"] }), ...fromTo],
+    columns: [column("Name", required), column("Method"), amount, column("Classification"), ...limits, ...fromTo, takenFrom],
   },
   penalties: {
     id: "penalties", title: "Penalties", permission: "waterworks:Location Settings:Edit",
     subtitle: "They are charged from the next bills once loaded. A blank method is a percent; a blank repeat is once.",
     list: { label: "Charges", path: "/charges/penalties" },
-    columns: [column("Name", required), column("Method"), amount, column("Grace days"), column("Repeat"), column("Cap percent"), column("Classification"), ...fromTo],
+    columns: [column("Name", required), column("Method"), amount, column("Grace days"), column("Repeat"), column("Cap percent"), column("Classification"), ...fromTo, ...limits, billText],
   },
   discounts: {
     id: "discounts", title: "Discount types", permission: "waterworks:Discount:Manage",
-    subtitle: "A blank method is a percent; separate documents with commas. Combines says if it can be given with other discounts; blank is Yes, but No for senior and PWD. Other settings can be changed after.",
+    subtitle: "A blank method is a percent; separate documents with commas. Combines says if it can be given with other discounts; blank is Yes, but No for senior and PWD. Waived charges are surcharges already in Charges, separated with commas.",
     list: { label: "Charges", path: "/charges/discounts" },
     columns: [
       column("Name", required), column("Code"), column("Method"), amount, column("Most consumption", { synonyms: ["maxconsumption"] }), column("Documents", { synonyms: ["requireddocuments"] }),
       column("Months valid", { synonyms: ["validitymonths"] }), column("Legal basis"), column("Needs ID number"), column("Combines"), ...fromTo,
+      column("Limit means"), takenFrom, column("Most per bill", { synonyms: ["maxperbill"] }), column("Waived charges", { synonyms: ["waives"] }), billText,
+    ],
+  },
+  "consumer-discounts": {
+    id: "consumer-discounts", title: "Discounts already given", permission: "waterworks:Discount:Approve", alsoNeeds: ["waterworks:Data Import:Run"],
+    subtitle: "Consumers who already had a discount, such as seniors and PWD. They come in approved. Under Documents, write All if you have every document the discount needs, or name those you have, separated by commas. A blank Valid from is today; a blank Valid until follows the discount.",
+    list: { label: "Discount enrollments", path: "/discounts" },
+    columns: [
+      column("Account no.", { ...required, synonyms: accountNo.synonyms }), column("Name", { synonyms: consumerName.synonyms }),
+      column("Discount", { ...required, synonyms: ["discounttype", "discountname"] }), column("ID number", { synonyms: ["idno", "seniorid", "oscaid", "pwdid"] }),
+      column("Beneficiary", { synonyms: ["beneficiaryname"] }), column("Documents", { synonyms: ["documentsreceived", "documentsonfile"] }),
+      column("Valid from", { synonyms: ["from", "startdate"] }), column("Valid until", { synonyms: ["validto", "to", "expiry", "expirydate", "renewaldate"] }), column("Notes", { synonyms: ["note", "remarks"] }),
+    ],
+  },
+  "consumer-installments": {
+    id: "consumer-installments", title: "Installments still being paid", permission: "waterworks:Consumer:Edit",
+    subtitle: "Connection fees, repairs and promissory notes paid a part per bill. Enter only the bills still left, or Until stopped if it has no end. Don't include these amounts in the unpaid balance, or they are charged twice. A blank Start date is today.",
+    list: { label: "Consumers", path: "/consumers" },
+    columns: [
+      column("Account no.", { ...required, synonyms: accountNo.synonyms }), column("Name", { synonyms: consumerName.synonyms }),
+      column("What it is for", { ...required, synonyms: ["charge", "chargename", "installment", "description", "particulars"] }),
+      column("Amount per bill", { ...required, synonyms: ["amount", "monthlyamount", "installmentamount", "monthly"] }),
+      column("Bills left", { ...required, synonyms: ["billsremaining", "remainingbills", "monthsleft", "remainingmonths", "bills"] }),
+      column("Start date", { synonyms: ["from", "startson"] }), column("Notes", { synonyms: ["note", "remarks"] }),
     ],
   },
   rates: {
@@ -150,15 +180,15 @@ export const IMPORT_KINDS: Record<ImportKindId, ImportKind> = {
   },
   "biller-payments": {
     id: "biller-payments", title: "Payments from payment apps", permission: "waterworks:Cashiering:Receive", payments: true,
-    subtitle: "Payments made through GCash and other apps where you are a biller. Copy them from the app's report into the template, one line per payment.",
+    subtitle: "Payments made through GCash and other apps where you are a biller. Copy them from the app's report into the template, one line per payment. The account number decides who is credited; the name is checked against it.",
     list: { label: "Payments", path: "/cashiering/payments" },
     columns: [
       column("Payment app", { required: true, synonyms: ["app", "biller", "channel", "paymentchannel", "source"] }),
-      column("Reference no.", { required: true, synonyms: ["reference", "referencenumber", "refno", "refnumber", "transactionno", "transactionid"] }),
-      column("Payment date", { required: true, synonyms: ["date", "datepaid", "transactiondate", "paiddate"] }),
       column("Account no.", { required: true, synonyms: ["accountnumber", "account", "acctno", "accountnum"] }),
-      column("Amount", { required: true, synonyms: ["amountpaid", "billamount", "paymentamount"] }),
       column("Consumer name", { synonyms: ["name", "consumer", "customer", "customername", "accountname"] }),
+      column("Amount", { required: true, synonyms: ["amountpaid", "billamount", "paymentamount"] }),
+      column("Payment date", { required: true, synonyms: ["date", "datepaid", "transactiondate", "paiddate"] }),
+      column("Reference no.", { required: true, synonyms: ["reference", "referencenumber", "refno", "refnumber", "transactionno", "transactionid"] }),
       column("Paid by", { synonyms: ["payor", "payer", "payorname"] }),
     ],
   },
@@ -167,4 +197,4 @@ export const IMPORT_KINDS: Record<ImportKindId, ImportKind> = {
 export const findImportKind = (id: string | undefined): ImportKind | undefined =>
   id && Object.hasOwn(IMPORT_KINDS, id) ? IMPORT_KINDS[id as ImportKindId] : undefined;
 
-export const CONSUMER_IMPORTS: ImportKindId[] = ["consumers", "consumer-meters", "consumer-balances"];
+export const CONSUMER_IMPORTS: ImportKindId[] = ["consumers", "consumer-meters", "consumer-balances", "consumer-installments", "consumer-discounts"];

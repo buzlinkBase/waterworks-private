@@ -34,11 +34,11 @@ public class DisconnectionRegulationTests
         c.L.User.UserId = Guid.Parse("aaaaaaaa-2222-2222-2222-222222222222"); c.L.User.Name = "manager@example.com";
         await c.L.Disconnections.ApproveAsync(order.Id, default);
 
-        var friday = () => c.L.Disconnections.DisconnectAsync(order.Id, new DisconnectRequest(null, null), default);
+        var friday = () => c.L.Disconnections.DisconnectAsync(order.Id, new DisconnectRequest(null, null, "Meter buried"), default);
         await friday.Should().ThrowAsync<RuleException>().WithMessage("*not cut on Friday*");
 
         await c.L.Disconnections.SaveRulesAsync(new DisconnectionRulesDto(0, 0, 0, null), default);
-        (await c.L.Disconnections.DisconnectAsync(order.Id, new DisconnectRequest(null, null), default)).Status.Should().Be("Disconnected");
+        (await c.L.Disconnections.DisconnectAsync(order.Id, new DisconnectRequest(null, null, "Meter buried"), default)).Status.Should().Be("Disconnected");
     }
 
     [Fact]
