@@ -1,11 +1,12 @@
 import { useState } from "react";
-import { Card, DatePicker, Input, Table } from "antd";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Card, DatePicker, Table } from "antd";
+import { useQuery } from "@tanstack/react-query";
 import { DownloadOutlined } from "@ant-design/icons";
 import httpClient from "@onepunch/core/http/http-client";
 import { Button } from "@onepunch/ui/components/button/button";
 import { PermissionGate } from "@onepunch/ui/components/permission-gate/permission-gate";
 import { API_PREFIX, buildApiUrl } from "@/core/http/api-url.util";
+import { SettingsLink } from "@/app/modules/settings/components/settings-link";
 import { PageHeader } from "@/shared/components/page-header";
 import { useCurrency } from "@/shared/hooks/use-currency";
 import { formatMoney } from "@/shared/utils/format";
@@ -20,15 +21,8 @@ interface Report { asOf: string; buckets: string[]; totals: number[]; total: num
 
 export default function AgingPage() {
   const currency = useCurrency();
-  const client = useQueryClient();
   const [asOf, setAsOf] = useState<string | undefined>();
   const { data, isLoading } = useQuery({ queryKey: ["waterworks", "aging", asOf], queryFn: () => httpClient.getUnwrapped<Report>(ENDPOINT, { params: { asOf } }) });
-  const { data: buckets } = useQuery({ queryKey: ["waterworks", "aging", "buckets"], queryFn: () => httpClient.getUnwrapped<{ boundaries: string }>(`${ENDPOINT}/buckets`) });
-  const [draft, setDraft] = useState<string | null>(null);
-  const save = useMutation({
-    mutationFn: (boundaries: string) => httpClient.putUnwrapped(`${ENDPOINT}/buckets`, { boundaries }),
-    onSuccess: () => client.invalidateQueries({ queryKey: ["waterworks", "aging"] }),
-  });
   const money = (v: number) => (v === 0 ? "" : formatMoney(v, currency));
 
   return (
@@ -37,20 +31,14 @@ export default function AgingPage() {
         title="Who owes, and for how long"
         subtitle="Unpaid charges by age, oldest first. The oldest balances are at the top."
         actions={
-          <PermissionGate permission="waterworks:Ledger:Export">
+          <><SettingsLink section="aging" /><PermissionGate permission="waterworks:Ledger:Export">
             <Button icon={<DownloadOutlined />} onClick={() => void openFile(`${exportApi.aging(asOf)}`, { download: "aging.xlsx" })}>Export</Button>
-          </PermissionGate>
+          </PermissionGate></>
         }
       />
       <Card>
         <div className="mb-3 flex flex-wrap items-end gap-4">
           <label>As of <DatePicker className="ml-2" onChange={(d) => setAsOf(d ? d.format("YYYY-MM-DD") : undefined)} /></label>
-          <label>Buckets (days)
-            <Input className="ml-2 w-40" value={draft ?? buckets?.boundaries ?? ""} onChange={(e) => setDraft(e.target.value)} />
-          </label>
-          <PermissionGate permission="waterworks:Location Settings:Edit">
-            <Button disabled={draft === null} loading={save.isPending} onClick={async () => { await save.mutateAsync(draft!); setDraft(null); }}>Save buckets</Button>
-          </PermissionGate>
         </div>
         <FitTable<Row> rowKey="consumerId" size="small" loading={isLoading} dataSource={data?.rows ?? []} pagination={{ pageSize: 25, hideOnSinglePage: true }}
           columns={[

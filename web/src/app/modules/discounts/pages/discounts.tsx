@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { Card, Input, Select, Tag } from "antd";
 import { Button } from "@onepunch/ui/components/button/button";
 import { PermissionGate } from "@onepunch/ui/components/permission-gate/permission-gate";
+import { ImportButton } from "@/app/modules/import/components/import-button";
 import { PageHeader } from "@/shared/components/page-header";
 import { formatDate } from "@/shared/utils/format";
 import { EnrollModal } from "../components/enroll-modal";
@@ -19,7 +20,12 @@ export default function Discounts() {
     <>
       <PageHeader title="Discount enrollments"
         subtitle="Who gets a discount, with which documents, until when. Billing applies a discount only while it is approved and in date. The discount types themselves are set up under Setup → Charges."
-        actions={<PermissionGate permission="waterworks:Discount:View"><Link to="/charges/$tab" params={{ tab: "discounts" }}>Discount types</Link></PermissionGate>} />
+        actions={
+          <>
+            <PermissionGate permission="waterworks:Discount:View"><Link to="/charges/$tab" params={{ tab: "discounts" }}>Discount types</Link></PermissionGate>
+            <ImportButton kinds={["consumer-discounts"]} />
+          </>
+        } />
       <Enrollments onNew={() => setEnrolling(true)} />
       <EnrollModal open={enrolling} onClose={() => setEnrolling(false)} />
     </>

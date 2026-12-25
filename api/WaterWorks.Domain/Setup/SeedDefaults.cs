@@ -8,13 +8,23 @@ namespace WaterWorks.Domain.Setup;
 /// </summary>
 public static class SeedDefaults
 {
-    public const int Version = 3;
+    public const int Version = 4;
 
     public static readonly IReadOnlyList<(string Code, string Name)> Classifications =
     [
         ("RES", "Residential"),
         ("COM", "Commercial"),
         ("GOV", "Government"),
+    ];
+
+    /// <summary>What new connections are usually charged for. The location gives each its amount in the fee schedule.</summary>
+    public static readonly IReadOnlyList<(string Code, string Name, bool IsDeposit)> FeeTypes =
+    [
+        ("CONN", "Connection fee", false),
+        ("METER", "Water meter", false),
+        ("INSTALL", "Installation fee", false),
+        ("INSPECT", "Inspection fee", false),
+        ("DEPOSIT", "Meter deposit", true),
     ];
 
     public static readonly IReadOnlyList<(string Code, string Name, string Prefix, int Padding)> NumberSeries =

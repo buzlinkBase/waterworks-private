@@ -20,11 +20,29 @@ public class DisconnectionOrderConfig : IEntityTypeConfiguration<DisconnectionOr
         b.Property(x => x.DisconnectedBy).HasMaxLength(200);
         b.Property(x => x.ReconnectionRequestedBy).HasMaxLength(200);
         b.Property(x => x.ReconnectedBy).HasMaxLength(200);
-        b.Property(x => x.OrderState).HasConversion<string>().HasMaxLength(16);
+        // Two people carrying out the same step at once: the second finds it done, and nothing is charged twice.
+        b.Property(x => x.OrderState).HasConversion<string>().HasMaxLength(16).IsConcurrencyToken();
+        b.Property(x => x.ReasonKind).HasConversion<string>().HasMaxLength(24);
+        b.Property(x => x.UnreadableReason).HasMaxLength(200);
+        b.Property(x => x.FinalUsage).HasPrecision(12, 3);
+        b.Property(x => x.FinalCharge).HasPrecision(18, 2);
+        b.Property(x => x.FinalChargeDetail).HasMaxLength(2000);
         b.HasOne(x => x.Consumer).WithMany().HasForeignKey(x => x.ConsumerId).OnDelete(DeleteBehavior.Restrict);
         b.HasIndex(x => new { x.TenantId, x.OrderNumber }).IsUnique();
         b.HasIndex(x => new { x.TenantId, x.ConsumerId });
         b.HasIndex(x => new { x.TenantId, x.OrderState });
+        b.HasIndex(x => new { x.TenantId, x.MeterAssignmentId });
+    }
+}
+
+public class DisconnectionVisitConfig : IEntityTypeConfiguration<DisconnectionVisit>
+{
+    public void Configure(EntityTypeBuilder<DisconnectionVisit> b)
+    {
+        b.Property(x => x.Result).HasConversion<string>().HasMaxLength(16);
+        b.Property(x => x.Note).HasMaxLength(500);
+        b.Property(x => x.RecordedBy).HasMaxLength(200);
+        b.HasOne(x => x.Order).WithMany(x => x.Visits).HasForeignKey(x => x.OrderId).OnDelete(DeleteBehavior.Cascade);
     }
 }
 

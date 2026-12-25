@@ -4,6 +4,8 @@ import axiosInstance from "@onepunch/core/http/axios.instance";
 interface Options {
   /** Save under this name instead of opening in a new tab (spreadsheets). */
   download?: string;
+  /** Sent with a POST, for a file made from a long list of choices. */
+  body?: unknown;
 }
 
 /**
@@ -13,7 +15,8 @@ interface Options {
 export async function openFile(url: string, options: Options = {}): Promise<void> {
   try {
     // The reason is shown below from the response body, so the shared error toast is skipped.
-    const response = await axiosInstance.get<Blob>(url, { responseType: "blob", _skipErrorNotification: true } as never);
+    const config = { responseType: "blob", _skipErrorNotification: true } as never;
+    const response = options.body === undefined ? await axiosInstance.get<Blob>(url, config) : await axiosInstance.post<Blob>(url, options.body, config);
     const objectUrl = URL.createObjectURL(response.data);
     if (options.download) {
       const link = document.createElement("a");

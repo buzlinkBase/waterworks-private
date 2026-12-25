@@ -8,3 +8,6 @@ export const useDashboard = (enabled = true) =>
 
 export const useAnalytics = (from?: string, to?: string) =>
   useQuery({ queryKey: [...ANALYTICS_QUERY_KEY, "range", from, to], queryFn: () => analyticsApi.analytics(from, to), staleTime: 60_000 });
+
+export const useAnalyticsDetails = (from: string | undefined, to: string | undefined, enabled: boolean) =>
+  useQuery({ queryKey: [...ANALYTICS_QUERY_KEY, "details", from, to], queryFn: () => analyticsApi.details(from, to), enabled, staleTime: 60_000 });

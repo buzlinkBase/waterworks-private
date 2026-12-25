@@ -48,7 +48,7 @@ export const CASHIER_ARTICLES: HelpArticle[] = [
         heading: "Upload the payments",
         steps: [
           { text: "On the Payments page, press Upload app payments and download the template.", link: { label: "Upload app payments", to: "/import/biller-payments" } },
-          { text: "Copy each payment from the app's report: the app, reference number, payment date, account number and amount. Give the bill amount, without the app's fee." },
+          { text: "Copy each payment from the app's report: the app, account number, consumer name, amount, payment date and the app's reference number. The account number decides who is credited; the name is only checked against it. Give the bill amount, without the app's fee." },
           { text: "Choose the file and press Check the file. Compare the total per app with the app's report." },
           { text: "Correct the rows with problems, then post. You can also post the good rows and leave the others for later." },
         ],

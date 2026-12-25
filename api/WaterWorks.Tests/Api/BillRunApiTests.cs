@@ -176,4 +176,15 @@ public class BillRunApiTests : IClassFixture<ApiFactory>
         var reader = _factory.ClientFor(Guid.Parse("cdcdcdcd-0000-0000-0000-00000000000d"), "waterworks:Reading:View");
         (await reader.PutAsJsonAsync("/api/v1/billing/bill-settings", new { header = "x" })).StatusCode.Should().Be(HttpStatusCode.Forbidden);
     }
+
+    [Fact]
+    public async Task TheAgeGroups_OpenForWhoeverSeesTheSettings_AndChangeOnlyForWhoeverMayEditThem()
+    {
+        var location = Guid.Parse("cdcdcdcd-0000-0000-0000-00000000000e");
+        await Ok(_factory.ClientFor(location, Manager).PostAsync("/api/v1/location/setup", null));
+        var viewer = _factory.ClientFor(location, "waterworks:Location Settings:View");
+        (await Ok(viewer.GetAsync("/api/v1/aging/buckets"))).GetProperty("boundaries").GetString().Should().NotBeNullOrEmpty();
+        (await viewer.PutAsJsonAsync("/api/v1/aging/buckets", new { boundaries = "15, 30" })).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await _factory.ClientFor(location, "waterworks:Reading:View").GetAsync("/api/v1/aging/buckets")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+    }
 }

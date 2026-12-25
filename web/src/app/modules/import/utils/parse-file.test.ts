@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
+import * as XLSX from "xlsx";
 import { IMPORT_KINDS, type ImportKindId } from "../constants/import-kinds";
 import { toBody } from "../services/import.api";
-import { cellText, editCell, mapHeaders, problemSheet, rowsWithErrors, shownColumns, toImportRows } from "./parse-file";
+import { cellText, editCell, mapHeaders, problemSheet, readSpreadsheet, rowsWithErrors, shownColumns, toImportRows } from "./parse-file";
 
 const columns = IMPORT_KINDS.consumers.columns;
 
@@ -74,6 +75,32 @@ describe("toImportRows", () => {
 
   it("copes with an empty file", () => {
     expect(toImportRows([], columns).rows).toEqual([]);
+  });
+});
+
+describe("readSpreadsheet", () => {
+  const fileOf = (bytes: Uint8Array) => ({ arrayBuffer: () => Promise.resolve(bytes.slice().buffer) }) as unknown as File;
+  const lines = [["Account no.", "Name", "Meter size", "Opening balance", "Balance date"], ["000123", "Peña, Ana", "1/2", "1,250.50", "2026-11-30"]];
+  const own = [...IMPORT_KINDS["consumer-balances"].columns, { field: "meterSize", label: "Meter size" }];
+  const expected = { accountNo: "000123", name: "Peña, Ana", meterSize: "1/2", balanceDate: "2026-11-30" };
+
+  it("keeps a CSV's cells as typed", async () => {
+    const csv = lines.map((l) => l.map((c) => `"${c}"`).join(",")).join("\n");
+    expect((await readSpreadsheet(fileOf(new TextEncoder().encode(csv)), own)).rows[0].cells).toEqual({ ...expected, openingBalance: "1,250.50" });
+    const plain = "Account no.,Meter size,Opening balance,Balance date\n000123,1/2,1250.50,2026-11-30";
+    expect((await readSpreadsheet(fileOf(new TextEncoder().encode(plain)), own)).rows[0].cells).toMatchObject({ accountNo: "000123", meterSize: "1/2", balanceDate: "2026-11-30" });
+  });
+
+  it("reads the ñ of a CSV saved in the Windows alphabet", async () => {
+    const bytes = Uint8Array.from("Account no.,Name\n1,Peña", (c) => c.charCodeAt(0));
+    expect((await readSpreadsheet(fileOf(bytes), own)).rows[0].cells.name).toBe("Peña");
+  });
+
+  it("still reads numbers and dates of an Excel file", async () => {
+    const book = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet([lines[0], ["000123", "Peña, Ana", "1/2", 1250.5, new Date(2026, 10, 30)]], { cellDates: true }), "Import");
+    const bytes = new Uint8Array(XLSX.write(book, { type: "array", bookType: "xlsx" }) as ArrayBuffer);
+    expect((await readSpreadsheet(fileOf(bytes), own)).rows[0].cells).toEqual({ ...expected, openingBalance: "1250.5" });
   });
 });
 

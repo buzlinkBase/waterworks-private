@@ -91,7 +91,7 @@ export function NumberField<T extends FieldValues>(
 
 export function SelectField<T extends FieldValues>(
   props: BaseProps<T> & {
-    options: SelectProps["options"]; placeholder?: string; allowClear?: boolean; disabled?: boolean;
+    options: SelectProps["options"]; placeholder?: string; allowClear?: boolean; disabled?: boolean; onSearch?: (text: string) => void;
     /** A "+" beside the select to set up a new entry; `choose` selects it once it exists. */
     renderAdd?: (choose: (id: string) => void) => ReactNode;
   },
@@ -106,6 +106,7 @@ export function SelectField<T extends FieldValues>(
             value={(f.value as string | null | undefined) ?? undefined}
             onChange={(v) => f.onChange(v ?? null)}
             options={props.options}
+            onSearch={props.onSearch}
             placeholder={props.placeholder}
             allowClear={props.allowClear}
             disabled={props.disabled}

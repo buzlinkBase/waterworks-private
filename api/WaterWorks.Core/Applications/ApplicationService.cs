@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using WaterWorks.Core.Adjustments;
 using WaterWorks.Core.Approvals;
 using WaterWorks.Core.Billing;
 using WaterWorks.Core.Common;
@@ -22,6 +23,7 @@ public interface IApplicationService
     Task<ApplicationDto> InspectAsync(Guid id, InspectRequest request, CancellationToken token);
     Task<ApplicationDto> ApproveAsync(Guid id, CancellationToken token, string? note = null);
     Task<ApplicationDto> RejectAsync(Guid id, DecisionRequest request, CancellationToken token);
+    Task<ApplicationDto> RequestFeeWaiverAsync(Guid id, FeeWaiverRequest request, CancellationToken token);
     Task<ApplicationDto> InstallAsync(Guid id, InstallRequest request, CancellationToken token);
     Task<ApplicationDto> ActivateAsync(Guid id, CancellationToken token);
 }
@@ -29,11 +31,12 @@ public interface IApplicationService
 /// <summary>
 /// New connections. Approval creates the account (as an applicant) and charges the fees on its ledger, so they are
 /// paid at the cashier like any other charge; the meter can be installed only once they are paid; activation makes
-/// the account billable from the next period.
+/// the account billable from the next period. A consumer with an exception can have fees waived instead: a credit
+/// memo that goes through the memo approval and, once approved, closes them as a payment would.
 /// </summary>
 public sealed class ApplicationService(
     IUnitOfWorkService uow, INumberSeriesService numbers, IConsumerService consumers, IMeterService meters, IReceivablesService receivables,
-    ICurrentUser user, TimeProvider clock, IApprovalEngine approvals) : IApplicationService
+    ICurrentUser user, TimeProvider clock, IApprovalEngine approvals, IAdjustmentService adjustments) : IApplicationService
 {
     private readonly WaterWorksContext db = uow.Context;
 
@@ -43,22 +46,25 @@ public sealed class ApplicationService(
     // ── Fee schedule ───────────────────────────────────────────────────────────────────────────────
 
     public async Task<IReadOnlyList<FeeDto>> GetFeesAsync(CancellationToken token) =>
-        await db.ConnectionFees.AsNoTracking().OrderByDescending(f => f.IsActive).ThenBy(f => f.SortOrder).ThenBy(f => f.Name)
-            .Select(f => new FeeDto(f.Id, f.Code, f.Name, f.Amount, f.IsDeposit, f.ClassificationId, f.Classification == null ? null : f.Classification.Name, f.IsActive)).ToListAsync(token);
+        await db.ConnectionFees.AsNoTracking().OrderByDescending(f => f.IsActive).ThenBy(f => f.SortOrder).ThenBy(f => f.FeeType.Name)
+            .Select(f => new FeeDto(f.Id, f.FeeTypeId, f.FeeType.Code, f.FeeType.Name, f.Amount, f.FeeType.IsDeposit, f.ClassificationId, f.Classification == null ? null : f.Classification.Name, f.IsActive)).ToListAsync(token);
 
     public async Task<FeeDto> SaveFeeAsync(Guid? id, FeeRequest request, CancellationToken token)
     {
-        var code = Text.Code(request.Code, "The code");
-        var name = Text.Required(request.Name, "The name", 100);
+        var type = await db.FeeTypes.AsNoTracking().FirstOrDefaultAsync(t => t.Id == request.FeeTypeId, token) ?? throw new RuleException("Choose the fee from the list.");
+        if (request.IsActive && !type.IsActive) throw new RuleException($"{type.Name} is not in use any more. Make it active under Master data first.");
         if (request.Amount <= 0 || decimal.Round(request.Amount, 2) != request.Amount) throw new RuleException("The amount must be more than 0, with at most two decimals.");
         if (request.ClassificationId is { } cid && !await db.Classifications.AnyAsync(c => c.Id == cid, token)) throw new RuleException("Choose a classification from the list.");
 
         ConnectionFee fee;
         if (id is null) { fee = new ConnectionFee { SortOrder = await db.ConnectionFees.CountAsync(token) + 1 }; db.ConnectionFees.Add(fee); }
         else fee = await db.ConnectionFees.FirstOrDefaultAsync(f => f.Id == id, token) ?? throw new NotFoundException("The fee");
-        if (await db.ConnectionFees.AnyAsync(f => f.Code == code && f.Id != fee.Id, token)) throw new RuleException($"There is already a fee with the code {code}.");
+        // One amount per applicant: the same fee for everyone and for a classification would be charged to it twice.
+        if (request.IsActive && await db.ConnectionFees.Include(f => f.Classification).FirstOrDefaultAsync(f => f.FeeTypeId == type.Id && f.IsActive && f.Id != fee.Id
+                && (f.ClassificationId == null || request.ClassificationId == null || f.ClassificationId == request.ClassificationId), token) is { } other)
+            throw new RuleException($"{type.Name} is already charged to {(other.Classification is { } only ? $"{only.Name} applicants" : "every applicant")}, so someone would pay it twice. Change that fee, or limit each one to its own classification.");
 
-        fee.Code = code; fee.Name = name; fee.Amount = request.Amount; fee.IsDeposit = request.IsDeposit; fee.ClassificationId = request.ClassificationId; fee.IsActive = request.IsActive;
+        fee.FeeTypeId = type.Id; fee.Amount = request.Amount; fee.ClassificationId = request.ClassificationId; fee.IsActive = request.IsActive;
         await uow.CommitChangesAsync("", token);
         return (await GetFeesAsync(token)).Single(f => f.Id == fee.Id);
     }
@@ -103,9 +109,9 @@ public sealed class ApplicationService(
             RequestedMeterSize = Text.Optional(request.RequestedMeterSize, "The meter size", 32), Notes = Text.Optional(request.Notes, "The note", 1000),
             RequestedByUserId = userId, RequestedBy = user.Name ?? "Unknown",
         };
-        var fees = await db.ConnectionFees.AsNoTracking().Where(f => f.IsActive && (f.ClassificationId == null || f.ClassificationId == classification.Id)).OrderBy(f => f.SortOrder).ToListAsync(token);
+        var fees = await db.ConnectionFees.AsNoTracking().Include(f => f.FeeType).Where(f => f.IsActive && (f.ClassificationId == null || f.ClassificationId == classification.Id)).OrderBy(f => f.SortOrder).ToListAsync(token);
         db.ServiceApplications.Add(app);
-        db.ServiceApplicationFees.AddRange(fees.Select(f => new ServiceApplicationFee { Id = Guid.CreateVersion7(), ApplicationId = app.Id, Description = f.Name, Amount = f.Amount, IsDeposit = f.IsDeposit }));
+        db.ServiceApplicationFees.AddRange(fees.Select(f => new ServiceApplicationFee { Id = Guid.CreateVersion7(), ApplicationId = app.Id, Description = f.FeeType.Name, Amount = f.Amount, IsDeposit = f.FeeType.IsDeposit }));
 
         try { await uow.CommitChangesAsync("", token); }
         catch (DbUpdateConcurrencyException) { throw new RuleException(NumberSeriesService.ConcurrencyMessage); }
@@ -194,12 +200,43 @@ public sealed class ApplicationService(
         return await ToDtoAsync(a, token);
     }
 
+    public async Task<ApplicationDto> RequestFeeWaiverAsync(Guid id, FeeWaiverRequest request, CancellationToken token)
+    {
+        var a = await LoadAsync(id, true, token);
+        if (a.ApplicationState != ApplicationStatus.Approved || a.ConsumerId is not { } consumerId)
+            throw new RuleException("Fees can be waived once the application is approved and before the meter is installed.");
+        var reason = Text.Required(request.Reason, "The reason", 400);
+
+        var waivers = await WaiversAsync(a, token);
+        if (waivers.Values.FirstOrDefault(w => w.AdjustmentState is AdjustmentStatus.Pending or AdjustmentStatus.PartlyApproved) is { } waiting)
+            throw new RuleException($"A waiver of {waiting.Amount:N2} is already waiting for approval. Wait for the decision, or cancel it under Adjustments.");
+
+        var ids = (request.FeeIds ?? []).Distinct().ToList();
+        if (ids.Count == 0) throw new RuleException("Choose the fees to waive.");
+        var chosen = a.Fees.Where(f => ids.Contains(f.Id)).ToList();
+        if (chosen.Count != ids.Count) throw new RuleException("Choose fees of this application.");
+        if (chosen.FirstOrDefault(f => f.WaiverAdjustmentId is { } w && waivers.TryGetValue(w, out var memo) && memo.AdjustmentState == AdjustmentStatus.Approved) is { } done)
+            throw new RuleException($"{done.Description} is already waived.");
+
+        var (openIds, open, _) = await FeeStateAsync(a, token);
+        if (open == 0) throw new RuleException("The fees are already paid, so there is nothing to waive.");
+        if (!chosen.Any(f => f.LedgerEntryId is { } l && openIds.Contains(l))) throw new RuleException("The fees you chose are already paid.");
+        // What was paid already stays paid: the waiver covers at most what is still owed.
+        var amount = Math.Min(chosen.Sum(f => f.Amount), open);
+
+        var names = string.Join(", ", chosen.Select(f => f.Description));
+        var memo = await adjustments.StartConnectionFeeWaiverAsync(consumerId, amount, Truncate($"{a.ApplicationNumber} · waive {names}: {reason}", 500), token);
+        foreach (var fee in chosen) fee.WaiverAdjustmentId = memo.Id;
+        await uow.CommitChangesAsync("", token);
+        return await ToDtoAsync(a, token);
+    }
+
     public async Task<ApplicationDto> InstallAsync(Guid id, InstallRequest request, CancellationToken token)
     {
         var a = await LoadAsync(id, true, token);
         if (a.ApplicationState != ApplicationStatus.Approved) throw new RuleException("The meter can be installed once the application is approved.");
         var (_, open, _) = await FeeStateAsync(a, token);
-        if (open > 0) throw new RuleException($"The fees are not paid yet ({open:N2} still open). The consumer pays at the cashier first.");
+        if (open > 0) throw new RuleException($"The fees are not paid yet ({open:N2} still open). The consumer pays at the cashier first, or the fees are waived with approval.");
         var on = request.InstalledOn ?? Today;
         if (on > Today) throw new RuleException("The installation can't be dated in the future.");
 
@@ -249,11 +286,36 @@ public sealed class ApplicationService(
         return (open.Select(i => i.LedgerEntryId).ToHashSet(), open.Sum(i => i.Open), true);
     }
 
+    /// <summary>The waiver memos the application's fees are linked to, by id.</summary>
+    private async Task<Dictionary<Guid, Adjustment>> WaiversAsync(ServiceApplication a, CancellationToken token)
+    {
+        var ids = a.Fees.Where(f => f.WaiverAdjustmentId is not null).Select(f => f.WaiverAdjustmentId!.Value).Distinct().ToList();
+        if (ids.Count == 0) return [];
+        return await db.Adjustments.AsNoTracking().Where(x => ids.Contains(x.Id)).ToDictionaryAsync(x => x.Id, token);
+    }
+
+    private static string Truncate(string text, int max) => text.Length <= max ? text : text[..max];
+
+    private static string? WaiverOf(ServiceApplicationFee f, Dictionary<Guid, Adjustment> waivers) =>
+        f.WaiverAdjustmentId is { } id && waivers.TryGetValue(id, out var memo)
+            ? memo.AdjustmentState switch
+            {
+                AdjustmentStatus.Approved => "Waived",
+                AdjustmentStatus.Pending or AdjustmentStatus.PartlyApproved => "Pending",
+                _ => null,
+            }
+            : null;
+
     private async Task<ApplicationDto> ToDtoAsync(ServiceApplication a, CancellationToken token)
     {
         var (openIds, open, _) = await FeeStateAsync(a, token);
         var charged = a.ConsumerId is not null;
-        var fees = a.Fees.OrderBy(f => f.CreatedAt).Select(f => new ApplicationFeeDto(f.Description, f.Amount, f.IsDeposit, charged && f.LedgerEntryId is { } l && !openIds.Contains(l))).ToList();
+        var waivers = await WaiversAsync(a, token);
+        var fees = a.Fees.OrderBy(f => f.CreatedAt)
+            .Select(f => new ApplicationFeeDto(f.Id, f.Description, f.Amount, f.IsDeposit, charged && f.LedgerEntryId is { } l && !openIds.Contains(l), WaiverOf(f, waivers))).ToList();
+        var waiver = waivers.Values.OrderByDescending(w => w.CreatedAt).FirstOrDefault() is { } w
+            ? new FeeWaiverDto(w.Id, w.AdjustmentState.ToString(), w.Amount, w.Reason, w.MemoNumber, w.RequestedBy, w.CreatedAt, w.DecidedBy, w.DecisionReason, w.RequestedByUserId == user.UserId)
+            : null;
         var meterNo = a.MeterId is { } mid ? await db.Meters.AsNoTracking().Where(m => m.Id == mid).Select(m => m.MeterNo).FirstOrDefaultAsync(token) : null;
         var infos = a.ApplicationState == ApplicationStatus.Inspected ? await approvals.DescribeAsync([ApprovalSubjects.From(a)], token) : null;
         return new ApplicationDto(
@@ -261,6 +323,6 @@ public sealed class ApplicationService(
             a.RouteId, a.Route.Name, a.RequestedMeterSize, a.Notes, a.RequestedBy, a.CreatedAt, a.RequestedByUserId == user.UserId,
             a.InspectedOn, a.InspectedBy, a.InspectionPassed, a.InspectionNotes, a.Latitude, a.Longitude, a.DecidedBy, a.DecidedAt, a.DecisionReason,
             a.ConsumerId, a.Consumer?.AccountNo, a.MeterId, meterNo, a.InstalledOn, a.InitialReading,
-            a.Fees.Sum(f => f.Amount), a.Fees.Where(f => f.IsDeposit).Sum(f => f.Amount), open, charged && open == 0, fees, infos?.GetValueOrDefault(a.Id));
+            a.Fees.Sum(f => f.Amount), a.Fees.Where(f => f.IsDeposit).Sum(f => f.Amount), open, charged && open == 0, fees, waiver, infos?.GetValueOrDefault(a.Id));
     }
 }

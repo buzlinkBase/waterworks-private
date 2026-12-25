@@ -14,4 +14,8 @@ public class AnalyticsController(IAnalyticsService analytics) : ControllerBase
 
     [HttpGet, RequirePermission("waterworks:Water Reports:View")]
     public async Task<ActionResult<AnalyticsDto>> Get([FromQuery] DateOnly? from, [FromQuery] DateOnly? to, CancellationToken token) => Ok(await analytics.AnalyticsAsync(from, to, token));
+
+    /// <summary>Who pays on time, how the zones compare, how the readings go, and connections cut and made.</summary>
+    [HttpGet("details"), RequirePermission("waterworks:Water Reports:View")]
+    public async Task<ActionResult<AnalyticsDetailsDto>> Details([FromQuery] DateOnly? from, [FromQuery] DateOnly? to, CancellationToken token) => Ok(await analytics.DetailsAsync(from, to, token));
 }

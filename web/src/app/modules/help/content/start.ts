@@ -15,7 +15,7 @@ export const START_ARTICLES: HelpArticle[] = [
       {
         heading: "Which guides to read",
         steps: [
-          { text: "Owner or Admin setting up a location: Owner & Admin, starting with the setup guides in menu order." },
+          { text: "Owner or Admin setting up a location: Owner & Admin, starting with the setup guides in order." },
           { text: "Billing staff and meter readers: Billing & Readings, starting with the monthly cycle." },
           { text: "Cashiers: Cashier, to receive payments and close your drawer." },
           { text: "Anyone who approves requests: Approvers." },
@@ -23,8 +23,8 @@ export const START_ARTICLES: HelpArticle[] = [
         tips: ["The menu and this Help Center only show what your role can use."],
       },
       {
-        heading: "The menu is the order of work",
-        body: ["The side menu is numbered in the order a location is set up and run: 1 Setup, 2 Consumers, 3 Readings, 4 Billing, 5 Payments, 6 Follow-up, 7 Reports. While you are moving in, Migration at the top lists what is left to do, and each setup page ends with a Next step link."],
+        heading: "How the menu is ordered",
+        body: ["The side menu follows the monthly work: Consumers, Readings, Billing, Payments, Follow-up, Reports. Setup is at the bottom, but do it first. While you are moving in, Migration at the top lists what is left to do, and each setup page ends with a Next step link."],
       },
       {
         heading: "Getting around quickly",
@@ -85,7 +85,7 @@ export const START_ARTICLES: HelpArticle[] = [
       },
       {
         heading: "Where did the old Penalties and Surcharges pages go?",
-        body: ["They are tabs of Charges, under 1 · Setup. The old addresses still lead there."],
+        body: ["They are tabs of Charges, under Setup. The old addresses still lead there."],
       },
     ],
   },

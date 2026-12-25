@@ -96,6 +96,35 @@ public class MeterTests
     }
 
     [Fact]
+    public async Task AWorkingMeterTakenOff_IsBackInStock_FreeForTheNextConsumer_AndItsHistorySaysWhereItWas()
+    {
+        var (l, consumer, meter) = await SetUpAsync();
+        await using var _ = l;
+        await l.Meters.AssignAsync(consumer.Id, new AssignMeterRequest(meter.Id, Day, 100), default);
+        (await l.Meters.SearchAsync(new MeterQuery(Free: true), default)).Items.Should().BeEmpty();
+        var assignment = (await l.Consumers.GetAsync(consumer.Id, false, default)).Meters.Single();
+
+        await l.Meters.UnassignAsync(assignment.AssignmentId, new UnassignMeterRequest(Day.AddDays(30), 140), default);
+
+        (await l.Meters.SearchAsync(new MeterQuery(Free: true), default)).Items.Single().State.Should().Be("InStock");
+        (await l.Meters.HistoryAsync(meter.Id, default)).Single().Reason.Should().Be($"Taken off Ana ({consumer.AccountNo}), working.");
+        var other = await l.AddConsumerAsync("Ben", (await l.Structure.GetRoutesAsync(null, default)).Single());
+        await l.Meters.AssignAsync(other.Id, new AssignMeterRequest(meter.Id, Day.AddDays(31), 140), default);
+        (await l.Meters.SearchAsync(new MeterQuery(), default)).Items.Single().ConsumerName.Should().Be("Ben");
+    }
+
+    [Fact]
+    public async Task AMeterOffAnAccountClosedBefore_CanBePutBackInStock()
+    {
+        var (l, _, meter) = await SetUpAsync();
+        await using var _ = l;
+        l.Db.Meters.Single().MeterState = MeterStatus.Removed;
+        await l.Db.SaveChangesAsync();
+
+        (await l.Meters.SetConditionAsync(meter.Id, new MeterConditionRequest(false, "Found in the storeroom"), default)).State.Should().Be("InStock");
+    }
+
+    [Fact]
     public async Task AMeterInStock_CanBeMarkedFaulty()
     {
         var (l, _, meter) = await SetUpAsync();

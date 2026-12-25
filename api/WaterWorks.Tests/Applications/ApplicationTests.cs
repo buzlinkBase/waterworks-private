@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using WaterWorks.Core.Adjustments;
 using WaterWorks.Core.Applications;
 using WaterWorks.Core.Billing;
 using WaterWorks.Core.Cashiering;
@@ -23,8 +24,8 @@ public class ApplicationTests
         var residential = (await l.ResidentialAsync()).Id;
         if (withFees)
         {
-            await l.Applications.SaveFeeAsync(null, new FeeRequest("CONN", "Connection fee", 1500m, false, null, true), default);
-            await l.Applications.SaveFeeAsync(null, new FeeRequest("DEP", "Meter deposit", 500m, true, residential, true), default);
+            await l.AddFeeAsync("CONN", "Connection fee", 1500m, false, null);
+            await l.AddFeeAsync("DEP", "Meter deposit", 500m, true, residential);
         }
         return new Ctx(l, route, residential);
     }
@@ -54,23 +55,59 @@ public class ApplicationTests
     // ── Fee schedule ───────────────────────────────────────────────────────────────────────────────
 
     [Fact]
-    public async Task TheFeeSchedule_IsSaved_WithUniqueCodes_AndValidAmounts()
+    public async Task TheFeeSchedule_PricesAFeeTypeOfTheList_WithValidAmounts()
     {
         await using var l = await Location.CreateAsync();
-        var fee = await l.Applications.SaveFeeAsync(null, new FeeRequest("conn", "Connection fee", 1500m, false, null, true), default);
-        (fee.Code, fee.Amount, fee.IsDeposit).Should().Be(("CONN", 1500m, false));
+        var types = await l.Master.GetFeeTypesAsync(default);
+        var (conn, deposit) = (types.Single(x => x.Code == "CONN"), types.Single(x => x.Code == "DEPOSIT"));
 
-        var again = () => l.Applications.SaveFeeAsync(null, new FeeRequest("CONN", "Other", 10m, false, null, true), default);
-        await again.Should().ThrowAsync<RuleException>().WithMessage("*already a fee with the code CONN*");
+        var fee = await l.Applications.SaveFeeAsync(null, new FeeRequest(conn.Id, 1500m, null, true), default);
+        (fee.Code, fee.Name, fee.Amount, fee.IsDeposit).Should().Be(("CONN", "Connection fee", 1500m, false));
+        (await l.Applications.SaveFeeAsync(null, new FeeRequest(deposit.Id, 500m, null, true), default)).IsDeposit.Should().BeTrue();
+
         foreach (var amount in new[] { 0m, -5m, 10.005m })
         {
-            var bad = () => l.Applications.SaveFeeAsync(null, new FeeRequest("X", "X", amount, false, null, true), default);
+            var bad = () => l.Applications.SaveFeeAsync(null, new FeeRequest(types.Single(x => x.Code == "METER").Id, amount, null, true), default);
             await bad.Should().ThrowAsync<RuleException>();
         }
-        (await l.Applications.SaveFeeAsync(fee.Id, new FeeRequest("CONN", "Connection fee", 1800m, false, null, false), default)).IsActive.Should().BeFalse();
+        var unknown = () => l.Applications.SaveFeeAsync(null, new FeeRequest(Guid.NewGuid(), 5m, null, true), default);
+        await unknown.Should().ThrowAsync<RuleException>().WithMessage("Choose the fee from the list.");
+        (await l.Applications.SaveFeeAsync(fee.Id, new FeeRequest(conn.Id, 1800m, null, false), default)).IsActive.Should().BeFalse();
     }
 
-    // ── Applying ───────────────────────────────────────────────────────────────────────────────────
+    [Fact]
+    public async Task AFee_MayHaveAnAmountPerClassification_ButNobodyPaysItTwice()
+    {
+        await using var l = await Location.CreateAsync();
+        var classes = await l.Master.GetClassificationsAsync(default);
+        var (res, com) = (classes.Single(c => c.Code == "RES").Id, classes.Single(c => c.Code == "COM").Id);
+        await l.AddFeeAsync("CONN", "Connection fee", 1500m, false, res);
+        await l.AddFeeAsync("CONN", "Connection fee", 3000m, false, com);
+
+        var same = () => l.AddFeeAsync("CONN", "Connection fee", 1m, false, res);
+        await same.Should().ThrowAsync<RuleException>().WithMessage("Connection fee is already charged to Residential applicants*");
+        var everyone = () => l.AddFeeAsync("CONN", "Connection fee", 1m);
+        await everyone.Should().ThrowAsync<RuleException>().WithMessage("*pay it twice*");
+    }
+
+    [Fact]
+    public async Task AFeeType_IsNamedOnce_AndStaysActiveWhileItIsCharged()
+    {
+        await using var l = await Location.CreateAsync();
+        var fee = await l.AddFeeAsync("CONN", "Connection fee", 1500m);
+
+        var code = () => l.Master.SaveFeeTypeAsync(null, new FeeTypeRequest("conn", "Other"), default);
+        await code.Should().ThrowAsync<RuleException>().WithMessage("*code CONN already exists*");
+        var name = () => l.Master.SaveFeeTypeAsync(null, new FeeTypeRequest("X", "Connection fee"), default);
+        await name.Should().ThrowAsync<RuleException>().WithMessage("*already a fee type named*");
+        var off = () => l.Master.SaveFeeTypeAsync(fee.FeeTypeId, new FeeTypeRequest("CONN", "Connection fee", IsActive: false), default);
+        await off.Should().ThrowAsync<RuleException>().WithMessage("*still charges this*");
+
+        await l.Applications.SaveFeeAsync(fee.Id, new FeeRequest(fee.FeeTypeId, 1500m, null, false), default);
+        (await off()).IsActive.Should().BeFalse();
+        var on = () => l.Applications.SaveFeeAsync(fee.Id, new FeeRequest(fee.FeeTypeId, 1500m, null, true), default);
+        await on.Should().ThrowAsync<RuleException>().WithMessage("*not in use any more*");
+    }
 
     [Fact]
     public async Task AnApplication_GetsItsNumber_AndTheFeesThatApplyToItsClassification()
@@ -78,7 +115,7 @@ public class ApplicationTests
         var c = await SetUpAsync();
         await using var _ = c.L;
         var commercial = (await c.L.Db.Classifications.FirstAsync(x => x.Code == "COM")).Id;
-        await c.L.Applications.SaveFeeAsync(null, new FeeRequest("COMM", "Commercial survey", 800m, false, commercial, true), default);
+        await c.L.AddFeeAsync("COMM", "Commercial survey", 800m, false, commercial);
 
         var app = await c.L.Applications.ApplyAsync(Apply(c), default);
 
@@ -108,7 +145,7 @@ public class ApplicationTests
         var app = await c.L.Applications.ApplyAsync(Apply(c), default);
         var conn = (await c.L.Applications.GetFeesAsync(default)).Single(f => f.Code == "CONN");
 
-        await c.L.Applications.SaveFeeAsync(conn.Id, new FeeRequest("CONN", "Connection fee", 3000m, false, null, true), default);
+        await c.L.Applications.SaveFeeAsync(conn.Id, new FeeRequest(conn.FeeTypeId, 3000m, null, true), default);
 
         (await c.L.Applications.GetAsync(app.Id, default)).FeesTotal.Should().Be(2000m);
     }
@@ -198,6 +235,93 @@ public class ApplicationTests
         await PayAsync(c, app.ConsumerId!.Value, 500m);
         var paid = await c.L.Applications.GetAsync(app.Id, default);
         (paid.FeesPaid, paid.FeesOpen, paid.Fees.All(f => f.Paid)).Should().Be((true, 0m, true));
+    }
+
+    // ── Fee waivers ────────────────────────────────────────────────────────────────────────────────
+
+    private static Guid FeeId(ApplicationDto a, string description) => a.Fees.Single(f => f.Description == description).Id;
+
+    [Fact]
+    public async Task AWaiver_IsACreditMemoWaitingForApproval_AndOnceApprovedTheMeterCanGoIn()
+    {
+        var c = await SetUpAsync();
+        await using var _ = c.L;
+        var app = await ApprovedAsync(c);
+
+        var asked = await c.L.Applications.RequestFeeWaiverAsync(app.Id, new FeeWaiverRequest([FeeId(app, "Connection fee"), FeeId(app, "Meter deposit")], "Indigent family, mayor's endorsement on file"), default);
+
+        asked.FeeWaiver.Should().Match<FeeWaiverDto>(w => w.Status == "Pending" && w.Amount == 2000m && w.IsMine && w.Reason.StartsWith(app.ApplicationNumber));
+        asked.Fees.Should().OnlyContain(f => f.Waiver == "Pending");
+        (asked.FeesPaid, asked.FeesOpen).Should().Be((false, 2000m), "nothing changes until the waiver is approved");
+        var memo = await c.L.Db.Adjustments.SingleAsync();
+        (memo.Kind, memo.Category, memo.ConsumerId).Should().Be((MemoKind.Credit, AdjustmentCategory.ConnectionFeeWaiver, app.ConsumerId!.Value));
+
+        var own = () => c.L.Adjustments.ApproveAsync(memo.Id, default);
+        await own.Should().ThrowAsync<RuleException>().WithMessage("*own request*");
+        Become(c.L, Taker, "cashier@example.com");
+        await c.L.Adjustments.ApproveAsync(memo.Id, default);
+
+        var waived = await c.L.Applications.GetAsync(app.Id, default);
+        (waived.FeesPaid, waived.FeesOpen, waived.FeeWaiver!.Status, waived.FeeWaiver.MemoNumber).Should().Be((true, 0m, "Approved", "CM-000001"));
+        waived.Fees.Should().OnlyContain(f => f.Waiver == "Waived");
+        var meter = await c.L.Meters.SaveAsync(null, new MeterRequest("M-77", null, "1/2", null), default);
+        (await c.L.Applications.InstallAsync(app.Id, new InstallRequest(meter.Id, null, 0m), default)).Status.Should().Be("Installed");
+    }
+
+    [Fact]
+    public async Task APartWaiver_LeavesTheRestToPay_AndOnlyOneWaiverWaitsAtATime()
+    {
+        var c = await SetUpAsync();
+        await using var _ = c.L;
+        var app = await ApprovedAsync(c);
+
+        var asked = await c.L.Applications.RequestFeeWaiverAsync(app.Id, new FeeWaiverRequest([FeeId(app, "Connection fee")], "Senior citizen exception"), default);
+        asked.FeeWaiver!.Amount.Should().Be(1500m);
+        asked.Fees.Single(f => f.Description == "Meter deposit").Waiver.Should().BeNull();
+        var again = () => c.L.Applications.RequestFeeWaiverAsync(app.Id, new FeeWaiverRequest([FeeId(app, "Meter deposit")], "And the deposit"), default);
+        await again.Should().ThrowAsync<RuleException>().WithMessage("*already waiting for approval*");
+
+        Become(c.L, Taker, "cashier@example.com");
+        await c.L.Adjustments.ApproveAsync((await c.L.Db.Adjustments.SingleAsync()).Id, default);
+        (await c.L.Applications.GetAsync(app.Id, default)).Should().Match<ApplicationDto>(a => !a.FeesPaid && a.FeesOpen == 500m);
+        await PayAsync(c, app.ConsumerId!.Value, 500m);
+        (await c.L.Applications.GetAsync(app.Id, default)).FeesPaid.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task AWaiver_NeedsAReason_AnApprovedApplication_AndFeesStillOpen()
+    {
+        var c = await SetUpAsync();
+        await using var _ = c.L;
+        var pending = await c.L.Applications.ApplyAsync(Apply(c, "Pedro Cruz"), default);
+        var early = () => c.L.Applications.RequestFeeWaiverAsync(pending.Id, new FeeWaiverRequest([pending.Fees[0].Id], "Exception"), default);
+        await early.Should().ThrowAsync<RuleException>().WithMessage("*once the application is approved*");
+
+        var app = await ApprovedAsync(c);
+        var noReason = () => c.L.Applications.RequestFeeWaiverAsync(app.Id, new FeeWaiverRequest([FeeId(app, "Connection fee")], " "), default);
+        await noReason.Should().ThrowAsync<RuleException>();
+        var none = () => c.L.Applications.RequestFeeWaiverAsync(app.Id, new FeeWaiverRequest([], "Exception"), default);
+        await none.Should().ThrowAsync<RuleException>().WithMessage("Choose the fees to waive.");
+
+        await PayAsync(c, app.ConsumerId!.Value, 2000m);
+        var paid = () => c.L.Applications.RequestFeeWaiverAsync(app.Id, new FeeWaiverRequest([FeeId(app, "Connection fee")], "Exception"), default);
+        await paid.Should().ThrowAsync<RuleException>().WithMessage("*already paid*");
+    }
+
+    [Fact]
+    public async Task FeesPaidWhileAWaiverWaited_StopItsApproval_AndTheMemoFormCantMakeOne()
+    {
+        var c = await SetUpAsync();
+        await using var _ = c.L;
+        var app = await ApprovedAsync(c);
+        await c.L.Applications.RequestFeeWaiverAsync(app.Id, new FeeWaiverRequest([FeeId(app, "Connection fee"), FeeId(app, "Meter deposit")], "Exception"), default);
+        await PayAsync(c, app.ConsumerId!.Value, 1500m);
+
+        var approve = () => c.L.Adjustments.ApproveAsync(c.L.Db.Adjustments.Single().Id, default);
+        await approve.Should().ThrowAsync<RuleException>().WithMessage("Only 500.00 of the fees is still open*");
+
+        var direct = () => c.L.Adjustments.RequestAsync(new AdjustmentRequest(app.ConsumerId!.Value, null, MemoKind.Credit, AdjustmentCategory.ConnectionFeeWaiver, 10m, "Exception"), default);
+        await direct.Should().ThrowAsync<RuleException>().WithMessage("*asked for from the application*");
     }
 
     [Fact]

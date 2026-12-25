@@ -45,6 +45,10 @@ public class ApplicationsController(IApplicationService applications) : Controll
     [HttpPost("{id:guid}/reject"), RequirePermission("waterworks:Service Application:Approve")]
     public async Task<ActionResult<ApplicationDto>> Reject(Guid id, DecisionRequest request, CancellationToken token) => Ok(await applications.RejectAsync(id, request, token));
 
+    /// <summary>Asks to waive fees: a credit memo, so it takes the memo permission and goes through the memo approval.</summary>
+    [HttpPost("{id:guid}/fee-waiver"), RequirePermission("waterworks:Adjustment:Request")]
+    public async Task<ActionResult<ApplicationDto>> RequestFeeWaiver(Guid id, FeeWaiverRequest request, CancellationToken token) => Ok(await applications.RequestFeeWaiverAsync(id, request, token));
+
     [HttpPost("{id:guid}/install"), RequirePermission("waterworks:Service Application:Install")]
     public async Task<ActionResult<ApplicationDto>> Install(Guid id, InstallRequest request, CancellationToken token) => Ok(await applications.InstallAsync(id, request, token));
 

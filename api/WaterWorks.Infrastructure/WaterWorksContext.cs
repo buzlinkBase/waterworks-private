@@ -47,6 +47,8 @@ public class WaterWorksContext : DbContext, ICurrentTenantContext
     public DbSet<BillLine> BillLines => Set<BillLine>();
     public DbSet<BillException> BillExceptions => Set<BillException>();
     public DbSet<DisconnectionOrder> DisconnectionOrders => Set<DisconnectionOrder>();
+    public DbSet<DisconnectionVisit> DisconnectionVisits => Set<DisconnectionVisit>();
+    public DbSet<FeeType> FeeTypes => Set<FeeType>();
     public DbSet<ConnectionFee> ConnectionFees => Set<ConnectionFee>();
     public DbSet<AccountClosure> AccountClosures => Set<AccountClosure>();
     public DbSet<BillDispute> BillDisputes => Set<BillDispute>();
@@ -59,6 +61,7 @@ public class WaterWorksContext : DbContext, ICurrentTenantContext
     public DbSet<DiscountType> DiscountTypes => Set<DiscountType>();
     public DbSet<DiscountWaiver> DiscountWaivers => Set<DiscountWaiver>();
     public DbSet<ConsumerCharge> ConsumerCharges => Set<ConsumerCharge>();
+    public DbSet<ConsumerDeposit> ConsumerDeposits => Set<ConsumerDeposit>();
     public DbSet<DiscountEnrollment> DiscountEnrollments => Set<DiscountEnrollment>();
     public DbSet<CashSession> CashSessions => Set<CashSession>();
     public DbSet<Payment> Payments => Set<Payment>();

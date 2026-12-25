@@ -109,7 +109,9 @@ public sealed partial class ConsumerImportService(IUnitOfWorkService uow, INumbe
         var ids = consumers.Select(c => c.Id).ToList();
 
         var meters = (await db.MeterAssignments.AsNoTracking().Where(a => ids.Contains(a.ConsumerId) && a.ToDate == null)
-            .Select(a => new { a.Id, a.ConsumerId, a.Meter.MeterNo, a.InitialReading, a.FromDate, HasReadings = db.Readings.Any(r => r.MeterAssignmentId == a.Id) })
+            .Select(a => new { a.Id, a.ConsumerId, a.Meter.MeterNo, a.InitialReading, a.FromDate, 
+                // A cut that was billed counts as a reading: its charge starts from this last reading.
+                HasReadings = db.Readings.Any(r => r.MeterAssignmentId == a.Id) || db.DisconnectionOrders.Any(o => o.MeterAssignmentId == a.Id && o.FinalReading != null) })
             .ToListAsync(token)).GroupBy(a => a.ConsumerId).ToDictionary(g => g.Key, g => g.First());
         var opened = (await db.LedgerEntries.AsNoTracking().Where(e => ids.Contains(e.ConsumerId) && e.Kind == LedgerEntryKind.Opening)
             .Select(e => e.ConsumerId).ToListAsync(token)).ToHashSet();
@@ -212,7 +214,7 @@ public sealed partial class ConsumerImportService(IUnitOfWorkService uow, INumbe
 
         if (Text.Clean(row.State) is { } state)
         {
-            if (Enum.TryParse<ConsumerStatus>(state, ignoreCase: true, out var s)) p.State = s;
+            if (States.FirstOrDefault(s => string.Equals(s.ToString(), state, StringComparison.OrdinalIgnoreCase), ConsumerStatus.Applicant) is var s && s != ConsumerStatus.Applicant) p.State = s;
             else errors.Add($"Status '{state}' is not Active, Disconnected or Closed.");
         }
 
@@ -239,6 +241,9 @@ public sealed partial class ConsumerImportService(IUnitOfWorkService uow, INumbe
             else p.FlatRate = rate;
         }
     }
+
+    /// <summary>What a consumer can be brought in as. An applicant comes in through New connections.</summary>
+    private static readonly ConsumerStatus[] States = [ConsumerStatus.Active, ConsumerStatus.Disconnected, ConsumerStatus.Closed];
 
     private static bool? ParseYesNo(string text) => text.ToLowerInvariant() switch
     {

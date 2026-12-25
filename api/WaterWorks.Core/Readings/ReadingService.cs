@@ -256,7 +256,9 @@ public sealed class ReadingService(IUnitOfWorkService uow, ICurrentUser user, Ti
                 .Select(r => new { Assignment = r.MeterAssignmentId!.Value, Order = r.BillingPeriod.Year * 12 + r.BillingPeriod.Month, Value = r.CurrentReading!.Value })
                 .ToListAsync(token))
             .GroupBy(r => r.Assignment).ToDictionary(g => g.Key, g => g.OrderByDescending(r => r.Order).First().Value);
-        return assignments.ToDictionary(a => a.Id, a => last.GetValueOrDefault(a.Id, a.InitialReading));
+        // Usage up to a disconnection was charged at the cut, so it is counted from there on.
+        var cuts = await Disconnections.CutReadings.UpToAsync(db, ids, ym, token);
+        return assignments.ToDictionary(a => a.Id, a => Math.Max(last.GetValueOrDefault(a.Id, a.InitialReading), cuts.GetValueOrDefault(a.Id)));
     }
 
     /// <summary>The mean of each consumer's last approved consumptions before the period; absent when there are none.</summary>

@@ -1,6 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using WaterWorks.Core.Approvals;
-using WaterWorks.Core.Approvals;
+using WaterWorks.Core.Billing;
 using WaterWorks.Core.Common;
 using WaterWorks.Core.Numbering;
 using WaterWorks.Core.Readings;
@@ -15,6 +15,13 @@ public interface IAdjustmentService
     Task<AdjustmentDto> GetAsync(Guid id, CancellationToken token);
     Task<IReadOnlyList<BillOption>> GetBillsAsync(Guid consumerId, CancellationToken token);
     Task<AdjustmentDto> RequestAsync(AdjustmentRequest request, CancellationToken token);
+
+    /// <summary>
+    /// A credit memo waiving a new connection's open fees, asked for from the application. Not saved here: the
+    /// application service links its fees to the memo and saves both together.
+    /// </summary>
+    Task<Adjustment> StartConnectionFeeWaiverAsync(Guid consumerId, decimal amount, string reason, CancellationToken token);
+
     Task<AdjustmentDto> ApproveAsync(Guid id, CancellationToken token, string? note = null);
     Task<AdjustmentDto> RejectAsync(Guid id, AdjustmentDecision request, CancellationToken token);
     Task<AdjustmentDto> CancelAsync(Guid id, CancellationToken token);
@@ -22,9 +29,10 @@ public interface IAdjustmentService
 
 /// <summary>
 /// Credit and debit memos. A request needs a reason; full approval (see the approval engine) takes the next memo
-/// number and writes the ledger entry. The bill itself is never touched.
+/// number and writes the ledger entry. The bill itself is never touched. A connection fee waiver is a credit memo
+/// too, but it is asked for from its application, and approved only while the fees it waives are still open.
 /// </summary>
-public sealed class AdjustmentService(IUnitOfWorkService uow, INumberSeriesService numbers, ICurrentUser user, TimeProvider clock, IApprovalEngine approvals) : IAdjustmentService
+public sealed class AdjustmentService(IUnitOfWorkService uow, INumberSeriesService numbers, ICurrentUser user, TimeProvider clock, IApprovalEngine approvals, IReceivablesService receivables) : IAdjustmentService
 {
     private readonly WaterWorksContext db = uow.Context;
 
@@ -69,6 +77,8 @@ public sealed class AdjustmentService(IUnitOfWorkService uow, INumberSeriesServi
 
     public async Task<AdjustmentDto> RequestAsync(AdjustmentRequest request, CancellationToken token)
     {
+        if (request.Category == AdjustmentCategory.ConnectionFeeWaiver)
+            throw new RuleException("A connection fee waiver is asked for from the application, under New connections.");
         var userId = user.UserId ?? throw new RuleException("Sign in to request an adjustment.");
         var consumer = await db.Consumers.AsNoTracking().FirstOrDefaultAsync(c => c.Id == request.ConsumerId, token) ?? throw new RuleException("Choose the consumer.");
         var reason = Text.Required(request.Reason, "The reason", 500);
@@ -86,17 +96,30 @@ public sealed class AdjustmentService(IUnitOfWorkService uow, INumberSeriesServi
             }
         }
 
+        var adjustment = await StartAsync(consumer.Id, request.BillId, request.Kind, request.Category, request.Amount, reason, userId, token);
+        await uow.CommitChangesAsync("", token);
+        return await GetAsync(adjustment.Id, token);
+    }
+
+    public async Task<Adjustment> StartConnectionFeeWaiverAsync(Guid consumerId, decimal amount, string reason, CancellationToken token)
+    {
+        var userId = user.UserId ?? throw new RuleException("Sign in to ask for a waiver.");
+        CheckAmount(amount);
+        return await StartAsync(consumerId, null, MemoKind.Credit, AdjustmentCategory.ConnectionFeeWaiver, amount, Text.Required(reason, "The reason", 500), userId, token);
+    }
+
+    private async Task<Adjustment> StartAsync(Guid consumerId, Guid? billId, MemoKind kind, AdjustmentCategory category, decimal amount, string reason, Guid userId, CancellationToken token)
+    {
         var adjustment = new Adjustment
         {
-            Id = Guid.CreateVersion7(), ConsumerId = consumer.Id, BillId = request.BillId, Kind = request.Kind, Category = request.Category,
-            Amount = request.Amount, Reason = reason, RequestedByUserId = userId, RequestedBy = user.Name ?? "Unknown",
+            Id = Guid.CreateVersion7(), ConsumerId = consumerId, BillId = billId, Kind = kind, Category = category,
+            Amount = amount, Reason = reason, RequestedByUserId = userId, RequestedBy = user.Name ?? "Unknown",
         };
         db.Adjustments.Add(adjustment);
         adjustment.CreatedAt = clock.GetUtcNow().UtcDateTime;
-        adjustment.Consumer = await db.Consumers.FirstAsync(c => c.Id == consumer.Id, token);
+        adjustment.Consumer = await db.Consumers.FirstAsync(c => c.Id == consumerId, token);
         await approvals.StartAsync(ApprovalSubjects.From(adjustment), token);
-        await uow.CommitChangesAsync("", token);
-        return await GetAsync(adjustment.Id, token);
+        return adjustment;
     }
 
     public async Task<AdjustmentDto> ApproveAsync(Guid id, CancellationToken token, string? note = null)
@@ -124,6 +147,14 @@ public sealed class AdjustmentService(IUnitOfWorkService uow, INumberSeriesServi
             var credited = (await CreditedAsync([billId], includePending: false, token)).GetValueOrDefault(billId);
             if (credited + a.Amount > charges)
                 throw new RuleException($"Approving this would credit more than the bill's charges ({charges:N2}); {credited:N2} is already credited.");
+        }
+
+        // A waiver only takes away what is still owed: fees paid while it waited would turn it into spare credit.
+        if (a.Category == AdjustmentCategory.ConnectionFeeWaiver)
+        {
+            var open = (await receivables.GetDueAsync(a.ConsumerId, token)).OpenItems.Sum(i => i.Open);
+            if (a.Amount > open)
+                throw new RuleException($"Only {open:N2} of the fees is still open (some were paid while this waited), so a waiver of {a.Amount:N2} can't be approved. Reject it and ask again from the application for what is open.");
         }
 
         a.MemoNumber = await numbers.NextAsync(a.Kind == MemoKind.Credit ? NumberSeriesCodes.CreditMemo : NumberSeriesCodes.DebitMemo, token);
@@ -198,6 +229,7 @@ public sealed class AdjustmentService(IUnitOfWorkService uow, INumberSeriesServi
         AdjustmentCategory.PenaltyWaiver => "penalty waiver",
         AdjustmentCategory.Dispute => "dispute",
         AdjustmentCategory.Goodwill => "goodwill",
+        AdjustmentCategory.ConnectionFeeWaiver => "connection fee waiver",
         _ => "other",
     };
 

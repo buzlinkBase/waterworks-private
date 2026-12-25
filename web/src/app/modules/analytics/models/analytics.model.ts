@@ -13,6 +13,23 @@ export interface Analytics {
   topDelinquent: DelinquentItem[];
   consumers: ConsumerCounts;
   billCount: number; averageBill: number; averageUse: number; payers: number; paymentCount: number; averagePayment: number;
+  previous: PreviousTotals | null;
+}
+
+export interface PreviousTotals { from: string; to: string; billed: number; collected: number; consumption: number; efficiency: number | null }
+export interface CountItem { name: string; count: number }
+export interface ZoneItem { zoneId: string; zone: string; barangay: string; active: number; billed: number; collected: number; efficiency: number | null; consumption: number; owed: number }
+
+export interface AnalyticsDetails {
+  onTime: { month: string; due: number; onTime: number; percent: number | null }[];
+  billsDue: number; billsOnTime: number; onTimePercent: number | null;
+  makeup: BucketItem[]; discountsGiven: number;
+  zones: ZoneItem[];
+  arrearsByRoute: BucketItem[];
+  useBands: CountItem[];
+  readings: { month: string; read: number; unread: number; percent: number | null }[];
+  unreadReasons: CountItem[]; readingFlags: CountItem[];
+  service: { month: string; newConnections: number; disconnected: number; reconnected: number }[];
 }
 
 export interface DashboardZone { name: string; metered: number; read: number }

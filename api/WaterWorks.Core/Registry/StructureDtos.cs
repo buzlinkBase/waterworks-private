@@ -14,5 +14,7 @@ public sealed record MeterBrandDto(Guid Id, string Code, string Name, bool IsAct
 public sealed record MeterBrandRequest(string? Code, string? Name, bool IsActive = true);
 
 /// <summary>A payment app or center where the location is a biller, such as GCash.</summary>
+public sealed record FeeTypeDto(Guid Id, string Code, string Name, bool IsDeposit, int SortOrder, bool IsActive);
+public sealed record FeeTypeRequest(string? Code, string? Name, bool IsDeposit = false, int SortOrder = 0, bool IsActive = true);
 public sealed record PaymentAppDto(Guid Id, string Code, string Name, int SortOrder, bool IsActive);
 public sealed record PaymentAppRequest(string? Code, string? Name, int SortOrder = 0, bool IsActive = true);

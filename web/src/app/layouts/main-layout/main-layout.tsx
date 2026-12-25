@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Menu, Tooltip, message, type MenuProps } from "antd";
-import { QuestionCircleOutlined, SearchOutlined, StarFilled, StarOutlined } from "@ant-design/icons";
+import { QuestionCircleOutlined, SearchOutlined, SettingOutlined, StarFilled, StarOutlined } from "@ant-design/icons";
 import { Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
 import { authApi } from "@onepunch/core/auth/api/auth.api";
 import { authStorage } from "@onepunch/core/auth/auth-storage";
@@ -24,6 +24,7 @@ import {
   canSeeNavItem,
   findNavGroup,
   findNavItem,
+  SETTINGS_PATH,
   WATERWORKS_NAV,
 } from "./navigation";
 import { useMigration } from "@/app/modules/migration/hooks/use-migration";
@@ -189,6 +190,14 @@ export function MainLayout() {
           <AppSwitcher current="waterworks" />
           <CompanySwitcher />
           <ThemeToggle />
+          {/* Follows the menu entry: hidden from anyone the menu hides it from. On a phone the menu is the way in. */}
+          {pageLabels.has(SETTINGS_PATH) && (
+            <Tooltip title="Settings">
+              <button type="button" className="header-collapse-trigger max-md:hidden!" aria-label="Settings" onClick={() => void navigate({ to: SETTINGS_PATH })}>
+                <SettingOutlined />
+              </button>
+            </Tooltip>
+          )}
         </>
       }
       banners={

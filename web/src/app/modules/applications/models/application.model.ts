@@ -3,10 +3,16 @@ import type { PagedResult } from "@/shared/models/paged-result.model";
 
 export type ApplicationStatus = "Applied" | "Inspected" | "Approved" | "Installed" | "Completed" | "Rejected" | "Cancelled";
 
-export interface Fee { id: string; code: string; name: string; amount: number; isDeposit: boolean; classificationId: string | null; classificationName: string | null; isActive: boolean }
-export type FeeRequest = Omit<Fee, "id" | "classificationName">;
+export interface Fee { id: string; feeTypeId: string; code: string; name: string; amount: number; isDeposit: boolean; classificationId: string | null; classificationName: string | null; isActive: boolean }
+export type FeeRequest = Pick<Fee, "feeTypeId" | "amount" | "classificationId" | "isActive">;
 
-export interface ApplicationFee { description: string; amount: number; isDeposit: boolean; paid: boolean }
+/** waiver: Pending while a waiver of the fee waits for approval, Waived once approved. */
+export interface ApplicationFee { id: string; description: string; amount: number; isDeposit: boolean; paid: boolean; waiver: "Pending" | "Waived" | null }
+/** The latest waiver asked for: a connection fee waiver credit memo. */
+export interface FeeWaiver {
+  adjustmentId: string; status: "Pending" | "PartlyApproved" | "Approved" | "Rejected" | "Cancelled"; amount: number; reason: string; memoNumber: string | null;
+  requestedBy: string; requestedAt: string; decidedBy: string | null; decisionReason: string | null; isMine: boolean;
+}
 export interface Application {
   id: string; applicationNumber: string; status: ApplicationStatus; applicantName: string; address: string | null; contactNo: string | null; email: string | null;
   classificationId: string; classificationName: string; routeId: string; routeName: string; requestedMeterSize: string | null; notes: string | null;
@@ -14,10 +20,11 @@ export interface Application {
   inspectedOn: string | null; inspectedBy: string | null; inspectionPassed: boolean | null; inspectionNotes: string | null; latitude: number | null; longitude: number | null;
   decidedBy: string | null; decidedAt: string | null; decisionReason: string | null;
   consumerId: string | null; accountNo: string | null; meterId: string | null; meterNo: string | null; installedOn: string | null; initialReading: number | null;
-  feesTotal: number; depositTotal: number; feesOpen: number; feesPaid: boolean; fees: ApplicationFee[];
+  feesTotal: number; depositTotal: number; feesOpen: number; feesPaid: boolean; fees: ApplicationFee[]; feeWaiver: FeeWaiver | null;
 }
 export type ApplicationPage = PagedResult<Application>;
 export interface ApplicationQuery { search?: string; status?: string; page: number; pageSize: number }
 export interface ApplyRequest { applicantName: string; address: string | null; contactNo: string | null; email: string | null; classificationId: string; routeId: string; requestedMeterSize: string | null; notes: string | null }
 export interface InspectRequest { passed: boolean; notes: string; inspectedOn: string | null; latitude: number | null; longitude: number | null }
+export interface FeeWaiverRequest { feeIds: string[]; reason: string }
 export interface InstallRequest { meterId: string; installedOn: string | null; initialReading: number }

@@ -47,7 +47,7 @@ export default function MeterList() {
     <>
       <PageHeader
         title="Meters"
-        subtitle="The meter stock and where each meter is. A meter goes on a consumer from that consumer's page."
+        subtitle="The meter stock and where each meter is. A meter goes on a consumer from that consumer's page; one taken off in working condition is back in stock."
         actions={
           <>
             <ImportButton kinds={["meters"]} />
@@ -90,7 +90,7 @@ export default function MeterList() {
                 <RowActions>
                   <PermissionGate permission="waterworks:Meter:Edit">
                     <IconAction title="Edit" icon={<EditOutlined />} write onClick={() => setEditing(row)} />
-                    {row.state === "Defective" && <IconAction title="Mark as good" icon={<CheckCircleOutlined />} write onClick={() => setCondition({ meter: row, defective: false })} />}
+                    {(row.state === "Defective" || row.state === "Removed") && <IconAction title={row.state === "Removed" ? "Put back in stock" : "Mark as good"} icon={<CheckCircleOutlined />} write onClick={() => setCondition({ meter: row, defective: false })} />}
                     {(row.state === "InStock" || row.state === "Removed") && <IconAction title="Mark faulty" icon={<WarningOutlined />} danger write onClick={() => setCondition({ meter: row, defective: true })} />}
                   </PermissionGate>
                   <IconAction title="History" icon={<HistoryOutlined />} onClick={() => setHistoryOf(row)} />

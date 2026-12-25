@@ -4,15 +4,23 @@ using WaterWorks.Domain.Entities;
 
 namespace WaterWorks.Infrastructure.Configurations;
 
+public class FeeTypeConfig : IEntityTypeConfiguration<FeeType>
+{
+    public void Configure(EntityTypeBuilder<FeeType> b)
+    {
+        b.Property(x => x.Code).HasMaxLength(16);
+        b.Property(x => x.Name).HasMaxLength(100);
+        b.HasIndex(x => new { x.TenantId, x.Code }).IsUnique();
+    }
+}
+
 public class ConnectionFeeConfig : IEntityTypeConfiguration<ConnectionFee>
 {
     public void Configure(EntityTypeBuilder<ConnectionFee> b)
     {
-        b.Property(x => x.Code).HasMaxLength(16);
-        b.Property(x => x.Name).HasMaxLength(100);
         b.Property(x => x.Amount).HasPrecision(18, 2);
+        b.HasOne(x => x.FeeType).WithMany().HasForeignKey(x => x.FeeTypeId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne(x => x.Classification).WithMany().HasForeignKey(x => x.ClassificationId).OnDelete(DeleteBehavior.Restrict);
-        b.HasIndex(x => new { x.TenantId, x.Code }).IsUnique();
     }
 }
 

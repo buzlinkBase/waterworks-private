@@ -5,7 +5,7 @@ import { authStorage } from "@onepunch/core/auth/auth-storage";
 import { useSubscriptionState } from "@onepunch/core/subscription/hooks/use-subscription-state";
 import { canSeeNavItem, nextGuidedStep } from "./navigation";
 
-/** At the foot of a page that is a step of getting started: the next step this person may open, in menu order. */
+/** At the foot of a page that is a step of getting started: the next step this person may open. */
 export function NextStep() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const { lockFor } = useSubscriptionState();

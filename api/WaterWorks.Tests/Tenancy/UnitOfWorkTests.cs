@@ -169,7 +169,7 @@ public sealed class UnitOfWorkTests : IDisposable
     public async Task ApprovingAConnection_ThatFailsHalfway_LeavesNoConsumer_AndCanBeRepeated()
     {
         await using var l = await Location.CreateAsync(_database);
-        await l.Applications.SaveFeeAsync(null, new FeeRequest("CONN", "Connection fee", 1500m, false, null, true), default);
+        await l.AddFeeAsync("CONN", "Connection fee", 1500m, false, null);
         var id = await InspectedAsync(l);
 
         _database.FailOnSave = 2; // the consumer is saved, then the fees fail

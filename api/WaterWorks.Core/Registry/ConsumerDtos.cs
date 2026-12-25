@@ -45,7 +45,8 @@ public sealed record OpeningEntryRequest(
 /// <summary>Positive: the consumer owes it. Negative: the consumer is in credit.</summary>
 public sealed record OpeningBalanceRequest(DateOnly Date, decimal Amount, string? Description);
 
-public sealed record MeterQuery(string? Search = null, MeterStatus? State = null, int Page = 1, int PageSize = 25);
+/// <param name="Free">Only meters that can go on a consumer now: not on one, and not faulty.</param>
+public sealed record MeterQuery(string? Search = null, MeterStatus? State = null, int Page = 1, int PageSize = 25, bool Free = false);
 
 public sealed record MeterListItem(
     Guid Id, string MeterNo, Guid? BrandId, string? BrandName, string? Size, string State, string? Remarks,

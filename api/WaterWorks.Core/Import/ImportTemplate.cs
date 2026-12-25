@@ -66,7 +66,7 @@ public sealed partial class ConsumerImportService
     private async Task OfferSetupAsync(TemplateWorkbook file, CancellationToken token)
     {
         file.Choice("Classification", await db.Classifications.AsNoTracking().Where(x => x.IsActive).OrderBy(x => x.Name).Select(x => x.Name).ToListAsync(token));
-        file.Choice("Status", ["Active", "Disconnected", "Closed"]);
+        file.Choice("Status", States.Select(s => s.ToString()).ToList());
         file.Choice("Penalty exempt", ["Yes", "No"]);
         file.Choice("VAT exempt", ["Yes", "No"]);
 

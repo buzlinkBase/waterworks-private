@@ -43,8 +43,9 @@ public class ApplicationsApiTests : IClassFixture<ApiFactory>
         var clerk = _factory.ClientFor(tenant, "waterworks:Service Application:View", "waterworks:Service Application:Create");
         var technician = _factory.ClientFor(tenant, "waterworks:Service Application:View", "waterworks:Service Application:Inspect", "waterworks:Service Application:Install");
 
-        (await clerk.PostAsJsonAsync("/api/v1/applications/fees", new { code = "C", name = "Connection", amount = 1500 })).StatusCode.Should().Be(HttpStatusCode.Forbidden);
-        await Ok(manager.PostAsJsonAsync("/api/v1/applications/fees", new { code = "CONN", name = "Connection fee", amount = 1500, isDeposit = false, isActive = true }));
+        (await clerk.PostAsJsonAsync("/api/v1/applications/fees", new { feeTypeId = Guid.NewGuid(), amount = 1500 })).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        var feeType = (await Ok(m.GetAsync("/api/v1/masterdata/fee-types")))[0];
+        await Ok(manager.PostAsJsonAsync("/api/v1/applications/fees", new { feeTypeId = feeType.GetProperty("id"), amount = 1500, isActive = true }));
 
         var app = await Ok(clerk.PostAsJsonAsync("/api/v1/applications", new { applicantName = "Maria Santos", classificationId = classification.GetProperty("id"), routeId = route.GetProperty("id") }));
         var id = app.GetProperty("id").GetGuid();

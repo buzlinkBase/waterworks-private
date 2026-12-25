@@ -32,8 +32,8 @@ public sealed partial class BillerPaymentService(IUnitOfWorkService uow, INumber
     private const string App = "Payment app", ReferenceNo = "Reference no.", PaidOn = "Payment date", Account = "Account no.",
         Amount = "Amount", ConsumerName = "Consumer name", PaidBy = "Paid by";
 
-    /// <summary>The web matches columns on these names.</summary>
-    public static readonly IReadOnlyList<string> Headers = [App, ReferenceNo, PaidOn, Account, Amount, ConsumerName, PaidBy];
+    /// <summary>The web matches columns on these names. First what the app asks the payer for: the account and its name.</summary>
+    public static readonly IReadOnlyList<string> Headers = [App, Account, ConsumerName, Amount, PaidOn, ReferenceNo, PaidBy];
 
     private const decimal MaxAmount = 100_000_000m;
     private const int MaxReference = 60;
@@ -149,6 +149,9 @@ public sealed partial class BillerPaymentService(IUnitOfWorkService uow, INumber
 
         row.AccountNo = row.Cell(Account);
         if (row.AccountNo is null) row.Errors.Add("Account no. is required.");
+        // As the reference it would block the consumer's next payment as already posted.
+        else if (row.Reference is not null && string.Equals(row.Reference, row.AccountNo, StringComparison.OrdinalIgnoreCase))
+            row.Errors.Add("Reference no. is the same as the account number. Enter the number the payment app gave this payment.");
         row.GivenName = row.Cell(ConsumerName);
         row.PayorName = row.Cell(PaidBy);
         if (row.PayorName?.Length > 200) row.Errors.Add("Paid by can have at most 200 characters.");

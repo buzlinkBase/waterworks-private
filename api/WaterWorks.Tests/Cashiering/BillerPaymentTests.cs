@@ -35,8 +35,8 @@ public class BillerPaymentTests
         var sheet = workbook.Worksheet(1);
         sheet.Row(1).CellsUsed().Select(c => c.GetString()).Should().Equal(BillerPaymentService.Headers);
         workbook.Worksheet("Lists").Column(1).CellsUsed().Select(c => c.GetString()).Should().Equal("GCash", "Bayad", "M Lhuillier");
-        sheet.Column(2).Style.NumberFormat.Format.Should().Be("@");
-        sheet.Column(4).Style.NumberFormat.Format.Should().Be("@");
+        foreach (var header in new[] { "Account no.", "Reference no." })
+            sheet.Row(1).CellsUsed().Single(c => c.GetString() == header).WorksheetColumn().Style.NumberFormat.Format.Should().Be("@", header);
     }
 
     [Fact]
@@ -67,6 +67,16 @@ public class BillerPaymentTests
         // The counter's receipts go on as if nothing happened.
         await l.Cashiering.OpenSessionAsync(new OpenSessionRequest(0m), default);
         (await l.Cashiering.ReceiveAsync(new ReceivePaymentRequest(c.Ana.Id, c.Cash.Id, 10m, null, null, null, "k"), default)).ReceiptNumber.Should().Be("00000001");
+    }
+
+    [Fact]
+    public async Task TheAccountNumberTypedAsTheReference_IsStopped()
+    {
+        await using var l = await Location.CreateAsync();
+        var ana = await l.AddConsumerAsync("Ana Reyes", await l.AddRouteAsync());
+
+        (await ProblemsAsync(l, Row(2, ana.AccountNo, reference: ana.AccountNo)))
+            .Should().ContainSingle().Which.Errors.Should().ContainSingle().Which.Should().StartWith("Reference no. is the same as the account number.");
     }
 
     [Theory]

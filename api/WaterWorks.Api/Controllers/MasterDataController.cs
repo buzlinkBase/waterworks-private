@@ -4,7 +4,7 @@ using WaterWorks.Core.Registry;
 
 namespace WaterWorks.Api.Controllers;
 
-/// <summary>Consumer classifications, meter brands and payment apps of the current location.</summary>
+/// <summary>Consumer classifications, meter brands, payment apps and fee types of the current location.</summary>
 [Route("api/v1/masterdata")]
 [ApiController]
 public class MasterDataController(IMasterDataService master) : ControllerBase
@@ -35,4 +35,13 @@ public class MasterDataController(IMasterDataService master) : ControllerBase
 
     [HttpPut("payment-apps/{id:guid}"), RequirePermission("waterworks:Master Data:Edit")]
     public async Task<ActionResult<PaymentAppDto>> UpdatePaymentApp(Guid id, PaymentAppRequest request, CancellationToken token) => Ok(await master.SavePaymentAppAsync(id, request, token));
+
+    [HttpGet("fee-types"), RequirePermission("waterworks:Master Data:View")]
+    public async Task<ActionResult<IReadOnlyList<FeeTypeDto>>> FeeTypes(CancellationToken token) => Ok(await master.GetFeeTypesAsync(token));
+
+    [HttpPost("fee-types"), RequirePermission("waterworks:Master Data:Create")]
+    public async Task<ActionResult<FeeTypeDto>> CreateFeeType(FeeTypeRequest request, CancellationToken token) => Ok(await master.SaveFeeTypeAsync(null, request, token));
+
+    [HttpPut("fee-types/{id:guid}"), RequirePermission("waterworks:Master Data:Edit")]
+    public async Task<ActionResult<FeeTypeDto>> UpdateFeeType(Guid id, FeeTypeRequest request, CancellationToken token) => Ok(await master.SaveFeeTypeAsync(id, request, token));
 }

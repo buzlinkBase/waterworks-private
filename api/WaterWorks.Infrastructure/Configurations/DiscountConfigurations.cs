@@ -53,6 +53,19 @@ public class DiscountEnrollmentConfig : IEntityTypeConfiguration<DiscountEnrollm
     }
 }
 
+public class ConsumerDepositConfig : IEntityTypeConfiguration<ConsumerDeposit>
+{
+    public void Configure(EntityTypeBuilder<ConsumerDeposit> b)
+    {
+        b.Property(x => x.Description).HasMaxLength(100);
+        b.Property(x => x.Amount).HasPrecision(18, 2);
+        b.Property(x => x.ReceiptNo).HasMaxLength(50);
+        b.Property(x => x.Notes).HasMaxLength(500);
+        b.HasOne(x => x.Consumer).WithMany().HasForeignKey(x => x.ConsumerId).OnDelete(DeleteBehavior.Restrict);
+        b.HasIndex(x => new { x.TenantId, x.ConsumerId });
+    }
+}
+
 public class ConsumerChargeConfig : IEntityTypeConfiguration<ConsumerCharge>
 {
     public void Configure(EntityTypeBuilder<ConsumerCharge> b)

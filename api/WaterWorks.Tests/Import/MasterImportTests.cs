@@ -106,6 +106,40 @@ public class MasterImportTests
         bad.Problems.Select(p => p.Row).Should().Equal(2, 3, 4, 5);
     }
 
+    private static MasterImportRequest Named(string key, params (string Header, string Value)[][] rows) =>
+        new(key, "file.xlsx", false, rows.Select((r, i) => new MasterImportRow(i + 2, r.ToDictionary(c => c.Header, c => (string?)c.Value))).ToList());
+
+    [Fact]
+    public async Task Charges_TakeEverySettingOfTheirForms()
+    {
+        await using var l = await Location.CreateAsync(vat: true);
+        await l.Masters.CommitAsync(ImportKinds.Surcharges, Named("s", [("Name", "Garbage fee"), ("Amount", "50")], [("Name", "Green fee"), ("Method", "Percent"), ("Amount", "5"), ("Taken from", "water after discounts")]), default);
+        await l.Masters.CommitAsync(ImportKinds.Penalties, Named("p", [("Name", "Late"), ("Amount", "10"), ("Least amount", "20"), ("Most amount", "200"), ("Bill text", "{name} on {bill}")]), default);
+        await l.Masters.CommitAsync(ImportKinds.Discounts, Named("d", [("Name", "Lifeline"), ("Amount", "10"), ("Most consumption", "10"), ("Limit means", "Discount only the first m³"),
+            ("Taken from", "Water and surcharges"), ("Most per bill", "75"), ("Waived charges", "garbage FEE"), ("Bill text", "{name} {value}")]), default);
+
+        (await l.Db.Surcharges.SingleAsync(s => s.Name == "Green fee")).Base.Should().Be(ChargeBase.NetWater);
+        (await l.Db.Surcharges.SingleAsync(s => s.Name == "Garbage fee")).Base.Should().Be(ChargeBase.Water);
+        var penalty = await l.Db.PenaltyRules.SingleAsync(p => p.Name == "Late");
+        (penalty.MinAmount, penalty.MaxAmount, penalty.LabelTemplate).Should().Be((20m, 200m, "{name} on {bill}"));
+        var discount = await l.Db.DiscountTypes.Include(d => d.Waivers).ThenInclude(w => w.Surcharge).SingleAsync(d => d.Name == "Lifeline");
+        (discount.ConsumptionRule, discount.AppliesTo, discount.MaxAmountPerBill, discount.LabelTemplate).Should().Be((DiscountConsumptionRule.FirstCubicMetersOnly, DiscountBase.WaterAndSurcharges, 75m, "{name} {value}"));
+        discount.Waivers.Single().Surcharge.Name.Should().Be("Garbage fee");
+
+        var bad = await l.Masters.PreviewAsync(ImportKinds.Discounts, Named("x", [("Name", "A"), ("Amount", "5"), ("Waived charges", "E-VAT")], [("Name", "B"), ("Amount", "5"), ("Waived charges", "Nothing")]), default);
+        bad.Problems.Select(p => p.Errors.Single()).Should().SatisfyRespectively(e => e.Should().Contain("can't waive"), e => e.Should().Contain("Unknown surcharge 'Nothing'"));
+    }
+
+    [Theory]
+    [InlineData("VAT"), InlineData("EVAT"), InlineData("E-VAT 12%"), InlineData("Value Added Tax")]
+    public async Task ASecondVat_IsRefused(string name)
+    {
+        await using var l = await Location.CreateAsync(vat: true);
+        var preview = await l.Masters.PreviewAsync(ImportKinds.Surcharges, Named("s", [("Name", name), ("Method", "Percent"), ("Amount", "12")], [("Name", "E-VAT"), ("Method", "Percent"), ("Amount", "12")], [("Name", "Private road fee"), ("Amount", "12")]), default);
+        (preview.Valid, preview.Unchanged).Should().Be((1, 1));
+        preview.Problems.Single().Errors.Single().Should().Contain("charge it twice");
+    }
+
     [Fact]
     public async Task TheSameKey_LoadsOnce_AndALongerFileAddsOnlyWhatIsNew()
     {
@@ -153,13 +187,16 @@ public class MasterImportTests
         await l.AddRouteAsync();
         l.Db.MeterBrands.Add(new MeterBrand { Code = "ITRON", Name = "Itron" });
         l.Db.Meters.Add(new Meter { MeterNo = "M-0", Size = "1/2" });
+        l.Db.DiscountTypes.Add(new DiscountType { Code = "SENIOR", Name = "Senior citizen", Value = 5, ValidityMonths = 12 });
+        l.Db.FeeTypes.Add(new FeeType { Code = "DEP", Name = "Meter deposit", IsDeposit = true });
         await l.Db.SaveChangesAsync();
         var dropdowns = new Dictionary<string, string[]>
         {
             [ImportKinds.Structure] = ["Barangay"], [ImportKinds.Classifications] = [], [ImportKinds.MeterBrands] = [],
-            [ImportKinds.Meters] = ["Meter brand", "Meter size"], [ImportKinds.Surcharges] = ["Method", "Classification"],
-            [ImportKinds.Penalties] = ["Method", "Repeat", "Classification"], [ImportKinds.Discounts] = ["Method", "Needs ID number", "Combines"],
+            [ImportKinds.Meters] = ["Meter brand", "Meter size"], [ImportKinds.Surcharges] = ["Method", "Classification", "Taken from"],
+            [ImportKinds.Penalties] = ["Method", "Repeat", "Classification"], [ImportKinds.Discounts] = ["Method", "Needs ID number", "Combines", "Limit means", "Taken from"],
             [ImportKinds.Rates] = ["Classification", "Meter size"],
+            [ImportKinds.ConsumerDiscounts] = ["Discount"], [ImportKinds.ConsumerInstallments] = [], [ImportKinds.ConsumerDeposits] = ["What it is for"],
         };
 
         foreach (var (kind, headers) in MasterImportService.Headers)

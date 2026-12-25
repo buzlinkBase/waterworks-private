@@ -51,6 +51,7 @@ public sealed class LocationSetupService(
         if (profile is { SetupState: LocationSetupState.Running, SetupStartedAt: { } started } && now - started < StaleAfter)
             return ToStatus(profile);
 
+        var isNew = profile is null;
         if (profile is null)
         {
             profile = new LocationProfile();
@@ -65,7 +66,14 @@ public sealed class LocationSetupService(
 
         try
         {
-            await uow.CommitChangesAsync("", token);
+            try { await uow.CommitChangesAsync("", token); }
+            catch (DbUpdateException) when (isNew)
+            {
+                // Two messages about a new company (or a message and a person) can start together: the other run owns it.
+                db.ChangeTracker.Clear();
+                if (await db.LocationProfiles.AnyAsync(token)) return await GetStatusAsync(token);
+                throw;
+            }
 
             foreach (var step in LocationSetupSteps.All)
             {
@@ -143,10 +151,20 @@ public sealed class LocationSetupService(
 
     private async Task SeedClassificationsAsync(CancellationToken token)
     {
-        var have = await db.Classifications.Select(x => x.Code).ToListAsync(token);
+        // By name too: one entered by hand before the setup may have another code.
+        var have = await db.Classifications.Select(x => new { x.Code, x.Name }).ToListAsync(token);
         var order = have.Count;
-        foreach (var (code, name) in SeedDefaults.Classifications.Where(c => !have.Contains(c.Code)))
+        foreach (var (code, name) in SeedDefaults.Classifications.Where(c => !have.Any(h => Same(h.Code, c.Code) || Same(h.Name, c.Name))))
             db.Classifications.Add(new Classification { Code = code, Name = name, SortOrder = ++order });
+        await SeedFeeTypesAsync(token);
+    }
+
+    private async Task SeedFeeTypesAsync(CancellationToken token)
+    {
+        var have = await db.FeeTypes.Select(x => new { x.Code, x.Name }).ToListAsync(token);
+        var order = have.Count;
+        foreach (var (code, name, isDeposit) in SeedDefaults.FeeTypes.Where(f => !have.Any(h => Same(h.Code, f.Code) || Same(h.Name, f.Name))))
+            db.FeeTypes.Add(new FeeType { Code = code, Name = name, IsDeposit = isDeposit, SortOrder = ++order });
     }
 
     private async Task SeedNumberSeriesAsync(CancellationToken token)
@@ -158,11 +176,13 @@ public sealed class LocationSetupService(
 
     private async Task SeedPaymentChannelsAsync(CancellationToken token)
     {
-        var have = await db.PaymentChannels.Select(x => x.Code).ToListAsync(token);
+        var have = await db.PaymentChannels.Select(x => new { x.Code, x.Name }).ToListAsync(token);
         var order = have.Count;
-        foreach (var (code, name, isCash, isBiller) in SeedDefaults.PaymentChannels.Where(c => !have.Contains(c.Code)))
+        foreach (var (code, name, isCash, isBiller) in SeedDefaults.PaymentChannels.Where(c => !have.Any(h => Same(h.Code, c.Code) || Same(h.Name, c.Name))))
             db.PaymentChannels.Add(new PaymentChannel { Code = code, Name = name, IsCash = isCash, IsBiller = isBiller, SortOrder = ++order });
     }
+
+    private static bool Same(string a, string b) => string.Equals(a.Trim(), b.Trim(), StringComparison.OrdinalIgnoreCase);
 
     private static LocationStatus ToStatus(LocationProfile p) => new(
         p.SetupState.ToString(), p.SetupStep, p.SetupError, p.SetupStartedAt, p.SetupCompletedAt, p.SeedVersion,

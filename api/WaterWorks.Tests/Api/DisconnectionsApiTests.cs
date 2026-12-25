@@ -33,6 +33,22 @@ public class DisconnectionsApiTests : IClassFixture<ApiFactory>
         (await crew.PostAsJsonAsync($"/api/v1/disconnections/orders/{Guid.NewGuid()}/disconnect", new { })).StatusCode.Should().Be(HttpStatusCode.NotFound);
         (await (await lister.GetAsync("/api/v1/disconnections/candidates")).Content.ReadFromJsonAsync<JsonElement>(ApiFactory.Json)).GetProperty("data").GetArrayLength().Should().Be(0);
 
+        // Notices, reasons and undo belong to whoever lists; visits and the last charge to the crew; the crew sheet to anyone who sees orders.
+        var id = Guid.NewGuid();
+        (await crew.GetAsync("/api/v1/disconnections/notices")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await lister.GetAsync("/api/v1/disconnections/notices")).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await crew.PostAsJsonAsync("/api/v1/disconnections/notices/print", new { consumerIds = new[] { id } })).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await lister.PostAsJsonAsync("/api/v1/disconnections/notices/print", new { consumerIds = new[] { id } })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await crew.GetAsync("/api/v1/disconnections/crew-sheet")).StatusCode.Should().Be(HttpStatusCode.BadRequest, "there is nothing to print");
+        (await crew.PostAsJsonAsync($"/api/v1/disconnections/consumers/{id}/orders", new { reason = "Violation", notes = "x" })).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await lister.PostAsJsonAsync($"/api/v1/disconnections/consumers/{id}/orders", new { reason = "Violation", notes = "x" })).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await lister.PostAsync($"/api/v1/disconnections/consumers/{id}/request-reconnection", null)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await lister.GetAsync($"/api/v1/disconnections/orders/{id}/final-charge?reading=5")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await crew.GetAsync($"/api/v1/disconnections/orders/{id}/final-charge?reading=5")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await lister.PostAsJsonAsync($"/api/v1/disconnections/orders/{id}/visits", new { result = "NobodyHome" })).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await crew.PostAsJsonAsync($"/api/v1/disconnections/orders/{id}/visits", new { result = "NobodyHome" })).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await crew.PostAsync($"/api/v1/disconnections/orders/{id}/undo-reconnection", null)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
         var saved = await settings.PutAsJsonAsync("/api/v1/disconnections/rules", new { minAmount = 200, reconnectionFee = 150 });
         saved.StatusCode.Should().Be(HttpStatusCode.OK, await saved.Content.ReadAsStringAsync());
         (await DataOf(await settings.GetAsync("/api/v1/disconnections/rules"))).GetProperty("reconnectionFee").GetDecimal().Should().Be(150m);

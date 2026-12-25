@@ -15,7 +15,7 @@ namespace WaterWorks.Api.Notifications;
 
 public static class ApprovalMessaging
 {
-    public static void AddApprovalMessaging(this WebApplicationBuilder builder)
+    public static void AddApprovalMessaging(this WebApplicationBuilder builder, bool hasBroker)
     {
         var config = builder.Configuration;
         var services = builder.Services;
@@ -31,10 +31,9 @@ public static class ApprovalMessaging
         services.AddScoped<ApprovalOutbox>();
         services.AddScoped<IApprovalOutbox>(p => p.GetRequiredService<ApprovalOutbox>());
 
-        // Only sends: the emails are NotificationApi's. Without a broker address nothing is sent.
-        if (config["RabbitMqSettings:Uri"] is { Length: > 0 } uri)
+        // Only sends: the emails are NotificationApi's. Without a broker nothing is sent.
+        if (hasBroker)
         {
-            services.AddMassTransit(x => x.UsingRabbitMq((_, cfg) => cfg.Host(new Uri(uri))));
             services.AddScoped<IApprovalSender, RabbitApprovalSender>();
             services.AddHostedService<ApprovalReminderWorker>();
         }

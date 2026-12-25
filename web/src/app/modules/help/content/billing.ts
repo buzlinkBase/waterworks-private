@@ -16,6 +16,7 @@ export const BILLING_ARTICLES: HelpArticle[] = [
           { text: "Search by name or account number, or filter by barangay, zone and route.", link: { label: "Consumers", to: "/consumers" } },
           { text: "Open a consumer to see the meter history, the ledger and their balance." },
           { text: "A meter is put on a consumer from the consumer's page. The Meters page shows the stock and where each meter is.", link: { label: "Meters", to: "/meters" } },
+          { text: "A meter taken off a consumer in working condition is back in stock at once, ready for the next consumer. A faulty one is kept aside until you mark it good." },
         ],
         tips: [
           "A consumer can be exempted from penalties, or billed a flat rate instead of by reading, on their own page.",
@@ -26,34 +27,37 @@ export const BILLING_ARTICLES: HelpArticle[] = [
   },
   {
     id: "new-connections",
-    title: "New connections and the fee schedule",
+    title: "New connections",
     audience: "billing",
     chapter: "Consumers",
     summary: "From an application to an active account, and the fees new connections pay.",
-    purpose: ["A new connection is applied for, inspected, approved, paid for, installed and activated. Approval creates the account and charges the fees; the consumer pays them at the cashier."],
+    purpose: ["A new connection is applied for, inspected, approved, paid for, installed and activated. Approval creates the account and charges the fees. The meter can be installed only after the fees are paid, or waived with approval."],
     permission: "waterworks:Service Application:View",
     paths: ["/applications"],
     sections: [
-      {
-        heading: "The fee schedule",
-        body: ["The Fee schedule tab lists what new connections pay: the connection fee, the meter, a deposit. Each fee has a name, an amount, and optionally a classification it is limited to."],
-        steps: [
-          { text: "Name is what appears on the application and the consumer's bill." },
-          { text: "Code is only a short unique reference for the fee. It fills in from the name; change it if you like." },
-          { text: "Mark a fee as a deposit when it is held for the consumer rather than kept as income." },
-          { text: "Turn a fee off to stop charging it to new applications without losing it." },
-        ],
-      },
       {
         heading: "An application",
         steps: [
           { text: "Press New application. Enter the applicant's name, the address of the connection, contact details, the classification, the meter size and the route where it will be read." },
           { text: "Inspect it, then approve it (this may go through an approval workflow). The account is created and the fees are charged. An application can also be rejected or cancelled." },
-          { text: "The consumer pays the fees at the cashier. Then use Install meter, and Activate." },
+          { text: "The consumer pays the fees at the cashier. Install meter appears only after that.", link: { label: "Cashier counter", to: "/cashiering/counter" } },
+          { text: "Use Install meter: pick a meter in stock and enter its reading. Then use Activate." },
+        ],
+      },
+      {
+        heading: "Waiving fees for a consumer with an exception",
+        steps: [
+          { text: "On the approved application, use Waive fees. Tick the fees to waive and say why." },
+          { text: "The waiver goes for approval as a credit memo (Connection fee waiver), through the credit and debit memo workflow. Someone other than you approves it.", link: { label: "Adjustments", to: "/adjustments" } },
+          { text: "Once it is approved, the waived fees are closed and Install meter appears. Fees you did not waive are still paid at the cashier." },
+        ],
+        tips: [
+          "One waiver waits at a time. To change it, cancel it under Adjustments and ask again.",
+          "A waiver covers only what is still owed. If the consumer pays while it waits, it can't be approved: reject it and ask again.",
         ],
       },
     ],
-    related: ["cashiering"],
+    related: ["cashiering", "adjustments"],
   },
   {
     id: "discount-enrollments",
@@ -186,8 +190,8 @@ export const BILLING_ARTICLES: HelpArticle[] = [
       {
         heading: "Handle a dispute",
         steps: [
-          { text: "Open a dispute on the bill and write what is contested.", link: { label: "Bill disputes", to: "/disputes" } },
-          { text: "While it is open, the location's rules can hold the bill's penalty and disconnection." },
+          { text: "Press Record a dispute, find the bill by its number, the account number or the consumer's name, choose it and write what is contested.", link: { label: "Bill disputes", to: "/disputes" } },
+          { text: "While it is open, the bill's penalty and disconnection can be held. Choose which in Settings, under Setup." },
           { text: "Resolve it, with an adjustment if the bill was wrong, or withdraw it." },
         ],
       },
@@ -195,28 +199,86 @@ export const BILLING_ARTICLES: HelpArticle[] = [
     related: ["adjustments"],
   },
   {
+    id: "deposits",
+    title: "Deposits",
+    audience: "cashier",
+    chapter: "Payments",
+    summary: "Whose deposit you hold, and how much in all.",
+    purpose: ["A deposit is the consumer's money, held until the account is closed. It is not income."],
+    permission: "waterworks:Ledger:View",
+    paths: ["/deposits"],
+    sections: [
+      {
+        heading: "Read the list",
+        steps: [
+          { text: "Held: paid, and still with you. Not paid: charged with the connection but still owed, all or part. A part payment counts for the connection fees first.", link: { label: "Deposits", to: "/deposits" } },
+          { text: "Returned: the account was closed. The list shows what went to unpaid bills and what was given back." },
+          { text: "Waived: approved as an exception, so nothing was paid and nothing is given back." },
+        ],
+        tips: ["Which fees are deposits is set in Master data, under Fee types; the amounts are in Charges, Connection fees.", "Deposits taken before you used Water Works come in from a file: Import, on this page. One loaded by mistake can be removed there, until the account is closed."],
+      },
+    ],
+    related: ["new-connections"],
+  },
+  {
     id: "follow-up",
-    title: "Aging and disconnection",
+    title: "Aging",
     audience: "billing",
     chapter: "Follow-up",
-    summary: "See who owes and for how long, and cut and reconnect service.",
-    permission: ["waterworks:Ledger:View", "waterworks:Disconnection:View"],
-    paths: ["/aging", "/disconnections"],
+    summary: "See who owes and for how long.",
+    permission: "waterworks:Ledger:View",
+    paths: ["/aging"],
     sections: [
       {
         heading: "Aging",
-        body: ["Unpaid charges by age, oldest first. The age groups are a location setting."],
-      },
-      {
-        heading: "Disconnection",
-        steps: [
-          { text: "The Overdue list shows who is past a disconnection date with a bill unpaid. A minimum overdue amount can be set under Rules.", link: { label: "Disconnection", to: "/disconnections" } },
-          { text: "Create work orders to cut the service, then complete them." },
-          { text: "Reconnect once everything owed is paid. A reconnection fee can be set under Rules." },
-        ],
-        tips: ["An open bill dispute can hold disconnection, if your rules say so."],
+        body: ["Unpaid charges by age, oldest first. Change the age groups in Settings, under Setup."],
       },
     ],
+    related: ["disconnection"],
+  },
+  {
+    id: "disconnection",
+    title: "Disconnection and reconnection",
+    audience: "billing",
+    chapter: "Follow-up",
+    summary: "From the notice to the cut, and back on again.",
+    permission: "waterworks:Disconnection:View",
+    paths: ["/disconnections", "/disconnections/due"],
+    sections: [
+      {
+        heading: "Disconnect for unpaid bills",
+        steps: [
+          { text: "Open For disconnection. Under Notices, choose the consumers and print their notices. Each says what is unpaid and the first day service may be cut.", link: { label: "For disconnection", to: "/disconnections/due" } },
+          { text: "Once the notice period has passed they are listed under Can be cut now. Search or choose a route, export the list to Excel if you need it, then choose them and make work orders." },
+          { text: "Someone else approves the orders." },
+          { text: "Under Disconnection orders, print the crew sheet. It lists the approved orders by route and marks anyone who has paid since.", link: { label: "Disconnection orders", to: "/disconnections" } },
+          { text: "After the visit, mark the order disconnected with the meter reading, or record why it was not cut. An order that was not cut stays open." },
+        ],
+        tips: ["Paid before the cut? Cancel the order. The service stays on.", "An open bill dispute can hold disconnection, if your rules say so.", "The notice period, no-cut days, smallest amount and reconnection fee are in Settings, under Setup."],
+      },
+      {
+        heading: "Disconnect for another reason",
+        body: ["Open the consumer's page. In the Service card press Disconnect and choose the consumer's request or a violation. It needs approval too, but no overdue bill or notice."],
+      },
+      {
+        heading: "The last usage",
+        body: [
+          "Water used since the last bill is charged when the service is cut, at the consumer's normal rate with the minimum charge, their discount and VAT. You see the amount before you confirm.",
+          "A reading that was not billed yet is included, so nothing is charged twice. After reconnection, the next bill starts from the reading at the cut.",
+          "If the meter can't be read, say why. The usage then goes on the first bill after reconnection.",
+        ],
+      },
+      {
+        heading: "Reconnect",
+        steps: [
+          { text: "When the consumer asks, press Request reconnection on the order or on the consumer's page. The reconnection fee is charged." },
+          { text: "They pay everything owed at the counter or through a payment app." },
+          { text: "The crew restores the service and the order is marked reconnected. Billing starts again." },
+        ],
+        tips: ["Requested by mistake? Undo the request: the fee is cancelled, unless it was already paid.", "A consumer who was already disconnected when you moved to Water Works is reconnected the same way, from their page."],
+      },
+    ],
+    related: ["disputes"],
   },
   {
     id: "reports",

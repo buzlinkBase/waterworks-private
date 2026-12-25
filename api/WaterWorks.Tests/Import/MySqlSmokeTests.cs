@@ -80,4 +80,33 @@ public class MySqlSmokeTests
         (await l.Readings.GetSheetAsync(months[3], route.Id, default)).Rows.Single().AverageConsumption.Should().Be(10m);
         (await l.Periods.ListAsync(default)).Should().HaveCount(4);
     }
+
+    [Fact]
+    public async Task ADiscountWithAWaivedCharge_AndACorrectedLastReading_LoadOnRealMySql()
+    {
+        if (MySqlTestDatabase.ServerConnection is null) return;
+
+        await using var database = await MySqlTestDatabase.CreateAsync();
+        await using var l = await Location.CreateAsync(database, Guid.Parse("66666666-0000-0000-0000-000000000009"));
+        async Task Load(string kind, Dictionary<string, string?> row) => await l.Masters.CommitAsync(kind, new MasterImportRequest(kind, "file.xlsx", false, [new(2, row)]), default);
+        await Load(ImportKinds.Surcharges, new() { ["Name"] = "Garbage fee", ["Amount"] = "50" });
+        await Load(ImportKinds.Discounts, new() { ["Name"] = "Lifeline", ["Amount"] = "10", ["Waived charges"] = "Garbage fee" });
+        (await l.Db.DiscountTypes.Include(d => d.Waivers).SingleAsync(d => d.Name == "Lifeline")).Waivers.Should().ContainSingle();
+
+        await l.AddConsumerAsync("Ana", await l.AddRouteAsync(), "A-1");
+        await Load(ImportKinds.ConsumerDiscounts, new() { ["Account no."] = "a-1", ["Discount"] = "Lifeline" });
+        await Load(ImportKinds.ConsumerInstallments, new() { ["Account no."] = "A-1", ["What it is for"] = "Connection fee", ["Amount per bill"] = "250", ["Bills left"] = "4" });
+        await Load(ImportKinds.ConsumerDeposits, new() { ["Account no."] = "A-1", ["Amount"] = "500", ["Date received"] = "2020-05-04" });
+        var deposits = new WaterWorks.Core.Deposits.DepositService(l.Uow, l.Time);
+        (await deposits.GetAsync(default)).TotalHeld.Should().Be(500);
+        await deposits.RemoveAsync((await deposits.GetAsync(default)).Rows.Single().Id, default);
+        (await deposits.GetAsync(default)).Rows.Should().BeEmpty();
+        (await l.Discounts.SearchAsync(new(), default)).Items.Single().Status.Should().Be("Approved");
+        (await l.Db.ConsumerCharges.AsNoTracking().SingleAsync()).Bills.Should().Be(4);
+        ConsumerImportRequest Reading(string key, string reading) => new(key, "m.xlsx", false, false, null,
+            [new ConsumerImportRow(2, "A-1", null, null, null, null, null, null, null, null, null, null, null, null, null, "M-1", null, null, reading, null, null, null)], ConsumerImportMode.Meters);
+        await l.Import.CommitAsync(Reading("m1", "100"), default);
+        await l.Import.CommitAsync(Reading("m2", "150"), default);
+        (await l.Db.MeterAssignments.AsNoTracking().SingleAsync()).InitialReading.Should().Be(150);
+    }
 }
