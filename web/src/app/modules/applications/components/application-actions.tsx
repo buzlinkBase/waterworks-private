@@ -1,16 +1,25 @@
 import { useState } from "react";
 import { Checkbox, DatePicker, Form, Input, InputNumber, Modal, Radio, Select } from "antd";
-import { CloseCircleOutlined, CloseOutlined, FileSearchOutlined, PoweroffOutlined, ToolOutlined } from "@ant-design/icons";
+import { CloseCircleOutlined, CloseOutlined, FileSearchOutlined, GiftOutlined, PoweroffOutlined, ToolOutlined } from "@ant-design/icons";
 import dayjs from "dayjs";
 import { IconAction } from "@onepunch/ui/components/icon-action/icon-action";
 import { RowActions } from "@/shared/components/row-actions";
 import { PermissionGate } from "@onepunch/ui/components/permission-gate/permission-gate";
 import { DecisionButtons, declineWord } from "@/app/modules/approvals/components/decision-buttons";
-import { useMeters } from "@/app/modules/meters/hooks/use-meter-queries";
-import { useActivate, useApproveApplication, useCancelApplication, useInspect, useInstall, useRejectApplication } from "../hooks/use-application-queries";
-import type { Application } from "../models/application.model";
+import { useFreeMeters } from "@/app/modules/meters/hooks/use-meter-queries";
+import { useCurrency } from "@/shared/hooks/use-currency";
+import { formatMoney } from "@/shared/utils/format";
+import { useActivate, useApproveApplication, useCancelApplication, useInspect, useInstall, useRejectApplication, useRequestFeeWaiver } from "../hooks/use-application-queries";
+import type { Application, ApplicationFee } from "../models/application.model";
 
-type Mode = "inspect" | "reject" | "install" | null;
+type Mode = "inspect" | "reject" | "install" | "waive" | null;
+
+/** Fees a waiver can still be asked for: charged, not paid, and not waived or waiting for a waiver. */
+const waivable = (a: Application): ApplicationFee[] => a.fees.filter((f) => f.amount > 0 && !f.paid && f.waiver === null);
+
+/** Approved with fees still open, and no waiver waiting: the consumer pays, or the fees are waived with approval. */
+export const canAskForWaiver = (a: Application) =>
+  a.status === "Approved" && !a.feesPaid && a.feeWaiver?.status !== "Pending" && a.feeWaiver?.status !== "PartlyApproved" && waivable(a).length > 0;
 
 /** The buttons of one application, by the step it is at. */
 export function ApplicationActions({ application: a }: { application: Application }) {
@@ -25,6 +34,7 @@ export function ApplicationActions({ application: a }: { application: Applicatio
         {a.status === "Applied" && <PermissionGate permission="waterworks:Service Application:Inspect"><IconAction title="Inspect" icon={<FileSearchOutlined />} write onClick={() => setMode("inspect")} /></PermissionGate>}
         {a.status === "Inspected" && <PermissionGate permission="waterworks:Service Application:Approve"><DecisionButtons approval={a.approval} loading={approve.isPending} onApprove={(note) => approve.mutate({ id: a.id, note })} onReject={() => setMode("reject")} /></PermissionGate>}
         {a.status === "Applied" && <PermissionGate permission="waterworks:Service Application:Approve"><IconAction title="Reject" icon={<CloseOutlined />} danger write onClick={() => setMode("reject")} /></PermissionGate>}
+        {canAskForWaiver(a) && <PermissionGate permission="waterworks:Adjustment:Request"><IconAction title="Waive fees (needs approval)" icon={<GiftOutlined />} write onClick={() => setMode("waive")} /></PermissionGate>}
         {a.status === "Approved" && a.feesPaid && <PermissionGate permission="waterworks:Service Application:Install"><IconAction title="Install meter" icon={<ToolOutlined />} write onClick={() => setMode("install")} /></PermissionGate>}
         {a.status === "Installed" && <PermissionGate permission="waterworks:Service Application:Install"><IconAction title="Activate" icon={<PoweroffOutlined />} write loading={activate.isPending} onClick={() => activate.mutate(a.id)} /></PermissionGate>}
         {(a.status === "Applied" || a.status === "Inspected") && <PermissionGate permission="waterworks:Service Application:Create"><IconAction title="Cancel the application" icon={<CloseCircleOutlined />} write onClick={() => cancel.mutate(a.id)} /></PermissionGate>}
@@ -32,6 +42,7 @@ export function ApplicationActions({ application: a }: { application: Applicatio
       <InspectModal application={a} open={mode === "inspect"} onClose={close} />
       <RejectModal application={a} open={mode === "reject"} onClose={close} />
       <InstallModal application={a} open={mode === "install"} onClose={close} />
+      <WaiverModal application={a} open={mode === "waive"} onClose={close} />
     </>
   );
 }
@@ -75,20 +86,49 @@ function RejectModal({ application: a, open, onClose }: ModalProps) {
   );
 }
 
+function WaiverModal({ application: a, open, onClose }: ModalProps) {
+  const currency = useCurrency();
+  const waive = useRequestFeeWaiver();
+  const fees = waivable(a);
+  const [feeIds, setFeeIds] = useState<string[]>([]);
+  const [reason, setReason] = useState("");
+  const chosen = fees.filter((f) => feeIds.includes(f.id)).reduce((sum, f) => sum + f.amount, 0);
+  return (
+    <Modal open={open} title={`Waive fees for ${a.applicantName}`} okText="Send for approval" onCancel={onClose} destroyOnHidden
+      afterClose={() => { setFeeIds([]); setReason(""); }}
+      okButtonProps={{ disabled: feeIds.length === 0 || !reason.trim(), loading: waive.isPending }}
+      onOk={async () => { await waive.mutateAsync({ id: a.id, body: { feeIds, reason: reason.trim() } }); onClose(); }}>
+      <p className="mt-0 text-gray-500">
+        For a consumer with an exception. This asks for a credit memo that goes through the memo approval, and someone else must approve it.
+        Once approved, the waived fees are closed and the meter can be installed. Fees not waived are still paid at the cashier.
+      </p>
+      <Form layout="vertical">
+        <Form.Item label="Fees to waive" extra={chosen > 0 ? `Waiver: ${formatMoney(Math.min(chosen, a.feesOpen), currency)}${chosen > a.feesOpen ? " (only what is still open)" : ""}` : undefined}>
+          <Checkbox.Group className="flex flex-col gap-1" value={feeIds} onChange={(v) => setFeeIds(v as string[])}
+            options={fees.map((f) => ({ value: f.id, label: `${f.description}${f.isDeposit ? " (deposit)" : ""} · ${formatMoney(f.amount, currency)}` }))} />
+        </Form.Item>
+        <Form.Item label="Why" extra="The approver reads this, and it stays on the memo.">
+          <Input.TextArea autoFocus rows={3} maxLength={400} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="For example: indigent family, endorsement on file" />
+        </Form.Item>
+      </Form>
+    </Modal>
+  );
+}
+
 function InstallModal({ application: a, open, onClose }: ModalProps) {
   const install = useInstall();
-  const { data: meters } = useMeters({ state: "InStock", page: 1, pageSize: 100 }, open);
+  const free = useFreeMeters(open);
   const [meterId, setMeterId] = useState<string | null>(null);
   const [reading, setReading] = useState<number | null>(0);
   const [on, setOn] = useState<dayjs.Dayjs | null>(null);
   return (
-    <Modal open={open} title={`Install the meter for ${a.applicantName}`} okText="Install" onCancel={onClose} afterClose={() => { setMeterId(null); setReading(0); setOn(null); }}
+    <Modal open={open} title={`Install the meter for ${a.applicantName}`} okText="Install" onCancel={onClose} afterClose={() => { setMeterId(null); setReading(0); setOn(null); free.reset(); }}
       okButtonProps={{ disabled: !meterId || reading === null, loading: install.isPending }}
       onOk={async () => { await install.mutateAsync({ id: a.id, body: { meterId: meterId!, installedOn: on?.format("YYYY-MM-DD") ?? null, initialReading: reading ?? 0 } }); onClose(); }}>
       <Form layout="vertical">
         <Form.Item label="Meter from stock" extra={a.requestedMeterSize ? `Requested size: ${a.requestedMeterSize}` : undefined}>
-          <Select showSearch optionFilterProp="label" value={meterId ?? undefined} onChange={setMeterId}
-            options={(meters?.items ?? []).map((m) => ({ value: m.id, label: `${m.meterNo}${m.size ? ` · ${m.size}` : ""}` }))} />
+          <Select showSearch optionFilterProp="label" value={meterId ?? undefined} onChange={setMeterId} options={free.options} onSearch={free.onSearch}
+            loading={free.isLoading} notFoundContent="No free meter found. Add it under Meters first." />
         </Form.Item>
         <div className="grid gap-3 sm:grid-cols-2">
           <Form.Item label="Reading when installed"><InputNumber className="w-full" min={0} precision={3} value={reading} onChange={setReading} /></Form.Item>

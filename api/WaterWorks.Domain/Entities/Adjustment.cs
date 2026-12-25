@@ -18,6 +18,9 @@ public enum AdjustmentCategory
     Dispute = 2,
     Goodwill = 3,
     Other = 4,
+
+    /// <summary>A new connection's fees waived for a consumer with an exception; asked for from the application only.</summary>
+    ConnectionFeeWaiver = 5,
 }
 
 public enum AdjustmentStatus

@@ -80,5 +80,7 @@ describe("the menu's step-by-step order", () => {
     expect(findNavItem("/charges/connection-fees")?.label).toBe("Charges");
     expect(findNavItem(SETTINGS_PATH)?.label).toBe("Settings");
     expect(findNavItem("/settings/disconnection")?.label).toBe("Settings");
+    expect(findNavItem("/disconnections/due")?.label).toBe("For disconnection");
+    expect(findNavItem("/disconnections")?.label).toBe("Disconnection orders");
   });
 });

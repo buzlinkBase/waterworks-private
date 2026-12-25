@@ -96,7 +96,7 @@ public class AccountClosureTests
         var a = await l.Db.MeterAssignments.SingleAsync();
         a.ToDate.Should().Be(Today);
         a.FinalReading.Should().Be(55m);
-        (await l.Db.Meters.SingleAsync()).MeterState.Should().Be(MeterStatus.Removed);
+        (await l.Db.Meters.SingleAsync()).MeterState.Should().Be(MeterStatus.InStock);
     }
 }
 

@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { meterApi } from "../services/meter.api";
 import type { MeterQuery, MeterRequest, RemoveMeterRequest } from "../models/meter.model";
@@ -6,6 +7,15 @@ export const METER_QUERY_KEY = ["waterworks", "meters"] as const;
 
 export const useMeters = (query: MeterQuery, enabled = true) =>
   useQuery({ queryKey: [...METER_QUERY_KEY, "list", query], queryFn: () => meterApi.search(query), placeholderData: keepPreviousData, enabled });
+
+/** The meters that can go on a consumer now (working, not on anyone), as choices for a select. Typing searches all of them. */
+export function useFreeMeters(open: boolean) {
+  const [search, setSearch] = useState("");
+  const { data, isLoading } = useMeters({ free: true, search: search || undefined, page: 1, pageSize: 100 }, open);
+  const options = (data?.items ?? []).map((m) => ({ value: m.id, label: [m.meterNo, m.size, m.brandName].filter(Boolean).join(" · ") }));
+  // Choosing one clears the select's search box: keep the found list, so the chosen meter still shows its number.
+  return { options, isLoading, none: !isLoading && !search && options.length === 0, onSearch: (text: string) => { if (text) setSearch(text); }, reset: () => setSearch("") };
+}
 
 export function useSaveMeter() {
   const queryClient = useQueryClient();

@@ -5,8 +5,11 @@ namespace WaterWorks.Domain.Entities;
 
 public enum MeterStatus
 {
+    /// <summary>Working and free: new, repaired, or taken off a consumer in good condition.</summary>
     InStock = 0,
     Installed = 1,
+
+    /// <summary>Came off an account closed before Water Works, so nobody has said where it is. Put it back in stock once it is found.</summary>
     Removed = 2,
     Defective = 3,
 }

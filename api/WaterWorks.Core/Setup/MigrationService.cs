@@ -46,6 +46,7 @@ public sealed class MigrationService(IUnitOfWorkService uow, ICurrentUser user, 
         var metered = await db.MeterAssignments.AsNoTracking().CountAsync(a => a.ToDate == null, token);
         var balances = await db.LedgerEntries.AsNoTracking().Where(e => e.Kind == LedgerEntryKind.Opening).Select(e => e.ConsumerId).Distinct().CountAsync(token);
         var installments = await db.ConsumerCharges.AsNoTracking().CountAsync(c => c.IsActive, token);
+        var deposits = await db.ConsumerDeposits.AsNoTracking().CountAsync(token);
         var today = LocalClock.Today(clock);
         var discounted = await db.DiscountEnrollments.AsNoTracking().CountAsync(e => e.EnrollmentState == EnrollmentStatus.Approved && e.ValidTo >= today, token);
         var periods = await db.BillingPeriods.AsNoTracking().CountAsync(token);
@@ -65,6 +66,8 @@ public sealed class MigrationService(IUnitOfWorkService uow, ICurrentUser user, 
             // Both change the first bill, so they come before the first month. Not every location has them.
             new("installments", installments > 0, false, installments, 0),
             new("discounts", discounted > 0, false, discounted, 0),
+            // Held for the day an account closes, so it changes no bill.
+            new("deposits", deposits > 0, false, deposits, 0),
             new("periods", periods > 0, true, periods, 0),
         ]);
     }

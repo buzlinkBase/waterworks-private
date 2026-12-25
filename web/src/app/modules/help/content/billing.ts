@@ -16,6 +16,7 @@ export const BILLING_ARTICLES: HelpArticle[] = [
           { text: "Search by name or account number, or filter by barangay, zone and route.", link: { label: "Consumers", to: "/consumers" } },
           { text: "Open a consumer to see the meter history, the ledger and their balance." },
           { text: "A meter is put on a consumer from the consumer's page. The Meters page shows the stock and where each meter is.", link: { label: "Meters", to: "/meters" } },
+          { text: "A meter taken off a consumer in working condition is back in stock at once, ready for the next consumer. A faulty one is kept aside until you mark it good." },
         ],
         tips: [
           "A consumer can be exempted from penalties, or billed a flat rate instead of by reading, on their own page.",
@@ -30,7 +31,7 @@ export const BILLING_ARTICLES: HelpArticle[] = [
     audience: "billing",
     chapter: "Consumers",
     summary: "From an application to an active account, and the fees new connections pay.",
-    purpose: ["A new connection is applied for, inspected, approved, paid for, installed and activated. Approval creates the account and charges the fees; the consumer pays them at the cashier."],
+    purpose: ["A new connection is applied for, inspected, approved, paid for, installed and activated. Approval creates the account and charges the fees. The meter can be installed only after the fees are paid, or waived with approval."],
     permission: "waterworks:Service Application:View",
     paths: ["/applications"],
     sections: [
@@ -39,11 +40,24 @@ export const BILLING_ARTICLES: HelpArticle[] = [
         steps: [
           { text: "Press New application. Enter the applicant's name, the address of the connection, contact details, the classification, the meter size and the route where it will be read." },
           { text: "Inspect it, then approve it (this may go through an approval workflow). The account is created and the fees are charged. An application can also be rejected or cancelled." },
-          { text: "The consumer pays the fees at the cashier. Then use Install meter, and Activate." },
+          { text: "The consumer pays the fees at the cashier. Install meter appears only after that.", link: { label: "Cashier counter", to: "/cashiering/counter" } },
+          { text: "Use Install meter: pick a meter in stock and enter its reading. Then use Activate." },
+        ],
+      },
+      {
+        heading: "Waiving fees for a consumer with an exception",
+        steps: [
+          { text: "On the approved application, use Waive fees. Tick the fees to waive and say why." },
+          { text: "The waiver goes for approval as a credit memo (Connection fee waiver), through the credit and debit memo workflow. Someone other than you approves it.", link: { label: "Adjustments", to: "/adjustments" } },
+          { text: "Once it is approved, the waived fees are closed and Install meter appears. Fees you did not waive are still paid at the cashier." },
+        ],
+        tips: [
+          "One waiver waits at a time. To change it, cancel it under Adjustments and ask again.",
+          "A waiver covers only what is still owed. If the consumer pays while it waits, it can't be approved: reject it and ask again.",
         ],
       },
     ],
-    related: ["cashiering"],
+    related: ["cashiering", "adjustments"],
   },
   {
     id: "discount-enrollments",
@@ -185,6 +199,28 @@ export const BILLING_ARTICLES: HelpArticle[] = [
     related: ["adjustments"],
   },
   {
+    id: "deposits",
+    title: "Deposits",
+    audience: "cashier",
+    chapter: "Payments",
+    summary: "Whose deposit you hold, and how much in all.",
+    purpose: ["A deposit is the consumer's money, held until the account is closed. It is not income."],
+    permission: "waterworks:Ledger:View",
+    paths: ["/deposits"],
+    sections: [
+      {
+        heading: "Read the list",
+        steps: [
+          { text: "Held: paid, and still with you. Not paid: charged with the connection but still owed, all or part. A part payment counts for the connection fees first.", link: { label: "Deposits", to: "/deposits" } },
+          { text: "Returned: the account was closed. The list shows what went to unpaid bills and what was given back." },
+          { text: "Waived: approved as an exception, so nothing was paid and nothing is given back." },
+        ],
+        tips: ["Which fees are deposits is set in Master data, under Fee types; the amounts are in Charges, Connection fees.", "Deposits taken before you used Water Works come in from a file: Import, on this page. One loaded by mistake can be removed there, until the account is closed."],
+      },
+    ],
+    related: ["new-connections"],
+  },
+  {
     id: "follow-up",
     title: "Aging",
     audience: "billing",
@@ -207,15 +243,15 @@ export const BILLING_ARTICLES: HelpArticle[] = [
     chapter: "Follow-up",
     summary: "From the notice to the cut, and back on again.",
     permission: "waterworks:Disconnection:View",
-    paths: ["/disconnections"],
+    paths: ["/disconnections", "/disconnections/due"],
     sections: [
       {
         heading: "Disconnect for unpaid bills",
         steps: [
-          { text: "Under Notices, choose the consumers and print their notices. Each says what is unpaid and the first day service may be cut.", link: { label: "Disconnection", to: "/disconnections" } },
-          { text: "Once the notice period has passed they are on the Overdue list. Choose them and make work orders." },
+          { text: "Open For disconnection. Under Notices, choose the consumers and print their notices. Each says what is unpaid and the first day service may be cut.", link: { label: "For disconnection", to: "/disconnections/due" } },
+          { text: "Once the notice period has passed they are listed under Can be cut now. Search or choose a route, export the list to Excel if you need it, then choose them and make work orders." },
           { text: "Someone else approves the orders." },
-          { text: "Under Work orders, print the crew sheet. It lists the approved orders by route and marks anyone who has paid since." },
+          { text: "Under Disconnection orders, print the crew sheet. It lists the approved orders by route and marks anyone who has paid since.", link: { label: "Disconnection orders", to: "/disconnections" } },
           { text: "After the visit, mark the order disconnected with the meter reading, or record why it was not cut. An order that was not cut stays open." },
         ],
         tips: ["Paid before the cut? Cancel the order. The service stays on.", "An open bill dispute can hold disconnection, if your rules say so.", "The notice period, no-cut days, smallest amount and reconnection fee are in Settings, under Setup."],

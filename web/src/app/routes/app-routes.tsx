@@ -45,6 +45,8 @@ const ApprovalInboxPage = lazy(() => import("@/app/modules/approvals/pages/appro
 const ApprovalWorkflowsPage = lazy(() => import("@/app/modules/approvals/pages/approval-workflows"));
 const ApprovalDelegationsPage = lazy(() => import("@/app/modules/approvals/pages/approval-delegations"));
 const ApplicationsPage = lazy(() => import("@/app/modules/applications/pages/applications"));
+const ForDisconnectionPage = lazy(() => import("@/app/modules/disconnections/pages/for-disconnection"));
+const DepositsPage = lazy(() => import("@/app/modules/deposits/deposits"));
 const DisconnectionsPage = lazy(() => import("@/app/modules/disconnections/pages/disconnections"));
 const Counter = lazy(() => import("@/app/modules/cashiering/pages/counter"));
 const Payments = lazy(() => import("@/app/modules/cashiering/pages/payments"));
@@ -188,6 +190,8 @@ const approvalWorkflowNewRoute = page("approvals/workflows/new", ApprovalWorkflo
 const approvalWorkflowEditRoute = page("approvals/workflows/$id", ApprovalWorkflowEditPage, "waterworks:Location Settings:View");
 const approvalDelegationsRoute = page("approvals/delegations", ApprovalDelegationsPage, [...APPROVE_PERMISSIONS, "waterworks:Location Settings:View"]);
 const applicationsRoute = page("applications", ApplicationsPage, "waterworks:Service Application:View");
+const forDisconnectionRoute = page("disconnections/due", ForDisconnectionPage, "waterworks:Disconnection:Request");
+const depositsRoute = page("deposits", DepositsPage, "waterworks:Ledger:View");
 const disconnectionsRoute = page("disconnections", DisconnectionsPage, "waterworks:Disconnection:View");
 const counterRoute = page("cashiering/counter", Counter, "waterworks:Cashiering:Receive");
 const paymentsRoute = page("cashiering/payments", Payments, "waterworks:Cashiering:View");
@@ -245,7 +249,7 @@ const routeTree = rootRoute.addChildren([
     metersRoute, importOldRoute, importRoute,
     ratesRoute, rateNewRoute, rateDetailRoute, periodsRoute, periodDetailRoute, readingEntryRoute, readingReviewRoute,
     billingCycleRoute, billRunsRoute, billRunRoute, billLayoutRoute,
-    disconnectionsRoute, applicationsRoute, approvalInboxRoute, approvalWorkflowsRoute, approvalWorkflowNewRoute, approvalWorkflowEditRoute, approvalDelegationsRoute, adjustmentsRoute, disputesRoute, agingRoute, surchargesRoute, reportsRoute, dashboardRoute, analyticsRoute, discountsRoute, penaltiesRoute, chargesRoute, chargesTabRoute, masterDataTabRoute, helpRoute, helpArticleRoute, counterRoute, paymentsRoute, sessionsRoute, collectionsRoute,
+    disconnectionsRoute, forDisconnectionRoute, depositsRoute, applicationsRoute, approvalInboxRoute, approvalWorkflowsRoute, approvalWorkflowNewRoute, approvalWorkflowEditRoute, approvalDelegationsRoute, adjustmentsRoute, disputesRoute, agingRoute, surchargesRoute, reportsRoute, dashboardRoute, analyticsRoute, discountsRoute, penaltiesRoute, chargesRoute, chargesTabRoute, masterDataTabRoute, helpRoute, helpArticleRoute, counterRoute, paymentsRoute, sessionsRoute, collectionsRoute,
   ]),
 ]);
 

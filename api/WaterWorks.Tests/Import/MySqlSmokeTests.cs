@@ -96,6 +96,11 @@ public class MySqlSmokeTests
         await l.AddConsumerAsync("Ana", await l.AddRouteAsync(), "A-1");
         await Load(ImportKinds.ConsumerDiscounts, new() { ["Account no."] = "a-1", ["Discount"] = "Lifeline" });
         await Load(ImportKinds.ConsumerInstallments, new() { ["Account no."] = "A-1", ["What it is for"] = "Connection fee", ["Amount per bill"] = "250", ["Bills left"] = "4" });
+        await Load(ImportKinds.ConsumerDeposits, new() { ["Account no."] = "A-1", ["Amount"] = "500", ["Date received"] = "2020-05-04" });
+        var deposits = new WaterWorks.Core.Deposits.DepositService(l.Uow, l.Time);
+        (await deposits.GetAsync(default)).TotalHeld.Should().Be(500);
+        await deposits.RemoveAsync((await deposits.GetAsync(default)).Rows.Single().Id, default);
+        (await deposits.GetAsync(default)).Rows.Should().BeEmpty();
         (await l.Discounts.SearchAsync(new(), default)).Items.Single().Status.Should().Be("Approved");
         (await l.Db.ConsumerCharges.AsNoTracking().SingleAsync()).Bills.Should().Be(4);
         ConsumerImportRequest Reading(string key, string reading) => new(key, "m.xlsx", false, false, null,

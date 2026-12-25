@@ -188,6 +188,7 @@ public class MasterImportTests
         l.Db.MeterBrands.Add(new MeterBrand { Code = "ITRON", Name = "Itron" });
         l.Db.Meters.Add(new Meter { MeterNo = "M-0", Size = "1/2" });
         l.Db.DiscountTypes.Add(new DiscountType { Code = "SENIOR", Name = "Senior citizen", Value = 5, ValidityMonths = 12 });
+        l.Db.FeeTypes.Add(new FeeType { Code = "DEP", Name = "Meter deposit", IsDeposit = true });
         await l.Db.SaveChangesAsync();
         var dropdowns = new Dictionary<string, string[]>
         {
@@ -195,7 +196,7 @@ public class MasterImportTests
             [ImportKinds.Meters] = ["Meter brand", "Meter size"], [ImportKinds.Surcharges] = ["Method", "Classification", "Taken from"],
             [ImportKinds.Penalties] = ["Method", "Repeat", "Classification"], [ImportKinds.Discounts] = ["Method", "Needs ID number", "Combines", "Limit means", "Taken from"],
             [ImportKinds.Rates] = ["Classification", "Meter size"],
-            [ImportKinds.ConsumerDiscounts] = ["Discount"], [ImportKinds.ConsumerInstallments] = [],
+            [ImportKinds.ConsumerDiscounts] = ["Discount"], [ImportKinds.ConsumerInstallments] = [], [ImportKinds.ConsumerDeposits] = ["What it is for"],
         };
 
         foreach (var (kind, headers) in MasterImportService.Headers)

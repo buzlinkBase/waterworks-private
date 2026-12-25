@@ -29,6 +29,7 @@ public sealed class MeterService(IUnitOfWorkService uow, ICurrentUser user, Time
             q = q.Where(m => m.MeterNo.Contains(search)
                 || db.MeterAssignments.Any(a => a.MeterId == m.Id && a.ToDate == null && (a.Consumer.Name.Contains(search) || a.Consumer.AccountNo.Contains(search))));
         if (query.State is { } state) q = q.Where(m => m.MeterState == state);
+        if (query.Free) q = q.Where(m => m.MeterState != MeterStatus.Defective && !db.MeterAssignments.Any(a => a.MeterId == m.Id && a.ToDate == null));
 
         var total = await q.CountAsync(token);
         var rows = await q.OrderBy(m => m.MeterNo).Skip((page - 1) * size).Take(size)
@@ -92,7 +93,7 @@ public sealed class MeterService(IUnitOfWorkService uow, ICurrentUser user, Time
         }
         else
         {
-            if (before != MeterStatus.Defective) throw new RuleException($"Meter {meter.MeterNo} is not marked faulty.");
+            if (before is not (MeterStatus.Defective or MeterStatus.Removed)) throw new RuleException($"Meter {meter.MeterNo} is not marked faulty.");
             meter.MeterState = MeterStatus.InStock;
         }
         Log(meter, before, reason);
@@ -107,8 +108,20 @@ public sealed class MeterService(IUnitOfWorkService uow, ICurrentUser user, Time
         return rows.Select(l => new MeterConditionItem(l.Id, l.ChangedAt, l.FromState.ToString(), l.ToState.ToString(), l.Reason, l.ChangedBy)).ToList();
     }
 
+    /// <summary>A working meter that comes off a consumer is stock again, ready for the next one. Either way its history says where it came from.</summary>
+    internal static void TakeOff(WaterWorksContext db, ICurrentUser user, TimeProvider clock, MeterAssignment assignment, bool defective)
+    {
+        var before = assignment.Meter.MeterState;
+        assignment.Meter.MeterState = defective ? MeterStatus.Defective : MeterStatus.InStock;
+        var from = $"{assignment.Consumer.Name} ({assignment.Consumer.AccountNo})";
+        var reason = defective ? $"Found faulty when taken off {from}." : $"Taken off {from}, working.";
+        Log(db, user, clock, assignment.Meter, before, reason.Length > 300 ? reason[..300] : reason);
+    }
+
+    private void Log(Meter meter, MeterStatus from, string reason) => Log(db, user, clock, meter, from, reason);
+
     /// <summary>Writes the audit line for a change of condition: who, when, from what to what, and why.</summary>
-    private void Log(Meter meter, MeterStatus from, string reason) => db.MeterConditionLogs.Add(new MeterConditionLog
+    private static void Log(WaterWorksContext db, ICurrentUser user, TimeProvider clock, Meter meter, MeterStatus from, string reason) => db.MeterConditionLogs.Add(new MeterConditionLog
     {
         MeterId = meter.Id, FromState = from, ToState = meter.MeterState, Reason = reason,
         ChangedByUserId = user.UserId, ChangedBy = user.Name ?? "Unknown", ChangedAt = clock.GetUtcNow().UtcDateTime,
@@ -116,17 +129,14 @@ public sealed class MeterService(IUnitOfWorkService uow, ICurrentUser user, Time
 
     public async Task UnassignAsync(Guid assignmentId, UnassignMeterRequest request, CancellationToken token)
     {
-        var assignment = await db.MeterAssignments.Include(a => a.Meter).FirstOrDefaultAsync(a => a.Id == assignmentId, token) ?? throw new NotFoundException("The meter assignment");
+        var assignment = await db.MeterAssignments.Include(a => a.Meter).Include(a => a.Consumer).FirstOrDefaultAsync(a => a.Id == assignmentId, token) ?? throw new NotFoundException("The meter assignment");
         if (assignment.ToDate is not null) throw new RuleException("This meter was already removed.");
         if (request.ToDate < assignment.FromDate) throw new RuleException("The removal date can't be before the installation date.");
         if (request.FinalReading is { } final && final < assignment.InitialReading) throw new RuleException("The final reading can't be below the initial reading.");
 
         assignment.ToDate = request.ToDate;
         assignment.FinalReading = request.FinalReading;
-        var before = assignment.Meter.MeterState;
-        assignment.Meter.MeterState = request.Defective ? MeterStatus.Defective : MeterStatus.Removed;
-        // Declaring it faulty on removal is part of the audit trail too.
-        if (request.Defective) Log(assignment.Meter, before, "Found faulty when taken off the consumer.");
+        TakeOff(db, user, clock, assignment, request.Defective);
         await uow.CommitChangesAsync("", token);
     }
 }

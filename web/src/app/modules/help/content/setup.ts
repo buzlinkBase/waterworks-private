@@ -220,6 +220,14 @@ export const SETUP_ARTICLES: HelpArticle[] = [
         ],
       },
       {
+        heading: "Deposits you already hold",
+        body: ["Load the deposits consumers paid before, so they are given back when an account is closed."],
+        steps: [
+          { text: "Give the account number and the amount you still hold; the date and the old receipt number help you find it later.", link: { label: "Deposits already held", to: "/import/consumer-deposits" } },
+        ],
+        tips: ["A deposit is not a charge or a payment: it changes no balance, so don't take it off the unpaid balance yourself."],
+      },
+      {
         heading: "The Migration page",
         body: ["Migration lists the steps in order and what is still missing. It stays at the top of the menu until the owner or a location manager declares the migration complete."],
       },

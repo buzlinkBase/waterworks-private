@@ -19,6 +19,8 @@ import {
   DollarOutlined,
   EditOutlined,
   FileSearchOutlined,
+  SafetyCertificateOutlined,
+  UnorderedListOutlined,
   DatabaseOutlined,
   TeamOutlined,
   ToolOutlined,
@@ -112,6 +114,7 @@ export const WATERWORKS_NAV: NavGroup[] = [
       { label: "Payments", path: "/cashiering/payments", icon: createElement(CreditCardOutlined), permission: ["waterworks:Cashiering:View"] },
       { label: "Cash sessions", path: "/cashiering/sessions", icon: createElement(WalletOutlined), permission: ["waterworks:Cashiering:View"] },
       { label: "Collections", path: "/cashiering/collections", icon: createElement(FileTextOutlined), permission: ["waterworks:Cashiering:Export"] },
+      { label: "Deposits", path: "/deposits", icon: createElement(SafetyCertificateOutlined), permission: ["waterworks:Ledger:View"] },
     ],
   },
   {
@@ -119,7 +122,8 @@ export const WATERWORKS_NAV: NavGroup[] = [
     icon: createElement(HourglassOutlined),
     items: [
       { label: "Aging", path: "/aging", icon: createElement(HourglassOutlined), permission: ["waterworks:Ledger:View"] },
-      { label: "Disconnection", path: "/disconnections", icon: createElement(ScheduleOutlined), permission: ["waterworks:Disconnection:View"] },
+      { label: "For disconnection", path: "/disconnections/due", icon: createElement(UnorderedListOutlined), permission: ["waterworks:Disconnection:Request"] },
+      { label: "Disconnection orders", path: "/disconnections", icon: createElement(ScheduleOutlined), permission: ["waterworks:Disconnection:View"] },
     ],
   },
   {

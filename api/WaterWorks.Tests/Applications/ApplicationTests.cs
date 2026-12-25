@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using WaterWorks.Core.Adjustments;
 using WaterWorks.Core.Applications;
 using WaterWorks.Core.Billing;
 using WaterWorks.Core.Cashiering;
@@ -234,6 +235,93 @@ public class ApplicationTests
         await PayAsync(c, app.ConsumerId!.Value, 500m);
         var paid = await c.L.Applications.GetAsync(app.Id, default);
         (paid.FeesPaid, paid.FeesOpen, paid.Fees.All(f => f.Paid)).Should().Be((true, 0m, true));
+    }
+
+    // ── Fee waivers ────────────────────────────────────────────────────────────────────────────────
+
+    private static Guid FeeId(ApplicationDto a, string description) => a.Fees.Single(f => f.Description == description).Id;
+
+    [Fact]
+    public async Task AWaiver_IsACreditMemoWaitingForApproval_AndOnceApprovedTheMeterCanGoIn()
+    {
+        var c = await SetUpAsync();
+        await using var _ = c.L;
+        var app = await ApprovedAsync(c);
+
+        var asked = await c.L.Applications.RequestFeeWaiverAsync(app.Id, new FeeWaiverRequest([FeeId(app, "Connection fee"), FeeId(app, "Meter deposit")], "Indigent family, mayor's endorsement on file"), default);
+
+        asked.FeeWaiver.Should().Match<FeeWaiverDto>(w => w.Status == "Pending" && w.Amount == 2000m && w.IsMine && w.Reason.StartsWith(app.ApplicationNumber));
+        asked.Fees.Should().OnlyContain(f => f.Waiver == "Pending");
+        (asked.FeesPaid, asked.FeesOpen).Should().Be((false, 2000m), "nothing changes until the waiver is approved");
+        var memo = await c.L.Db.Adjustments.SingleAsync();
+        (memo.Kind, memo.Category, memo.ConsumerId).Should().Be((MemoKind.Credit, AdjustmentCategory.ConnectionFeeWaiver, app.ConsumerId!.Value));
+
+        var own = () => c.L.Adjustments.ApproveAsync(memo.Id, default);
+        await own.Should().ThrowAsync<RuleException>().WithMessage("*own request*");
+        Become(c.L, Taker, "cashier@example.com");
+        await c.L.Adjustments.ApproveAsync(memo.Id, default);
+
+        var waived = await c.L.Applications.GetAsync(app.Id, default);
+        (waived.FeesPaid, waived.FeesOpen, waived.FeeWaiver!.Status, waived.FeeWaiver.MemoNumber).Should().Be((true, 0m, "Approved", "CM-000001"));
+        waived.Fees.Should().OnlyContain(f => f.Waiver == "Waived");
+        var meter = await c.L.Meters.SaveAsync(null, new MeterRequest("M-77", null, "1/2", null), default);
+        (await c.L.Applications.InstallAsync(app.Id, new InstallRequest(meter.Id, null, 0m), default)).Status.Should().Be("Installed");
+    }
+
+    [Fact]
+    public async Task APartWaiver_LeavesTheRestToPay_AndOnlyOneWaiverWaitsAtATime()
+    {
+        var c = await SetUpAsync();
+        await using var _ = c.L;
+        var app = await ApprovedAsync(c);
+
+        var asked = await c.L.Applications.RequestFeeWaiverAsync(app.Id, new FeeWaiverRequest([FeeId(app, "Connection fee")], "Senior citizen exception"), default);
+        asked.FeeWaiver!.Amount.Should().Be(1500m);
+        asked.Fees.Single(f => f.Description == "Meter deposit").Waiver.Should().BeNull();
+        var again = () => c.L.Applications.RequestFeeWaiverAsync(app.Id, new FeeWaiverRequest([FeeId(app, "Meter deposit")], "And the deposit"), default);
+        await again.Should().ThrowAsync<RuleException>().WithMessage("*already waiting for approval*");
+
+        Become(c.L, Taker, "cashier@example.com");
+        await c.L.Adjustments.ApproveAsync((await c.L.Db.Adjustments.SingleAsync()).Id, default);
+        (await c.L.Applications.GetAsync(app.Id, default)).Should().Match<ApplicationDto>(a => !a.FeesPaid && a.FeesOpen == 500m);
+        await PayAsync(c, app.ConsumerId!.Value, 500m);
+        (await c.L.Applications.GetAsync(app.Id, default)).FeesPaid.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task AWaiver_NeedsAReason_AnApprovedApplication_AndFeesStillOpen()
+    {
+        var c = await SetUpAsync();
+        await using var _ = c.L;
+        var pending = await c.L.Applications.ApplyAsync(Apply(c, "Pedro Cruz"), default);
+        var early = () => c.L.Applications.RequestFeeWaiverAsync(pending.Id, new FeeWaiverRequest([pending.Fees[0].Id], "Exception"), default);
+        await early.Should().ThrowAsync<RuleException>().WithMessage("*once the application is approved*");
+
+        var app = await ApprovedAsync(c);
+        var noReason = () => c.L.Applications.RequestFeeWaiverAsync(app.Id, new FeeWaiverRequest([FeeId(app, "Connection fee")], " "), default);
+        await noReason.Should().ThrowAsync<RuleException>();
+        var none = () => c.L.Applications.RequestFeeWaiverAsync(app.Id, new FeeWaiverRequest([], "Exception"), default);
+        await none.Should().ThrowAsync<RuleException>().WithMessage("Choose the fees to waive.");
+
+        await PayAsync(c, app.ConsumerId!.Value, 2000m);
+        var paid = () => c.L.Applications.RequestFeeWaiverAsync(app.Id, new FeeWaiverRequest([FeeId(app, "Connection fee")], "Exception"), default);
+        await paid.Should().ThrowAsync<RuleException>().WithMessage("*already paid*");
+    }
+
+    [Fact]
+    public async Task FeesPaidWhileAWaiverWaited_StopItsApproval_AndTheMemoFormCantMakeOne()
+    {
+        var c = await SetUpAsync();
+        await using var _ = c.L;
+        var app = await ApprovedAsync(c);
+        await c.L.Applications.RequestFeeWaiverAsync(app.Id, new FeeWaiverRequest([FeeId(app, "Connection fee"), FeeId(app, "Meter deposit")], "Exception"), default);
+        await PayAsync(c, app.ConsumerId!.Value, 1500m);
+
+        var approve = () => c.L.Adjustments.ApproveAsync(c.L.Db.Adjustments.Single().Id, default);
+        await approve.Should().ThrowAsync<RuleException>().WithMessage("Only 500.00 of the fees is still open*");
+
+        var direct = () => c.L.Adjustments.RequestAsync(new AdjustmentRequest(app.ConsumerId!.Value, null, MemoKind.Credit, AdjustmentCategory.ConnectionFeeWaiver, 10m, "Exception"), default);
+        await direct.Should().ThrowAsync<RuleException>().WithMessage("*asked for from the application*");
     }
 
     [Fact]

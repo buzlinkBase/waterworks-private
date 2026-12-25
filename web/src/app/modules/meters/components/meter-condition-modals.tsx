@@ -23,10 +23,11 @@ interface ConditionProps {
 export function ConditionModal({ target, onClose }: ConditionProps) {
   const set = useSetMeterCondition();
   const defective = target?.defective ?? false;
+  const good = target?.meter.state === "Removed" ? "Put back in stock" : "Mark as good";
   return (
     <EditModal<Form>
-      open={target !== null} title={target ? `${defective ? "Mark faulty" : "Mark as good"}: meter ${target.meter.meterNo}` : ""}
-      okText={defective ? "Mark faulty" : "Mark as good"} schema={schema} initial={{ reason: "" }} saving={set.isPending} onClose={onClose}
+      open={target !== null} title={target ? `${defective ? "Mark faulty" : good}: meter ${target.meter.meterNo}` : ""}
+      okText={defective ? "Mark faulty" : good} schema={schema} initial={{ reason: "" }} saving={set.isPending} onClose={onClose}
       onSave={async ({ reason }) => {
         if (!target) return;
         try {
@@ -50,14 +51,14 @@ export function ConditionModal({ target, onClose }: ConditionProps) {
   );
 }
 
-/** Every time the meter was marked faulty or good: who, when, from what to what, and why. */
+/** Every time the meter came off a consumer or was marked faulty or good: who, when, from what to what, and why. */
 export function HistoryModal({ meter, onClose }: { meter: MeterListItem | null; onClose: () => void }) {
   const { data, isLoading } = useMeterHistory(meter?.id);
   const tag = (s: MeterState) => <Tag color={STATE_COLOR[s]}>{STATE_LABEL[s]}</Tag>;
   return (
     <Modal open={meter !== null} title={meter ? `History: meter ${meter.meterNo}` : ""} onCancel={onClose} footer={null} width={760} destroyOnHidden>
       <Table<MeterConditionLog>
-        size="small" rowKey="id" loading={isLoading} pagination={false} dataSource={data ?? []} locale={{ emptyText: "Nobody has marked this meter faulty or good yet." }}
+        size="small" rowKey="id" loading={isLoading} pagination={false} dataSource={data ?? []} locale={{ emptyText: "Nothing yet. It fills in when the meter comes off a consumer, or is marked faulty or good." }}
         columns={[
           { title: "When", dataIndex: "at", width: 150, render: (v: string) => `${formatDate(v)} ${new Date(v.endsWith("Z") ? v : `${v}Z`).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` },
           { title: "Change", key: "change", width: 190, render: (_, r) => <>{tag(r.from)} → {tag(r.to)}</> },

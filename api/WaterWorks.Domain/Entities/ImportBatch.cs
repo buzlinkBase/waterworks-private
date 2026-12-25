@@ -36,6 +36,8 @@ public static class ImportKinds
     public const string ConsumerDiscounts = "consumer-discounts";
     /// <summary>Installments and promissory notes consumers were still paying.</summary>
     public const string ConsumerInstallments = "consumer-installments";
+    /// <summary>Deposits the location already held from its consumers.</summary>
+    public const string ConsumerDeposits = "consumer-deposits";
     /// <summary>Payments made through payment apps.</summary>
     public const string BillerPayments = "biller-payments";
     /// <summary>A template only: the file fills in the new rate set form, which saves it.</summary>

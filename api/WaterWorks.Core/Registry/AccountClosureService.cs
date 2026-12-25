@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using WaterWorks.Core.Common;
+using WaterWorks.Core.Deposits;
 using WaterWorks.Core.Readings;
 using WaterWorks.Domain.Entities;
 using WaterWorks.Infrastructure;
@@ -49,13 +50,13 @@ public sealed class AccountClosureService(IUnitOfWorkService uow, ICurrentUser u
         if (await db.BillingPeriods.AnyAsync(p => p.IsLocked && p.Year == date.Year && p.Month == date.Month, token))
             throw new RuleException("That month is locked. Reopen it first, or close the account on a later date.");
 
-        var assignment = await db.MeterAssignments.Include(a => a.Meter).FirstOrDefaultAsync(a => a.ConsumerId == consumerId && a.ToDate == null, token);
+        var assignment = await db.MeterAssignments.Include(a => a.Meter).Include(a => a.Consumer).FirstOrDefaultAsync(a => a.ConsumerId == consumerId && a.ToDate == null, token);
         if (assignment is not null)
         {
             if (date < assignment.FromDate) throw new RuleException("The closing date can't be before the meter was installed.");
             if (request.FinalReading is { } f && f < assignment.InitialReading) throw new RuleException("The final reading can't be below the initial reading.");
             assignment.ToDate = date; assignment.FinalReading = request.FinalReading;
-            assignment.Meter.MeterState = request.Defective ? MeterStatus.Defective : MeterStatus.Removed;
+            MeterService.TakeOff(db, user, clock, assignment, request.Defective);
         }
 
         if (preview.DepositApplied > 0)
@@ -80,10 +81,8 @@ public sealed class AccountClosureService(IUnitOfWorkService uow, ICurrentUser u
     private async Task<ClosurePreview> BuildAsync(Consumer c, CancellationToken token)
     {
         var balance = await db.LedgerEntries.AsNoTracking().Where(l => l.ConsumerId == c.Id).SumAsync(l => l.Debit - l.Credit, token);
-        // A deposit is held once its application is complete (the fees were paid before the meter went in).
-        var held = await db.ServiceApplicationFees.AsNoTracking()
-            .Where(f => f.IsDeposit && f.Application.ConsumerId == c.Id && f.Application.ApplicationState == ApplicationStatus.Completed)
-            .SumAsync(f => f.Amount, token);
+        // Only what was paid: a waived deposit has nothing to give back.
+        var held = await DepositService.HeldAsync(db, c.Id, token);
         var drafts = await db.Bills.AsNoTracking().CountAsync(b => b.ConsumerId == c.Id && b.BillState == BillStatus.Draft, token);
         var hasMeter = await db.MeterAssignments.AsNoTracking().AnyAsync(a => a.ConsumerId == c.Id && a.ToDate == null, token);
 

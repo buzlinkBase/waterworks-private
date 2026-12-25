@@ -4,7 +4,7 @@ import { ConsumerSelect } from "@/app/modules/consumers/components/consumer-sele
 import { useCurrency } from "@/shared/hooks/use-currency";
 import { formatMoney } from "@/shared/utils/format";
 import { useBillOptions, useRequestAdjustment } from "../hooks/use-adjustment-queries";
-import { CATEGORY_LABEL, type Category, type MemoKind } from "../models/adjustment.model";
+import { APPLICATION_ONLY_CATEGORIES, CATEGORY_LABEL, type Category, type MemoKind } from "../models/adjustment.model";
 
 /** Ask for a credit or debit memo. It changes nothing until someone else approves it. */
 export function RequestModal({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -31,7 +31,7 @@ export function RequestModal({ open, onClose }: { open: boolean; onClose: () => 
           <Radio.Group optionType="button" value={kind} onChange={(e) => setKind(e.target.value)} options={[{ value: "Credit", label: "Credit memo" }, { value: "Debit", label: "Debit memo" }]} />
         </Form.Item>
         <div className="grid gap-3 sm:grid-cols-2">
-          <Form.Item label="Because of"><Select value={category} onChange={setCategory} options={Object.entries(CATEGORY_LABEL).map(([value, label]) => ({ value, label }))} /></Form.Item>
+          <Form.Item label="Because of"><Select value={category} onChange={setCategory} options={(Object.entries(CATEGORY_LABEL) as [Category, string][]).filter(([value]) => !APPLICATION_ONLY_CATEGORIES.includes(value)).map(([value, label]) => ({ value, label }))} /></Form.Item>
           <Form.Item label="Amount"><InputNumber className="w-full" min={0} precision={2} value={amount} onChange={setAmount} /></Form.Item>
         </div>
         <Form.Item label="About bill (optional)" extra="The bill is never changed; the memo is linked to it.">

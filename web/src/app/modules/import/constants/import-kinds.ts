@@ -12,7 +12,7 @@ export interface ImportColumn {
 export type ImportKindId =
   | "consumers" | "consumer-meters" | "consumer-balances"
   | "structure" | "classifications" | "meter-brands" | "meters" | "surcharges" | "penalties" | "discounts" | "rates"
-  | "consumer-discounts" | "consumer-installments"
+  | "consumer-discounts" | "consumer-installments" | "consumer-deposits"
   | "biller-payments";
 
 export interface ImportKind {
@@ -169,6 +169,17 @@ export const IMPORT_KINDS: Record<ImportKindId, ImportKind> = {
       column("Start date", { synonyms: ["from", "startson"] }), column("Notes", { synonyms: ["note", "remarks"] }),
     ],
   },
+  "consumer-deposits": {
+    id: "consumer-deposits", title: "Deposits already held", permission: "waterworks:Data Import:Run",
+    subtitle: "Deposits consumers paid before you used Water Works. They charge nothing: they show as held, and are used or given back when the account is closed. Enter only what you still hold. A blank What it is for is Meter deposit.",
+    list: { label: "Deposits", path: "/deposits" },
+    columns: [
+      column("Account no.", { ...required, synonyms: accountNo.synonyms }), column("Name", { synonyms: consumerName.synonyms }),
+      column("What it is for", { synonyms: ["deposittype", "description", "particulars"] }), column("Amount", { ...required, synonyms: ["deposit", "depositamount", "amountheld"] }),
+      column("Date received", { synonyms: ["date", "datepaid", "receiveddate", "paymentdate"] }), column("Receipt no.", { synonyms: ["receiptnumber", "orno", "ornumber", "receipt", "reference"] }),
+      column("Notes", { synonyms: ["note", "remarks"] }),
+    ],
+  },
   rates: {
     id: "rates", title: "Rates", permission: "waterworks:Rates:Create", formPath: "/rates/new",
     subtitle: "Fills in the price lists of a new rate set.",
@@ -197,4 +208,4 @@ export const IMPORT_KINDS: Record<ImportKindId, ImportKind> = {
 export const findImportKind = (id: string | undefined): ImportKind | undefined =>
   id && Object.hasOwn(IMPORT_KINDS, id) ? IMPORT_KINDS[id as ImportKindId] : undefined;
 
-export const CONSUMER_IMPORTS: ImportKindId[] = ["consumers", "consumer-meters", "consumer-balances", "consumer-installments", "consumer-discounts"];
+export const CONSUMER_IMPORTS: ImportKindId[] = ["consumers", "consumer-meters", "consumer-balances", "consumer-installments", "consumer-discounts", "consumer-deposits"];

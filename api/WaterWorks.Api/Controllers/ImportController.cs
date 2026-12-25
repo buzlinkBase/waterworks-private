@@ -22,7 +22,8 @@ public class ImportController(IConsumerImportService consumers, IMasterImportSer
 
     /// <summary>
     /// Loading a list takes the permission that adding to it by hand does. Discounts already given come in approved,
-    /// past any approval workflow, so they take the permission to approve and the one to run imports.
+    /// past any approval workflow, so they take the permission to approve and the one to run imports. Deposits are money
+    /// to give back one day; like opening balances, only an import brings them in.
     /// </summary>
     private static readonly Dictionary<string, string[]> MasterPermissions = new()
     {
@@ -35,6 +36,7 @@ public class ImportController(IConsumerImportService consumers, IMasterImportSer
         [ImportKinds.Discounts] = ["waterworks:Discount:Manage"],
         [ImportKinds.ConsumerDiscounts] = ["waterworks:Discount:Approve", RunImport],
         [ImportKinds.ConsumerInstallments] = ["waterworks:Consumer:Edit"],
+        [ImportKinds.ConsumerDeposits] = [RunImport],
         [ImportKinds.Rates] = ["waterworks:Rates:Create"],
     };
 

@@ -82,12 +82,12 @@ public sealed class Location : IAsyncDisposable
         Delegations = new ApprovalDelegationService(Uow, Directory, User, Time);
         Discounts = new DiscountService(Uow, User, Time, Engine);
         Penalties = new PenaltyService(Uow);
-        Adjustments = new AdjustmentService(Uow, Numbers, User, Time, Engine);
+        Adjustments = new AdjustmentService(Uow, Numbers, User, Time, Engine, Receivables);
         Approvals = new ApprovalService(Uow, Engine, User, Time);
         Disconnections = new DisconnectionService(Uow, Numbers, User, Time, Engine);
         Closures = new AccountClosureService(Uow, User, Time);
         Activity = new ConsumerActivityService(Uow);
-        Applications = new ApplicationService(Uow, Numbers, Consumers, Meters, Receivables, User, Time, Engine);
+        Applications = new ApplicationService(Uow, Numbers, Consumers, Meters, Receivables, User, Time, Engine, Adjustments);
     }
 
     public sealed class FakeUser : ICurrentUser

@@ -32,6 +32,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IConsumerService, ConsumerService>();
         services.AddScoped<IMeterService, MeterService>();
         services.AddScoped<IAccountClosureService, AccountClosureService>();
+        services.AddScoped<WaterWorks.Core.Deposits.IDepositService, WaterWorks.Core.Deposits.DepositService>();
         services.AddScoped<ISetupChecklistService, SetupChecklistService>();
         services.AddScoped<WaterWorks.Core.Reports.IReportService, WaterWorks.Core.Reports.ReportService>();
         services.AddScoped<WaterWorks.Core.Surcharges.ISurchargeService, WaterWorks.Core.Surcharges.SurchargeService>();

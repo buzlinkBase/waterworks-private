@@ -52,7 +52,7 @@ public class MigrationTests
         await l.Db.SaveChangesAsync();
 
         var steps = (await Service(l).GetAsync(default)).Steps;
-        steps.Select(s => s.Key).Should().EndWith(["balances", "installments", "discounts", "periods"]);
+        steps.Select(s => s.Key).Should().EndWith(["balances", "installments", "discounts", "deposits", "periods"]);
         steps.Single(s => s.Key == "installments").Should().Match<MigrationStep>(s => s.Done && !s.Required && s.Count == 1);
         steps.Single(s => s.Key == "discounts").Should().Match<MigrationStep>(s => !s.Done && !s.Required, "an expired one gives no discount");
     }

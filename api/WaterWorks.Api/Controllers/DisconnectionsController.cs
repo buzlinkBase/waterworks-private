@@ -59,6 +59,16 @@ public class DisconnectionsController(IDisconnectionService disconnections, IBil
     [HttpGet("candidates"), RequirePermission("waterworks:Disconnection:Request")]
     public async Task<ActionResult<IReadOnlyList<CandidateDto>>> Candidates(CancellationToken token) => Ok(await disconnections.GetCandidatesAsync(token));
 
+    /// <summary>The same list as a spreadsheet.</summary>
+    [HttpGet("candidates/export"), RequirePermission("waterworks:Disconnection:Request")]
+    public async Task<IActionResult> ExportCandidates(CancellationToken token)
+    {
+        var rows = (await disconnections.GetCandidatesAsync(token)).Select(c => (IReadOnlyList<object?>)[c.AccountNo, c.Name, c.Address, c.RouteName, c.OverdueBills, c.AmountDue, c.Balance, c.OldestDisconnectionDate, c.DaysPast]);
+        var title = $"Consumers for disconnection as of {LocalClock.Today(TimeProvider.System):yyyy-MM-dd}";
+        return File(ListWorkbook.Create("For disconnection", title, ["Account no.", "Consumer", "Address", "Route", "Overdue bills", "Overdue", "Total balance", "Disconnection date", "Days past"], rows),
+            WaterWorks.Core.Exports.ExportFile.ContentType, "for-disconnection.xlsx");
+    }
+
     [HttpPost("orders"), RequirePermission("waterworks:Disconnection:Request")]
     public async Task<ActionResult<IReadOnlyList<OrderDto>>> Create(CreateOrdersRequest request, CancellationToken token) => Ok(await disconnections.CreateOrdersAsync(request, token));
 

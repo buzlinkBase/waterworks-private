@@ -16,6 +16,7 @@ function useAdjustmentMutation<TVars, TResult>(run: (vars: TVars) => Promise<TRe
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: KEY });
       void queryClient.invalidateQueries({ queryKey: ["waterworks", "consumers"] }); // an approval moves a balance
+      void queryClient.invalidateQueries({ queryKey: ["waterworks", "applications"] }); // a connection fee waiver closes the fees
     },
   });
 }

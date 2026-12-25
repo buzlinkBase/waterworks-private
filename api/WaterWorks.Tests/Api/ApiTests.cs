@@ -277,6 +277,17 @@ public class ApiTests : IClassFixture<ApiFactory>
     }
 
     [Fact]
+    public async Task DepositsHeldBefore_AreLoadedAndRemovedByWhoeverRunsImports()
+    {
+        const string template = "/api/v1/import/masters/consumer-deposits/template";
+        var (runner, other) = (_factory.ClientFor(Location, "waterworks:Data Import:Run"), _factory.ClientFor(Location, "waterworks:Consumer:Edit", "waterworks:Ledger:View"));
+        (await runner.GetAsync(template)).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await other.GetAsync(template)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await runner.DeleteAsync($"/api/v1/deposits/{Guid.NewGuid()}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await other.DeleteAsync($"/api/v1/deposits/{Guid.NewGuid()}")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
     public async Task DiscountsAlreadyGiven_SkipApproval_SoTheyTakeBothPermissions()
     {
         const string address = "/api/v1/import/masters/consumer-discounts/";

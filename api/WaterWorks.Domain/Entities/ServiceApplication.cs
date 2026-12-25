@@ -108,4 +108,7 @@ public class ServiceApplicationFee : BaseEntity
 
     /// <summary>The ledger charge made at approval.</summary>
     public Guid? LedgerEntryId { get; set; }
+
+    /// <summary>The credit memo asked for to waive this fee (an <see cref="Adjustment"/>); the fee is waived once it is approved.</summary>
+    public Guid? WaiverAdjustmentId { get; set; }
 }

@@ -15,6 +15,7 @@ export const disconnectionApi = {
   /** Files, for openFile. */
   noticesPdf: `${ENDPOINT}/notices/print`,
   crewSheetPdf: `${ENDPOINT}/crew-sheet`,
+  candidatesXlsx: `${ENDPOINT}/candidates/export`,
   // The form shows the reason itself, so the shared error toast is skipped.
   finalCharge: (id: string, on: string | null, reading: number | null) =>
     httpClient.getUnwrapped<FinalCharge>(`${ENDPOINT}/orders/${id}/final-charge`, { params: { on: on ?? undefined, reading: reading ?? undefined }, _skipErrorNotification: true }),

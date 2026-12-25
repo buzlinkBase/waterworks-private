@@ -19,6 +19,7 @@ const STEPS: Record<string, { title: string; todo: string; open: string; path: s
   balances: { title: "Enter the unpaid balances", todo: "One total per consumer who owes (or has an advance). Skip if nobody does.", open: "Consumers", path: "/consumers", unit: "consumer(s) with a balance", imports: ["consumer-balances"] },
   installments: { title: "Enter the installments still being paid", todo: "Connection fees, repairs and promissory notes, with only the bills still left. Leave them out of the unpaid balances. Skip if nobody has one.", open: "Consumers", path: "/consumers", unit: "installment(s)", imports: ["consumer-installments"] },
   discounts: { title: "Enter the discounts already given", todo: "Seniors, PWD and others who already had a discount, so their first bill has it too. Skip if nobody does.", open: "Discount enrollments", path: "/discounts", unit: "discount(s) given", imports: ["consumer-discounts"] },
+  deposits: { title: "Enter the deposits you hold", todo: "Deposits paid before you used Water Works and not yet given back. They are not charges. Skip if you hold none.", open: "Deposits", path: "/deposits", unit: "deposit(s)", imports: ["consumer-deposits"] },
   periods: { title: "Plan the first month", todo: "Add the first billing period and each zone's dates.", open: "Billing periods", path: "/periods", unit: "period(s)" },
 };
 

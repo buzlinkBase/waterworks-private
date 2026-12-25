@@ -17,6 +17,9 @@ public sealed record DelinquentItem(Guid ConsumerId, string AccountNo, string Na
 
 public sealed record ConsumerCounts(int Active, int Disconnected, int Closed, int Applicants);
 
+/// <summary>The same months one range earlier, to compare with. Null when nothing was billed or collected then.</summary>
+public sealed record PreviousTotals(string From, string To, decimal Billed, decimal Collected, decimal Consumption, decimal? Efficiency);
+
 public sealed record AnalyticsDto(
     string From, string To,
     IReadOnlyList<MonthPoint> Months,
@@ -28,7 +31,8 @@ public sealed record AnalyticsDto(
     decimal ArrearsTotal,
     IReadOnlyList<DelinquentItem> TopDelinquent,
     ConsumerCounts Consumers,
-    int BillCount, decimal AverageBill, decimal AverageUse, int Payers, int PaymentCount, decimal AveragePayment);
+    int BillCount, decimal AverageBill, decimal AverageUse, int Payers, int PaymentCount, decimal AveragePayment,
+    PreviousTotals? Previous);
 
 public sealed record DashboardZone(string Name, int Metered, int Read);
 
@@ -49,13 +53,14 @@ public interface IAnalyticsService
 {
     Task<DashboardDto> DashboardAsync(CancellationToken token);
     Task<AnalyticsDto> AnalyticsAsync(DateOnly? from, DateOnly? to, CancellationToken token);
+    Task<AnalyticsDetailsDto> DetailsAsync(DateOnly? from, DateOnly? to, CancellationToken token);
 }
 
 /// <summary>
 /// Figures for the dashboard and the analytics page. Revenue counts posted and released bills only (drafts can still change)
 /// and collections count posted payments only (a reversed payment is money that never stayed).
 /// </summary>
-public sealed class AnalyticsService(IUnitOfWorkService uow, IAgingService aging, TimeProvider clock) : IAnalyticsService
+public sealed partial class AnalyticsService(IUnitOfWorkService uow, IAgingService aging, TimeProvider clock) : IAnalyticsService
 {
     private readonly WaterWorksContext db = uow.Context;
 
@@ -105,11 +110,7 @@ public sealed class AnalyticsService(IUnitOfWorkService uow, IAgingService aging
     public async Task<AnalyticsDto> AnalyticsAsync(DateOnly? from, DateOnly? to, CancellationToken token)
     {
         var today = LocalClock.Today(clock);
-        var end = to ?? today;
-        var start = from ?? new DateOnly(end.Year, end.Month, 1).AddMonths(-11);
-        if (end < start) throw new RuleException("The end date can't be before the start date.");
-        start = new DateOnly(start.Year, start.Month, 1);
-        if ((end.Year - start.Year) * 12 + end.Month - start.Month + 1 > MaxMonths) throw new RuleException($"Choose at most {MaxMonths} months.");
+        var (start, end) = Range(from, to, today);
 
         var months = await SeriesAsync(start, end, token);
         var bills = await db.Bills.AsNoTracking().Where(b => b.BillState != BillStatus.Draft && b.BillDate >= start && b.BillDate <= end)
@@ -132,7 +133,35 @@ public sealed class AnalyticsService(IUnitOfWorkService uow, IAgingService aging
             report.Rows.OrderByDescending(r => r.Total).Take(10).Select(r => new DelinquentItem(r.ConsumerId, r.AccountNo, r.Name, r.Route, r.Total, r.Amounts[^1])).ToList(),
             await CountsAsync(token),
             bills.Count, bills.Count == 0 ? 0m : Math.Round(bills.Sum(b => b.CurrentCharges) / bills.Count, 2), bills.Count == 0 ? 0m : Math.Round(bills.Sum(b => b.Consumption) / bills.Count, 1),
-            payments.Select(p => p.ConsumerId).Distinct().Count(), payments.Count, payments.Count == 0 ? 0m : Math.Round(payments.Sum(p => p.Amount) / payments.Count, 2));
+            payments.Select(p => p.ConsumerId).Distinct().Count(), payments.Count, payments.Count == 0 ? 0m : Math.Round(payments.Sum(p => p.Amount) / payments.Count, 2),
+            await PreviousAsync(start, end, today, token));
+    }
+
+    /// <summary>Whole months: the last twelve unless others are asked for.</summary>
+    private static (DateOnly Start, DateOnly End) Range(DateOnly? from, DateOnly? to, DateOnly today)
+    {
+        var end = to ?? today;
+        var start = from ?? new DateOnly(end.Year, end.Month, 1).AddMonths(-11);
+        if (end < start) throw new RuleException("The end date can't be before the start date.");
+        start = new DateOnly(start.Year, start.Month, 1);
+        if (MonthsIn(start, end) > MaxMonths) throw new RuleException($"Choose at most {MaxMonths} months.");
+        return (start, end);
+    }
+
+    private static int MonthsIn(DateOnly start, DateOnly end) => (end.Year - start.Year) * 12 + end.Month - start.Month + 1;
+
+    /// <summary>As many months just before. A month still going on is compared with the same days of its earlier month.</summary>
+    private async Task<PreviousTotals?> PreviousAsync(DateOnly start, DateOnly end, DateOnly today, CancellationToken token)
+    {
+        var months = MonthsIn(start, end);
+        var until = end > today && start <= today ? today : end;
+        var wholeMonth = until.AddDays(1).Day == 1;
+        // The last day of a month goes with the last day of the earlier one, whatever their lengths.
+        var to = wholeMonth ? until.AddDays(1).AddMonths(-months).AddDays(-1) : until.AddMonths(-months);
+        var from = start.AddMonths(-months);
+        var points = await SeriesAsync(from, to, token);
+        var (billed, collected) = (points.Sum(p => p.Billed), points.Sum(p => p.Collected));
+        return billed == 0 && collected == 0 ? null : new PreviousTotals(from.ToString("yyyy-MM-dd"), to.ToString("yyyy-MM-dd"), billed, collected, points.Sum(p => p.Consumption), Efficiency(billed, collected));
     }
 
     private static decimal? Efficiency(decimal billed, decimal collected) => billed <= 0 ? null : Math.Round(100m * collected / billed, 1);

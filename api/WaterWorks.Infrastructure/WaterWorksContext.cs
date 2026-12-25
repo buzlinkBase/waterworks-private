@@ -61,6 +61,7 @@ public class WaterWorksContext : DbContext, ICurrentTenantContext
     public DbSet<DiscountType> DiscountTypes => Set<DiscountType>();
     public DbSet<DiscountWaiver> DiscountWaivers => Set<DiscountWaiver>();
     public DbSet<ConsumerCharge> ConsumerCharges => Set<ConsumerCharge>();
+    public DbSet<ConsumerDeposit> ConsumerDeposits => Set<ConsumerDeposit>();
     public DbSet<DiscountEnrollment> DiscountEnrollments => Set<DiscountEnrollment>();
     public DbSet<CashSession> CashSessions => Set<CashSession>();
     public DbSet<Payment> Payments => Set<Payment>();

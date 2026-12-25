@@ -2,6 +2,7 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using WaterWorks.Core.Common;
 using WaterWorks.Core.ConsumerCharges;
+using WaterWorks.Core.Deposits;
 using WaterWorks.Core.Discounts;
 using WaterWorks.Core.Penalties;
 using WaterWorks.Core.Readings;
@@ -38,6 +39,7 @@ public sealed class MasterImportService(IUnitOfWorkService uow, ICurrentUser use
         [ImportKinds.Discounts] = ["Name", "Code", "Method", "Amount", "Most consumption", "Documents", "Months valid", "Legal basis", "Needs ID number", "Combines", "From", "To", "Limit means", "Taken from", "Most per bill", "Waived charges", "Bill text"],
         [ImportKinds.ConsumerDiscounts] = ["Account no.", "Name", "Discount", "ID number", "Beneficiary", "Documents", "Valid from", "Valid until", "Notes"],
         [ImportKinds.ConsumerInstallments] = ["Account no.", "Name", "What it is for", "Amount per bill", "Bills left", "Start date", "Notes"],
+        [ImportKinds.ConsumerDeposits] = ["Account no.", "Name", "What it is for", "Amount", "Date received", "Receipt no.", "Notes"],
         [ImportKinds.Rates] = ["Classification", "Meter size", "Up to", "Rate", "Fixed amount"],
     };
 
@@ -62,7 +64,7 @@ public sealed class MasterImportService(IUnitOfWorkService uow, ICurrentUser use
     public async Task<byte[]> TemplateAsync(string kind, CancellationToken token)
     {
         if (!Headers.TryGetValue(kind, out var headers)) throw new NotFoundException("This import");
-        using var file = new TemplateWorkbook("Import", headers, "Code", "Meter no.", "Meter size", "Account no.", "ID number");
+        using var file = new TemplateWorkbook("Import", headers, "Code", "Meter no.", "Meter size", "Account no.", "ID number", "Receipt no.");
 
         if (headers.Contains("Classification"))
             file.Choice("Classification", await db.Classifications.AsNoTracking().Where(c => c.IsActive).OrderBy(c => c.Name).Select(c => c.Name).ToListAsync(token));
@@ -73,6 +75,9 @@ public sealed class MasterImportService(IUnitOfWorkService uow, ICurrentUser use
             file.Choice("Discount", await db.DiscountTypes.AsNoTracking().Where(t => t.IsActive).OrderBy(t => t.SortOrder).ThenBy(t => t.Name).Select(t => t.Name).ToListAsync(token));
         if (kind == ImportKinds.Structure)
             file.Choice("Barangay", await db.Barangays.AsNoTracking().Where(b => b.IsActive).OrderBy(b => b.Name).Select(b => b.Name).ToListAsync(token), strict: false);
+
+        if (kind == ImportKinds.ConsumerDeposits)
+            file.Choice("What it is for", await db.FeeTypes.AsNoTracking().Where(t => t.IsActive && t.IsDeposit).OrderBy(t => t.Name).Select(t => t.Name).ToListAsync(token), strict: false);
 
         file.Choice("Method", (kind switch
         {
@@ -148,6 +153,7 @@ public sealed class MasterImportService(IUnitOfWorkService uow, ICurrentUser use
             ImportKinds.Discounts => await DiscountsAsync(token),
             ImportKinds.ConsumerDiscounts => await ConsumerDiscountsAsync(token),
             ImportKinds.ConsumerInstallments => await ConsumerInstallmentsAsync(token),
+            ImportKinds.ConsumerDeposits => await ConsumerDepositsAsync(token),
             _ => throw new NotFoundException("This import"),
         };
 
@@ -466,6 +472,38 @@ public sealed class MasterImportService(IUnitOfWorkService uow, ICurrentUser use
             var charge = new ConsumerCharge { ConsumerId = consumer.Id };
             ConsumerChargeService.Apply(charge, request);
             return [charge];
+        };
+    }
+
+    /// <summary>Deposits paid before Water Works. They charge nothing: the list shows them as held, and closing the account gives them back.</summary>
+    private async Task<RowReader> ConsumerDepositsAsync(CancellationToken token)
+    {
+        var today = LocalClock.Today(clock);
+        var account = await AccountReaderAsync(token);
+        var given = (await db.ConsumerDeposits.AsNoTracking().Select(d => new { d.ConsumerId, d.Description, d.Amount }).ToListAsync(token))
+            .GroupBy(d => (d.ConsumerId, d.Description.ToUpperInvariant())).ToDictionary(g => g.Key, g => g.First().Amount);
+        var listed = (await DepositService.ReadAsync(db, null, token)).Where(r => r.ApplicationNumber is not null).ToLookup(r => r.ConsumerId, r => r.ApplicationNumber);
+        var inFile = new HashSet<(Guid, string)>();
+        return row =>
+        {
+            var consumer = account(row);
+            var name = Text.Optional(row.Text("What it is for"), "What it is for", 100) ?? "Meter deposit";
+            var amount = row.Number("Amount") ?? throw new RuleException("Amount is required.");
+            if (amount <= 0 || decimal.Round(amount, 2) != amount) throw new RuleException("The amount must be more than 0, with at most two decimals.");
+            var received = row.Date("Date received");
+            if (received > today) throw new RuleException("The date received is in the future.");
+            var deposit = new ConsumerDeposit
+            {
+                ConsumerId = consumer.Id, Description = name, Amount = amount, ReceivedOn = received,
+                ReceiptNo = Text.Optional(row.Text("Receipt no."), "The receipt number", 50), Notes = Text.Optional(row.Text("Notes"), "The note", 500),
+            };
+
+            var key = (consumer.Id, name.ToUpperInvariant());
+            if (!inFile.Add(key)) throw new RuleException($"{name} for account {consumer.AccountNo} appears twice in the file. Give each its own name.");
+            if (given.TryGetValue(key, out var before))
+                return before == amount ? [] : throw new RuleException($"{name} for account {consumer.AccountNo} is already here with {before:N2}. If that is wrong, remove it on the Deposits page and load this again.");
+            if (listed[consumer.Id].FirstOrDefault() is { } application) row.Warnings.Add($"Account {consumer.AccountNo} already has a deposit from application {application}. Load this only if it is a different one.");
+            return [deposit];
         };
     }
 
