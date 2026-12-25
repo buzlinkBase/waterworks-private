@@ -20,6 +20,14 @@ public class LocationProfileConfig : IEntityTypeConfiguration<LocationProfile>
     }
 }
 
+public class SharedChangeConfig : IEntityTypeConfiguration<SharedChange>
+{
+    public void Configure(EntityTypeBuilder<SharedChange> b)
+    {
+        b.HasIndex(x => x.CreatedAt);
+    }
+}
+
 public class LocationSettingConfig : IEntityTypeConfiguration<LocationSetting>
 {
     public void Configure(EntityTypeBuilder<LocationSetting> b)

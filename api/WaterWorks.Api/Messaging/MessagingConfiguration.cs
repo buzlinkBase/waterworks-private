@@ -13,6 +13,7 @@ public static class MessagingConfiguration
         builder.Services.AddHostedService<LocationCatchUpWorker>();
         if (builder.Configuration["RabbitMqSettings:Uri"] is not { Length: > 0 } uri) return false;
 
+        builder.Services.AddHostedService<SharedRecordSender>();
         builder.Services.AddMassTransit(x =>
         {
             x.AddWaterWorksConsumers();
@@ -31,5 +32,6 @@ public static class MessagingConfiguration
     {
         x.AddConsumer<TenantInitConfigWorker, TenantInitConfigWorkerDefinition>();
         x.AddConsumer<SubscriptionChangedWorker, SubscriptionChangedWorkerDefinition>();
+        x.AddConsumer<SharedRecordWorker, SharedRecordWorkerDefinition>();
     }
 }

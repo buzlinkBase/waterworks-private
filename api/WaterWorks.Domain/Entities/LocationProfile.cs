@@ -27,6 +27,9 @@ public class LocationProfile : BaseEntity
     /// <summary>The seed version applied, so a later release can add defaults to existing locations.</summary>
     public int SeedVersion { get; set; }
 
+    /// <summary>When its consumers were first shared with the Admin app.</summary>
+    public DateTime? SharedLinkedAt { get; set; }
+
     /// <summary>Bill header, footer and signatories live here later (M1.13); they are not in Admin.</summary>
     public string? BillHeader { get; set; }
     public string? BillFooter { get; set; }

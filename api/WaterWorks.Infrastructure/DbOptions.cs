@@ -26,7 +26,8 @@ public static class DbOptions
     public static TBuilder AddWaterWorksInterceptors<TBuilder>(this TBuilder builder, ITenantProvider tenant)
         where TBuilder : DbContextOptionsBuilder
     {
-        builder.AddInterceptors(new SoftDeleteInterceptor(), new ApplyTenantInterceptor(tenant));
+        // First, so what it adds is stamped by the other two like any other row.
+        builder.AddInterceptors(new SharedRecordInterceptor(), new SoftDeleteInterceptor(), new ApplyTenantInterceptor(tenant));
         return builder;
     }
 }

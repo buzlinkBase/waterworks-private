@@ -15,6 +15,9 @@
     <AssemblyMetadata Include="TenantStoreDir" Value="$(TenantStoreDir)" />
   </ItemGroup>
   <ItemGroup>
+    <None Update="Contracts\master-data-contract-samples.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
     <Using Include="Xunit" />
     <Using Include="FluentAssertions" />
   </ItemGroup>

@@ -30,6 +30,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IStructureService, StructureService>();
         services.AddScoped<IMasterDataService, MasterDataService>();
         services.AddScoped<IConsumerService, ConsumerService>();
+        services.AddScoped<Shared.ISharedRecordLink, Shared.SharedRecordLink>();
         services.AddScoped<IMeterService, MeterService>();
         services.AddScoped<IAccountClosureService, AccountClosureService>();
         services.AddScoped<WaterWorks.Core.Deposits.IDepositService, WaterWorks.Core.Deposits.DepositService>();
