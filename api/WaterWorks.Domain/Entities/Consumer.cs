@@ -17,8 +17,10 @@ public enum ConsumerStatus
 /// the consumer's ledger. Barangay and zone follow from the route and are kept for fast filtering.
 /// </summary>
 [Audited]
-public class Consumer : BaseEntity
+public class Consumer : BaseEntity, ISharedRecord
 {
+    [AuditIgnore]
+    public DateTime? SharedChangedAt { get; set; }
     public string AccountNo { get; set; } = string.Empty;
     public string Name { get; set; } = string.Empty;
     public string? Address { get; set; }

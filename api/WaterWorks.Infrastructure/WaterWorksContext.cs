@@ -22,6 +22,10 @@ public class WaterWorksContext : DbContext, ICurrentTenantContext
     /// <summary>Read by the global query filters on every query.</summary>
     public Guid CurrentTenantId => _tenantProvider?.TenantId ?? Guid.Empty;
 
+    /// <summary>On while a change received from the Admin app is saved, so it isn't sent back.</summary>
+    public bool ReceivingShared { get; set; }
+
+    public DbSet<SharedChange> SharedChanges => Set<SharedChange>();
     public DbSet<LocationProfile> LocationProfiles => Set<LocationProfile>();
     public DbSet<LocationSetting> LocationSettings => Set<LocationSetting>();
     public DbSet<Classification> Classifications => Set<Classification>();

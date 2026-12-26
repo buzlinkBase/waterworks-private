@@ -1,0 +1,106 @@
+{
+  "types": {
+    "Accounting": "accounting",
+    "Admin": "admin",
+    "Hris": "hris",
+    "Procurement": "procurement",
+    "WaterWorks": "waterworks"
+  },
+  "records": {
+    "MasterRecordChanged": {
+      "tenantId": "11111111-2222-3333-4444-555555555555",
+      "record": {
+        "id": "11111111-2222-3333-4444-555555555555",
+        "kind": 0,
+        "code": "Code-1",
+        "name": "Name-1",
+        "contactPerson": "ContactPerson-1",
+        "email": "Email-1",
+        "phone": "Phone-1",
+        "address": "Address-1",
+        "tin": "Tin-1",
+        "description": "Description-1",
+        "parentId": "11111111-2222-3333-4444-555555555555",
+        "unitId": "11111111-2222-3333-4444-555555555555",
+        "barcode": "Barcode-1",
+        "brand": "Brand-1",
+        "model": "Model-1",
+        "isActive": true
+      },
+      "changed": [
+        "Changed-1"
+      ],
+      "before": {
+        "id": "11111111-2222-3333-4444-555555555555",
+        "kind": 0,
+        "code": "Code-1",
+        "name": "Name-1",
+        "contactPerson": "ContactPerson-1",
+        "email": "Email-1",
+        "phone": "Phone-1",
+        "address": "Address-1",
+        "tin": "Tin-1",
+        "description": "Description-1",
+        "parentId": "11111111-2222-3333-4444-555555555555",
+        "unitId": "11111111-2222-3333-4444-555555555555",
+        "barcode": "Barcode-1",
+        "brand": "Brand-1",
+        "model": "Model-1",
+        "isActive": true
+      },
+      "deleted": true,
+      "replay": true,
+      "source": "Source-1",
+      "occurredAtUtc": "2026-01-31T08:30:00Z"
+    },
+    "MasterRecordData": {
+      "id": "11111111-2222-3333-4444-555555555555",
+      "kind": 0,
+      "code": "Code-1",
+      "name": "Name-1",
+      "contactPerson": "ContactPerson-1",
+      "email": "Email-1",
+      "phone": "Phone-1",
+      "address": "Address-1",
+      "tin": "Tin-1",
+      "description": "Description-1",
+      "parentId": "11111111-2222-3333-4444-555555555555",
+      "unitId": "11111111-2222-3333-4444-555555555555",
+      "barcode": "Barcode-1",
+      "brand": "Brand-1",
+      "model": "Model-1",
+      "isActive": true
+    },
+    "MasterRecordsRequested": {
+      "tenantId": "11111111-2222-3333-4444-555555555555",
+      "kinds": [
+        0
+      ],
+      "source": "Source-1"
+    },
+    "TenantMasterRecords": {
+      "tenantId": "11111111-2222-3333-4444-555555555555",
+      "provisioned": true,
+      "records": [
+        {
+          "id": "11111111-2222-3333-4444-555555555555",
+          "kind": 0,
+          "code": "Code-1",
+          "name": "Name-1",
+          "contactPerson": "ContactPerson-1",
+          "email": "Email-1",
+          "phone": "Phone-1",
+          "address": "Address-1",
+          "tin": "Tin-1",
+          "description": "Description-1",
+          "parentId": "11111111-2222-3333-4444-555555555555",
+          "unitId": "11111111-2222-3333-4444-555555555555",
+          "barcode": "Barcode-1",
+          "brand": "Brand-1",
+          "model": "Model-1",
+          "isActive": true
+        }
+      ]
+    }
+  }
+}

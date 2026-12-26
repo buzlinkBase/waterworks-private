@@ -20,6 +20,7 @@ export const BILLING_ARTICLES: HelpArticle[] = [
         ],
         tips: [
           "A consumer can be exempted from penalties, or billed a flat rate instead of by reading, on their own page.",
+          "The name, address, phone and email are also on the Admin app's Consumers list. Change them in either place. Your other One Punch apps don't receive consumers.",
           "Press Ctrl+K and type a name or account number to jump straight to a consumer.",
         ],
       },
