@@ -85,7 +85,7 @@ export const START_ARTICLES: HelpArticle[] = [
       },
       {
         heading: "Where did the old Penalties and Surcharges pages go?",
-        body: ["They are tabs of Charges, under Setup. The old addresses still lead there."],
+        body: ["They are sections of Charges, under Setup. The old addresses still lead there."],
       },
     ],
   },

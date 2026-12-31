@@ -64,7 +64,7 @@ export const CASHIER_ARTICLES: HelpArticle[] = [
       },
       {
         heading: "Another payment app",
-        body: ["Add it under Master data, in the Payment apps tab. It then shows in the template's dropdown."],
+        body: ["Add it under Master data, in the Payment apps section. It then shows in the template's dropdown."],
       },
     ],
   },

@@ -39,7 +39,7 @@ export const SETUP_ARTICLES: HelpArticle[] = [
           { text: "Check the classifications. Residential, Commercial and Government are there to start; rename or add your own." },
           { text: "Add the meter brands you use." },
           { text: "Check the payment apps. GCash, Maya, Bayad and M Lhuillier are there to start; add any other where consumers pay you as a biller." },
-          { text: "Check the fee types: what a new connection can be charged for, or a deposit held for it. Their amounts are set in Charges, on the Connection fees tab.", link: { label: "Connection fees", to: "/charges/connection-fees" } },
+          { text: "Check the fee types: what a new connection can be charged for, or a deposit held for it. Their amounts are set in Charges, in the Connection fees section.", link: { label: "Connection fees", to: "/charges/connection-fees" } },
         ],
         tips: ["A row that is no longer used is made inactive, never deleted, so old records keep their meaning."],
       },
@@ -94,7 +94,7 @@ export const SETUP_ARTICLES: HelpArticle[] = [
       },
       {
         heading: "E-VAT",
-        body: ["Every location starts with E-VAT, 12% of the water charge after discounts, on the bill of every consumer. Seniors and PWD pay it too, on their discounted charge.", "Change the rate, or turn it off if the location is VAT exempt, on the E-VAT tab. To leave one consumer out, edit that consumer and tick Exempt from VAT under Billing: the bill then shows E-VAT (exempt) at 0.00."],
+        body: ["Every location starts with E-VAT, 12% of the water charge after discounts, on the bill of every consumer. Seniors and PWD pay it too, on their discounted charge.", "Change the rate, or turn it off if the location is VAT exempt, in the E-VAT section. To leave one consumer out, edit that consumer and tick Exempt from VAT under Billing: the bill then shows E-VAT (exempt) at 0.00."],
       },
       {
         heading: "Adding one",
@@ -111,7 +111,7 @@ export const SETUP_ARTICLES: HelpArticle[] = [
       },
       {
         heading: "Connection fees",
-        body: ["The Connection fees tab is the fee schedule: it lists what new connections pay: the connection fee, the meter, a deposit. Each line is a fee chosen from your list, its amount, and optionally a classification it is limited to."],
+        body: ["The Connection fees section is the fee schedule: it lists what new connections pay: the connection fee, the meter, a deposit. Each line is a fee chosen from your list, its amount, and optionally a classification it is limited to."],
         steps: [
           { text: "Choose the fee, then enter its amount. Its name appears on the application and the consumer's bill." },
           { text: "A fee that isn't in the list is added with Add a fee type at the top of the list, or under Master data, with its code, name and whether it is a deposit: held for the consumer rather than kept as income.", link: { label: "Fee types", to: "/master-data/fee-types" } },
@@ -121,7 +121,7 @@ export const SETUP_ARTICLES: HelpArticle[] = [
       },
       {
         heading: "Presets and your words",
-        body: ["The Presets tab is your own list of starting points. Change, remove or add your own, or keep any charge as a preset from its More menu. The amounts in the starters are examples: check them against the law or ordinance that applies to you. Your words renames the three categories (for example Penalty to Late fee)."],
+        body: ["The Presets section is your own list of starting points. Change, remove or add your own, or keep any charge as a preset from its More menu. The amounts in the starters are examples: check them against the law or ordinance that applies to you. Your words renames the three categories (for example Penalty to Late fee)."],
       },
       {
         heading: "When it takes effect",
