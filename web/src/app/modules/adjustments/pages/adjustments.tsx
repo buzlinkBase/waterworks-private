@@ -8,6 +8,7 @@ import { RowActions } from "@/shared/components/row-actions";
 import { PageHeader } from "@/shared/components/page-header";
 import { useCurrency } from "@/shared/hooks/use-currency";
 import { formatMoney } from "@/shared/utils/format";
+import { BillLink } from "@/app/modules/billing/components/bill-link";
 import { DecisionButtons, declineWord } from "@/app/modules/approvals/components/decision-buttons";
 import { RequestModal } from "../components/request-modal";
 import { useAdjustments, useApproveAdjustment, useCancelAdjustment, useRejectAdjustment } from "../hooks/use-adjustment-queries";
@@ -50,7 +51,7 @@ export default function Adjustments() {
             { title: "Consumer", key: "c", render: (_, r) => `${r.consumerName} · ${r.accountNo}` },
             { title: "Kind", key: "k", render: (_, r) => <Tag color={r.kind === "Credit" ? "green" : "volcano"}>{r.kind}</Tag> },
             { title: "Because of", dataIndex: "category", render: (v: Adjustment["category"]) => CATEGORY_LABEL[v] },
-            { title: "Bill", dataIndex: "billNumber", render: (v: string | null) => v ?? "—" },
+            { title: "Bill", dataIndex: "billNumber", render: (v: string | null, r) => (r.billId ? <BillLink billId={r.billId}>{v}</BillLink> : "—") },
             { title: "Amount", dataIndex: "amount", align: "right", render: (v: number) => formatMoney(v, currency) },
             { title: "Reason", dataIndex: "reason", ellipsis: true, width: 240, render: (v: string, r) => <Tooltip title={r.decisionReason ? `${v} (declined: ${r.decisionReason})` : v}>{v}</Tooltip> },
             { title: "Status", dataIndex: "status", render: (v: AdjustmentStatus, r) => <Tag color={STATUS_COLOR[v]} title={r.firstApprovedBy ? `First approved by ${r.firstApprovedBy}` : undefined}>{v === "PartlyApproved" ? "Needs next approval" : v}</Tag> },

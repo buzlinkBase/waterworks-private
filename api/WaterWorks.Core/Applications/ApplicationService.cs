@@ -100,6 +100,7 @@ public sealed class ApplicationService(
         var route = await db.Routes.AsNoTracking().FirstOrDefaultAsync(r => r.Id == request.RouteId, token) ?? throw new RuleException("Choose the route.");
         if (!classification.IsActive) throw new RuleException("This classification is inactive.");
         if (!route.IsActive) throw new RuleException("This route is inactive.");
+        if (request.ExistingConsumerId is { } existing && !await db.Consumers.AnyAsync(c => c.Id == existing, token)) throw new RuleException("Choose the existing consumer from the list.");
 
         var app = new ServiceApplication
         {
@@ -107,7 +108,7 @@ public sealed class ApplicationService(
             ApplicantName = name, Address = Text.Optional(request.Address, "The address", 300), ContactNo = Text.Optional(request.ContactNo, "The contact number", 50),
             Email = Text.Optional(request.Email, "The email", 200), ClassificationId = classification.Id, RouteId = route.Id,
             RequestedMeterSize = Text.Optional(request.RequestedMeterSize, "The meter size", 32), Notes = Text.Optional(request.Notes, "The note", 1000),
-            RequestedByUserId = userId, RequestedBy = user.Name ?? "Unknown",
+            ExistingConsumerId = request.ExistingConsumerId, RequestedByUserId = userId, RequestedBy = user.Name ?? "Unknown",
         };
         var fees = await db.ConnectionFees.AsNoTracking().Include(f => f.FeeType).Where(f => f.IsActive && (f.ClassificationId == null || f.ClassificationId == classification.Id)).OrderBy(f => f.SortOrder).ToListAsync(token);
         db.ServiceApplications.Add(app);
@@ -164,7 +165,8 @@ public sealed class ApplicationService(
         // Creating the consumer commits on its own, so the consumer, the fees and the approval go in one transaction.
         return await uow.InTransactionAsync(async () =>
         {
-            var consumer = await consumers.CreateAsync(new ConsumerRequest(null, a.ApplicantName, a.Address, a.ContactNo, a.Email, null, a.ClassificationId, a.RouteId, null, a.Latitude, a.Longitude, null), token);
+            var consumer = await consumers.CreateAsync(new ConsumerRequest(null, a.ApplicantName, a.Address, a.ContactNo, a.Email, null, a.ClassificationId, a.RouteId, null, a.Latitude, a.Longitude, null,
+                ConnectionOfId: a.ExistingConsumerId), token);
             db.ChangeTracker.Clear();
             a = await LoadAsync(id, true, token);
             var created = await db.Consumers.FirstAsync(c => c.Id == consumer.Id, token);
@@ -269,7 +271,7 @@ public sealed class ApplicationService(
 
     private IQueryable<ServiceApplication> Query(bool tracking)
     {
-        var q = db.ServiceApplications.Include(a => a.Classification).Include(a => a.Route).Include(a => a.Consumer).Include(a => a.Fees).AsQueryable();
+        var q = db.ServiceApplications.Include(a => a.Classification).Include(a => a.Route).Include(a => a.Consumer).Include(a => a.ExistingConsumer).Include(a => a.Fees).AsQueryable();
         return tracking ? q : q.AsNoTracking();
     }
 
@@ -323,6 +325,7 @@ public sealed class ApplicationService(
             a.RouteId, a.Route.Name, a.RequestedMeterSize, a.Notes, a.RequestedBy, a.CreatedAt, a.RequestedByUserId == user.UserId,
             a.InspectedOn, a.InspectedBy, a.InspectionPassed, a.InspectionNotes, a.Latitude, a.Longitude, a.DecidedBy, a.DecidedAt, a.DecisionReason,
             a.ConsumerId, a.Consumer?.AccountNo, a.MeterId, meterNo, a.InstalledOn, a.InitialReading,
-            a.Fees.Sum(f => f.Amount), a.Fees.Where(f => f.IsDeposit).Sum(f => f.Amount), open, charged && open == 0, fees, waiver, infos?.GetValueOrDefault(a.Id));
+            a.Fees.Sum(f => f.Amount), a.Fees.Where(f => f.IsDeposit).Sum(f => f.Amount), open, charged && open == 0, fees, waiver, infos?.GetValueOrDefault(a.Id),
+            a.ExistingConsumerId, a.ExistingConsumer?.AccountNo);
     }
 }

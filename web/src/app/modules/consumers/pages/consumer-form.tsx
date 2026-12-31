@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Form, Select, Spin } from "antd";
 import { EnvironmentOutlined } from "@ant-design/icons";
-import { useNavigate, useParams } from "@tanstack/react-router";
+import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { Button } from "@onepunch/ui/components/button/button";
 import { PermissionGate } from "@onepunch/ui/components/permission-gate/permission-gate";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -64,15 +64,22 @@ const valuesOf = (c: ConsumerDetail): FormValues => ({
   address: c.address, contactNo: c.contactNo, email: c.email, careOf: c.careOf, latitude: c.latitude, longitude: c.longitude, notes: c.notes, penaltyExempt: c.penaltyExempt, vatExempt: c.vatExempt, flatRateAmount: c.flatRateAmount,
 });
 
+/** What is the owner's carries over. The address, route and class are each connection's own. */
+const connectionOfValues = (c: ConsumerDetail): FormValues => ({ ...BLANK, name: c.name, contactNo: c.contactNo, email: c.email, careOf: c.careOf });
+
 export default function ConsumerForm() {
   const { id } = useParams({ strict: false }) as { id?: string };
-  const { data: existing, isLoading } = useConsumer(id);
-  if (id && isLoading) return <div className="flex h-64 items-center justify-center"><Spin /></div>;
+  // "Add another connection" on a consumer's page: a new account that starts from its owner's details.
+  const { connectionOf } = useSearch({ strict: false }) as { connectionOf?: string };
+  const ownerAccountId = id ? undefined : connectionOf;
+  const { data: existing, isLoading } = useConsumer(id ?? ownerAccountId);
+  if ((id || ownerAccountId) && isLoading) return <div className="flex h-64 items-center justify-center"><Spin /></div>;
   // Mounted only once the consumer is known, so the form starts from the saved values.
-  return <ConsumerFormBody key={existing?.id ?? "new"} consumer={id ? existing : undefined} />;
+  return <ConsumerFormBody key={existing?.id ?? "new"} consumer={id ? existing : undefined} ownerAccount={ownerAccountId ? existing : undefined} />;
 }
 
-function ConsumerFormBody({ consumer }: { consumer: ConsumerDetail | undefined }) {
+/** `ownerAccount`: an account of the same owner, which a new one is linked to and copies the name and contact from. */
+function ConsumerFormBody({ consumer, ownerAccount }: { consumer: ConsumerDetail | undefined; ownerAccount: ConsumerDetail | undefined }) {
   const navigate = useNavigate();
   const currency = useCurrency();
   const save = useSaveConsumer(consumer?.id);
@@ -85,7 +92,7 @@ function ConsumerFormBody({ consumer }: { consumer: ConsumerDetail | undefined }
   const { data: routes } = useRoutes(zoneId);
   const { control, handleSubmit, setValue, formState } = useForm<FormValues>({
     resolver: zodResolver(schema),
-    defaultValues: consumer ? valuesOf(consumer) : BLANK,
+    defaultValues: consumer ? valuesOf(consumer) : ownerAccount ? connectionOfValues(ownerAccount) : BLANK,
   });
 
   const [latitude, longitude] = useWatch({ control, name: ["latitude", "longitude"] });
@@ -138,6 +145,7 @@ function ConsumerFormBody({ consumer }: { consumer: ConsumerDetail | undefined }
             balanceDate: values.balanceDate ?? null,
           }
         : null,
+      connectionOfId: ownerAccount?.id ?? null,
     });
     await navigate({ to: "/consumers/$id", params: { id: result.id } });
   });
@@ -145,8 +153,12 @@ function ConsumerFormBody({ consumer }: { consumer: ConsumerDetail | undefined }
   return (
     <>
       <PageHeader title={consumer ? `Edit ${consumer.name}` : "New consumer"} subtitle={consumer ? `Account ${consumer.accountNo}` : undefined} />
+      {ownerAccount && (
+        <Alert type="info" showIcon className="mb-4!" message={`Another connection of ${ownerAccount.name}, linked to account ${ownerAccount.accountNo}`}
+          description="It gets its own account number, meter and bills. Enter the address of this connection." />
+      )}
       {noStructure && (
-        <Alert type="warning" showIcon className="mb-4" message="Add a barangay, zone and route under Structure first: every consumer belongs to a route." />
+        <Alert type="warning" showIcon className="mb-4!" message="Add a barangay, zone and route under Structure first: every consumer belongs to a route." />
       )}
       <Form layout="vertical" onFinish={() => void submit()}>
         <div ref={sections} className="flex flex-col gap-4">

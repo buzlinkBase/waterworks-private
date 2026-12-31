@@ -15,7 +15,7 @@ export const CASHIER_ARTICLES: HelpArticle[] = [
         heading: "Receive a payment",
         steps: [
           { text: "Open the Cashier counter and open your session with the opening float.", link: { label: "Cashier counter", to: "/cashiering/counter" } },
-          { text: "Find the consumer. Their open items are listed, oldest first." },
+          { text: "Find the consumer. Their open items are listed, oldest first. If you may view bills, click a bill to see its details." },
           { text: "Enter the amount received and how it was paid (cash, check, ...). If someone else pays, give the payor." },
           { text: "Confirm. The payment is applied to the oldest bill first and an official receipt is given." },
         ],
@@ -64,7 +64,7 @@ export const CASHIER_ARTICLES: HelpArticle[] = [
       },
       {
         heading: "Another payment app",
-        body: ["Add it under Master data, in the Payment apps tab. It then shows in the template's dropdown."],
+        body: ["Add it under Master data, in the Payment apps section. It then shows in the template's dropdown."],
       },
     ],
   },

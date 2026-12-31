@@ -111,7 +111,8 @@ public sealed partial class ConsumerImportService(IUnitOfWorkService uow, INumbe
         var meters = (await db.MeterAssignments.AsNoTracking().Where(a => ids.Contains(a.ConsumerId) && a.ToDate == null)
             .Select(a => new { a.Id, a.ConsumerId, a.Meter.MeterNo, a.InitialReading, a.FromDate, 
                 // A cut that was billed counts as a reading: its charge starts from this last reading.
-                HasReadings = db.Readings.Any(r => r.MeterAssignmentId == a.Id) || db.DisconnectionOrders.Any(o => o.MeterAssignmentId == a.Id && o.FinalReading != null) })
+                HasReadings = db.Readings.Any(r => r.MeterAssignmentId == a.Id) || db.DisconnectionOrders.Any(o => o.MeterAssignmentId == a.Id && o.FinalReading != null)
+                    || db.ConnectionTransfers.Any(t => t.ConsumerId == a.ConsumerId && t.LastUsage != null && t.MovedOn == a.FromDate) })
             .ToListAsync(token)).GroupBy(a => a.ConsumerId).ToDictionary(g => g.Key, g => g.First());
         var opened = (await db.LedgerEntries.AsNoTracking().Where(e => ids.Contains(e.ConsumerId) && e.Kind == LedgerEntryKind.Opening)
             .Select(e => e.ConsumerId).ToListAsync(token)).ToHashSet();

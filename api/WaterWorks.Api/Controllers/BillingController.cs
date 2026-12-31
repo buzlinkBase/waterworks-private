@@ -100,6 +100,12 @@ public class BillingController(IBillRunService runs, IBillSettingsService settin
     [HttpPut("bill-settings"), RequirePermission("waterworks:Location Settings:Edit")]
     public async Task<ActionResult<BillSettings>> SaveBillSettings(BillSettings request, CancellationToken token) => Ok(await settings.SaveAsync(request, token));
 
+    [HttpGet("catch-up-rules"), RequirePermission("waterworks:Location Settings:View")]
+    public async Task<ActionResult<CatchUpRulesDto>> GetCatchUpRules(CancellationToken token) => Ok(await settings.GetCatchUpAsync(token));
+
+    [HttpPut("catch-up-rules"), RequirePermission("waterworks:Location Settings:Edit")]
+    public async Task<ActionResult<CatchUpRulesDto>> SaveCatchUpRules(CatchUpRulesDto request, CancellationToken token) => Ok(await settings.SaveCatchUpAsync(request, token));
+
     // The location's name is the company's, carried in the token; its header and footer lines are Water Works settings.
     private async Task<BillDocumentOptions> OptionsAsync(CancellationToken token)
     {

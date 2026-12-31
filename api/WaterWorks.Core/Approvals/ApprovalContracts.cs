@@ -20,6 +20,7 @@ public static class ApprovalTypes
         new(ApprovalType.Discount, "Discount", "Discount", "/discounts", false, true, "You can't approve an enrollment you made. Ask someone else."),
         new(ApprovalType.Connection, "New connection", "Service Application", "/applications", true, true, "You can't approve an application you took. Ask someone else."),
         new(ApprovalType.Disconnection, "Disconnection", "Disconnection", "/disconnections", true, true, "You can't approve an order you listed yourself. Ask someone else."),
+        new(ApprovalType.Transfer, "Connection transfer", "Service Application", "/transfers", true, true, "You can't approve a transfer you took. Ask someone else."),
     ];
 
     public static ApprovalTypeInfo Of(ApprovalType type) => All.First(t => t.Type == type);

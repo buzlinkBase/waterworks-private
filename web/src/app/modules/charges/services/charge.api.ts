@@ -1,6 +1,6 @@
 import httpClient from "@onepunch/core/http/http-client";
 import { API_PREFIX, buildApiUrl } from "@/core/http/api-url.util";
-import type { ChargePresets, PresetRequest, DiscountType, DiscountTypeRequest, Penalty, PenaltyRequest, Preview, PreviewRequest, Surcharge, SurchargeRequest, Terminology } from "../models/charge.model";
+import type { ChargePresets, PresetRequest, DiscountType, DiscountTypeRequest, EarlyPayment, EarlyPaymentRequest, Penalty, PenaltyRequest, Preview, PreviewRequest, Surcharge, SurchargeRequest, Terminology } from "../models/charge.model";
 
 const url = (path: string) => buildApiUrl(API_PREFIX.waterworks ?? "", path);
 
@@ -8,6 +8,9 @@ export const chargeApi = {
   penalties: () => httpClient.getUnwrapped<Penalty[]>(url("penalties")),
   savePenalty: (id: string | undefined, body: PenaltyRequest) => id ? httpClient.putUnwrapped<Penalty>(url(`penalties/${id}`), body) : httpClient.postUnwrapped<Penalty>(url("penalties"), body),
   clonePenalty: (id: string) => httpClient.postUnwrapped<Penalty>(url(`penalties/${id}/clone`), {}),
+
+  earlyPayments: () => httpClient.getUnwrapped<EarlyPayment[]>(url("early-payments")),
+  saveEarlyPayment: (id: string | undefined, body: EarlyPaymentRequest) => id ? httpClient.putUnwrapped<EarlyPayment>(url(`early-payments/${id}`), body) : httpClient.postUnwrapped<EarlyPayment>(url("early-payments"), body),
 
   surcharges: () => httpClient.getUnwrapped<Surcharge[]>(url("surcharges")),
   saveSurcharge: (id: string | undefined, body: SurchargeRequest) => id ? httpClient.putUnwrapped<Surcharge>(url(`surcharges/${id}`), body) : httpClient.postUnwrapped<Surcharge>(url("surcharges"), body),

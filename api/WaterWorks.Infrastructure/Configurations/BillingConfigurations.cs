@@ -34,6 +34,8 @@ public class BillingPeriodConfig : IEntityTypeConfiguration<BillingPeriod>
     public void Configure(EntityTypeBuilder<BillingPeriod> b)
     {
         b.Ignore(x => x.Name);
+        b.Ignore(x => x.LeftUnbilled);
+        b.Property(x => x.UnbilledReason).HasMaxLength(500);
         b.Property(x => x.LockedBy).HasMaxLength(200);
         b.Property(x => x.UnlockedBy).HasMaxLength(200);
         b.Property(x => x.UnlockReason).HasMaxLength(500);
@@ -133,6 +135,17 @@ public class BillLineConfig : IEntityTypeConfiguration<BillLine>
         b.Property(x => x.Rate).HasPrecision(18, 4);
         b.Property(x => x.Amount).HasPrecision(18, 2);
         b.HasOne(x => x.Bill).WithMany(x => x.Lines).HasForeignKey(x => x.BillId).OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
+public class BillCoveredMonthConfig : IEntityTypeConfiguration<BillCoveredMonth>
+{
+    public void Configure(EntityTypeBuilder<BillCoveredMonth> b)
+    {
+        b.Property(x => x.Usage).HasPrecision(12, 3);
+        b.HasOne(x => x.Bill).WithMany(x => x.CoveredMonths).HasForeignKey(x => x.BillId).OnDelete(DeleteBehavior.Cascade);
+        b.HasOne(x => x.BillingPeriod).WithMany().HasForeignKey(x => x.BillingPeriodId).OnDelete(DeleteBehavior.Restrict);
+        b.HasIndex(x => new { x.TenantId, x.ConsumerId, x.BillingPeriodId });
     }
 }
 

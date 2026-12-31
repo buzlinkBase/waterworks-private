@@ -1,5 +1,5 @@
 import { formatDate, formatMoney } from "@/shared/utils/format";
-import type { DiscountTypeRequest, PenaltyRequest, SurchargeRequest, Terminology } from "../models/charge.model";
+import type { DiscountTypeRequest, EarlyPaymentRequest, PenaltyRequest, SurchargeRequest, Terminology } from "../models/charge.model";
 
 export const DEFAULT_TERMS: Terminology = { penalty: "Penalty", discount: "Discount", surcharge: "Surcharge" };
 
@@ -38,6 +38,19 @@ export function describePenalty(p: PenaltyRequest, currency: string, who?: strin
     p.capPercent ? `at most ${num(p.capPercent)}% of the bill in all` : null,
   ].filter(Boolean);
   return `A bill still unpaid ${when} is charged ${amount}, ${often}${limits.length ? `, ${limits.join(", ")}` : ""}. It is added to the consumer's next bill${who ? `, for ${who} consumers` : ""}.`;
+}
+
+/** How early a bill has to be paid. */
+export function leadText({ timing, lead }: Pick<EarlyPaymentRequest, "timing" | "lead">): string {
+  if (timing === "MonthsAhead") return `${lead} month${lead === 1 ? "" : "s"} or more ahead`;
+  return lead === 0 ? "By the due date" : `${days(lead)} or more before due`;
+}
+
+export function describeEarlyPayment(r: EarlyPaymentRequest, currency: string): string {
+  const amount = r.method === "Percent" ? `${num(r.value)}% of its water charge after discounts` : formatMoney(r.value, currency);
+  const when = r.timing === "MonthsAhead" ? `at least ${r.lead} month${r.lead === 1 ? "" : "s"} before its due date, from money paid in advance,`
+    : r.lead === 0 ? "by its due date" : `at least ${days(r.lead)} before its due date`;
+  return `A bill paid in full ${when} takes ${amount}${r.maxAmount ? `, at most ${formatMoney(r.maxAmount, currency)},` : ""} off the consumer's next bill. Older unpaid bills have to be paid too.`;
 }
 
 export function describeSurcharge(s: SurchargeRequest, currency: string, who?: string | null): string {

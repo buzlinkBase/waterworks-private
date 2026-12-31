@@ -25,11 +25,17 @@ export function useSaveMeter() {
   });
 }
 
+/** What taking the meter off would charge. Asked fresh each time: a new reading or bill changes it. */
+export const useRemoveMeterPreview = (assignmentId: string | null, on: string | null, reading: number | null, enabled: boolean) =>
+  useQuery({ queryKey: [...METER_QUERY_KEY, "remove-preview", assignmentId, on, reading], queryFn: () => meterApi.removePreview(assignmentId!, on, reading), enabled: enabled && !!assignmentId, retry: false, staleTime: 0, gcTime: 0 });
+
 export function useRemoveMeter() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ assignmentId, body }: { assignmentId: string; body: RemoveMeterRequest }) => meterApi.remove(assignmentId, body),
     onSuccess: () => {
+      // Readings no bill had used yet are settled by the charge.
+      void queryClient.invalidateQueries({ queryKey: ["waterworks", "readings"] });
       void queryClient.invalidateQueries({ queryKey: METER_QUERY_KEY });
       void queryClient.invalidateQueries({ queryKey: ["waterworks", "consumers"] });
     },

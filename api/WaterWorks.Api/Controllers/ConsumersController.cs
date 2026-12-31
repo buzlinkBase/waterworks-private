@@ -45,6 +45,16 @@ public class ConsumersController(IConsumerService consumers, IMeterService meter
     public async Task<ActionResult<ConsumerDetail>> OpeningBalance(Guid id, OpeningBalanceRequest request, CancellationToken token) =>
         Ok(Scrub(await consumers.AddOpeningBalanceAsync(id, request, token)));
 
+    /// <summary>Links another account as a connection of the same owner. It changes no bill, balance or meter.</summary>
+    [HttpPost("{id:guid}/connections"), RequirePermission("waterworks:Consumer:Edit")]
+    public async Task<ActionResult<ConsumerDetail>> LinkConnection(Guid id, LinkConnectionRequest request, CancellationToken token) =>
+        Ok(Scrub(await consumers.LinkConnectionAsync(id, request.ConsumerId, token)));
+
+    /// <summary>Takes this account out of its owner's connections.</summary>
+    [HttpDelete("{id:guid}/connections"), RequirePermission("waterworks:Consumer:Edit")]
+    public async Task<ActionResult<ConsumerDetail>> UnlinkConnection(Guid id, CancellationToken token) =>
+        Ok(Scrub(await consumers.UnlinkConnectionAsync(id, token)));
+
     [HttpPost("{id:guid}/meter"), RequirePermission("waterworks:Meter:Edit")]
     public async Task<ActionResult<ConsumerDetail>> AssignMeter(Guid id, AssignMeterRequest request, CancellationToken token)
     {
@@ -59,9 +69,10 @@ public class ConsumersController(IConsumerService consumers, IMeterService meter
             User.HasAnyPermission("waterworks:Cashiering:View"), User.HasAnyPermission("waterworks:Adjustment:View"), User.HasAnyPermission("waterworks:Discount:View"),
             User.HasAnyPermission("waterworks:Service Application:View"), User.HasAnyPermission("waterworks:Disconnection:View")), token));
 
-    /// <summary>What closing the account would do: the balance, the deposit held and applied, the refund, and what blocks it.</summary>
+    /// <summary>What closing the account would do: the balance, the last usage up to the reading, the deposit held and applied, the refund, and what blocks it.</summary>
     [HttpGet("{id:guid}/closure-preview"), RequirePermission("waterworks:Consumer:Close")]
-    public async Task<ActionResult<ClosurePreview>> ClosurePreview(Guid id, CancellationToken token) => Ok(await closures.PreviewAsync(id, token));
+    public async Task<ActionResult<ClosurePreview>> ClosurePreview(Guid id, [FromQuery] DateOnly? on, [FromQuery] decimal? reading, CancellationToken token) =>
+        Ok(await closures.PreviewAsync(id, token, on, reading));
 
     [HttpPost("{id:guid}/close"), RequirePermission("waterworks:Consumer:Close")]
     public async Task<ActionResult<ClosureDto>> Close(Guid id, CloseAccountRequest request, CancellationToken token) => Ok(await closures.CloseAsync(id, request, token));
@@ -71,5 +82,8 @@ public class ConsumersController(IConsumerService consumers, IMeterService meter
 
     // Create and update return the full view; take the money out when the caller may not see it.
     private ConsumerDetail Scrub(ConsumerDetail detail) =>
-        User.HasAnyPermission(LedgerView) ? detail : detail with { Balance = null, Ledger = null };
+        User.HasAnyPermission(LedgerView) ? detail : detail with
+        {
+            Balance = null, Ledger = null, Connections = detail.Connections?.Select(c => c with { Balance = null }).ToList(),
+        };
 }

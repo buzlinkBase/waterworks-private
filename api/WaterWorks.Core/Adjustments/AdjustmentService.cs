@@ -16,6 +16,9 @@ public interface IAdjustmentService
     Task<IReadOnlyList<BillOption>> GetBillsAsync(Guid consumerId, CancellationToken token);
     Task<AdjustmentDto> RequestAsync(AdjustmentRequest request, CancellationToken token);
 
+    /// <summary>The same checked request, not saved here: a dispute links itself to the memo and saves both together.</summary>
+    Task<Adjustment> StartRequestAsync(AdjustmentRequest request, CancellationToken token);
+
     /// <summary>
     /// A credit memo waiving a new connection's open fees, asked for from the application. Not saved here: the
     /// application service links its fees to the memo and saves both together.
@@ -77,6 +80,13 @@ public sealed class AdjustmentService(IUnitOfWorkService uow, INumberSeriesServi
 
     public async Task<AdjustmentDto> RequestAsync(AdjustmentRequest request, CancellationToken token)
     {
+        var adjustment = await StartRequestAsync(request, token);
+        await uow.CommitChangesAsync("", token);
+        return await GetAsync(adjustment.Id, token);
+    }
+
+    public async Task<Adjustment> StartRequestAsync(AdjustmentRequest request, CancellationToken token)
+    {
         if (request.Category == AdjustmentCategory.ConnectionFeeWaiver)
             throw new RuleException("A connection fee waiver is asked for from the application, under New connections.");
         var userId = user.UserId ?? throw new RuleException("Sign in to request an adjustment.");
@@ -96,9 +106,7 @@ public sealed class AdjustmentService(IUnitOfWorkService uow, INumberSeriesServi
             }
         }
 
-        var adjustment = await StartAsync(consumer.Id, request.BillId, request.Kind, request.Category, request.Amount, reason, userId, token);
-        await uow.CommitChangesAsync("", token);
-        return await GetAsync(adjustment.Id, token);
+        return await StartAsync(consumer.Id, request.BillId, request.Kind, request.Category, request.Amount, reason, userId, token);
     }
 
     public async Task<Adjustment> StartConnectionFeeWaiverAsync(Guid consumerId, decimal amount, string reason, CancellationToken token)
@@ -170,6 +178,7 @@ public sealed class AdjustmentService(IUnitOfWorkService uow, INumberSeriesServi
         };
         db.LedgerEntries.Add(entry);
         a.LedgerEntryId = entry.Id;
+        await SettleDisputeAsync(a, token);
 
         try { await uow.CommitChangesAsync("", token); }
         catch (DbUpdateConcurrencyException) { throw new RuleException(NumberSeriesService.ConcurrencyMessage); }
@@ -201,6 +210,17 @@ public sealed class AdjustmentService(IUnitOfWorkService uow, INumberSeriesServi
     }
 
     // ── Helpers ────────────────────────────────────────────────────────────────────────────────────
+
+    /// <summary>A memo asked for from a dispute settles it once approved; saved with the memo, so one never happens without the other.</summary>
+    private async Task SettleDisputeAsync(Adjustment a, CancellationToken token)
+    {
+        var dispute = await db.BillDisputes.FirstOrDefaultAsync(d => d.AdjustmentId == a.Id && d.DisputeState == DisputeStatus.Open, token);
+        if (dispute is null) return;
+        dispute.DisputeState = DisputeStatus.Resolved;
+        dispute.Outcome = a.Reason;
+        dispute.ClosedBy = a.DecidedBy;
+        dispute.ClosedAt = a.DecidedAt;
+    }
 
     private async Task<Dictionary<Guid, decimal>> CreditedAsync(List<Guid> billIds, bool includePending, CancellationToken token) =>
         (await db.Adjustments.AsNoTracking()

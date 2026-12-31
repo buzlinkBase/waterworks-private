@@ -9,6 +9,7 @@ public enum ApprovalType
     Discount = 1,
     Connection = 2,
     Disconnection = 3,
+    Transfer = 4,
 }
 
 public enum ApproverKind

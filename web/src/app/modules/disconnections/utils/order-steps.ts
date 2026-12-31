@@ -18,7 +18,8 @@ export function orderSteps(o: Order, currency: string): OrderStep[] {
   if (o.reasonKind !== "AlreadyDisconnected") {
     steps.push({
       key: "made", title: "Work order made", status: "finish",
-      lines: lines(`${formatDate(o.requestedAt)} by ${o.requestedBy}`, o.reason + (o.amountDue > 0 ? `: ${formatMoney(o.amountDue, currency)} overdue` : ""), o.notes),
+      lines: lines(`${formatDate(o.requestedAt)} by ${o.requestedBy}`, o.reason + (o.amountDue > 0 ? `: ${formatMoney(o.amountDue, currency)} overdue` : ""),
+        o.appliedBy && `Applied for by ${o.appliedBy}`, o.wantedOn && `To be cut on or after ${formatDate(o.wantedOn)}`, o.notes),
     });
     if (ended) {
       steps.push({ key: "ended", title: o.status, status: "error", lines: lines(o.decidedBy && `${formatDate(o.decidedAt)} by ${o.decidedBy}`, o.decisionReason) });

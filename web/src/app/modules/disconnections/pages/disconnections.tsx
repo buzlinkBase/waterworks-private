@@ -7,8 +7,9 @@ import { SettingsLink } from "@/app/modules/settings/components/settings-link";
 import { PageHeader } from "@/shared/components/page-header";
 import { useCurrency } from "@/shared/hooks/use-currency";
 import { formatDate, formatMoney } from "@/shared/utils/format";
-import { PrinterOutlined, UnorderedListOutlined } from "@ant-design/icons";
+import { FileAddOutlined, FileTextOutlined, PrinterOutlined, UnorderedListOutlined } from "@ant-design/icons";
 import { openFile } from "@/shared/utils/open-file";
+import { DisconnectionApplicationModal } from "../components/disconnection-application-modal";
 import { OrderActions } from "../components/order-actions";
 import { OrderDrawer } from "../components/order-drawer";
 import { disconnectionApi } from "../services/disconnection.api";
@@ -22,6 +23,7 @@ const STATUS_COLOR: Record<OrderStatus, string> = {
 
 export default function Disconnections() {
   const navigate = useNavigate();
+  const [applying, setApplying] = useState(false);
   return (
     <>
       <PageHeader title="Disconnection orders"
@@ -29,10 +31,12 @@ export default function Disconnections() {
           <>
             <PermissionGate permission="waterworks:Disconnection:Request"><Button icon={<UnorderedListOutlined />} onClick={() => void navigate({ to: "/disconnections/due" })}>For disconnection</Button></PermissionGate>
             <SettingsLink section="disconnection" />
+            <PermissionGate permission="waterworks:Disconnection:Request"><Button type="primary" icon={<FileAddOutlined />} onClick={() => setApplying(true)}>New application</Button></PermissionGate>
           </>
         }
-        subtitle="Have the order approved, cut the service, and reconnect once everything owed is paid. To disconnect for another reason, open the consumer's page." />
+        subtitle="Have the order approved, cut the service, and reconnect once everything owed is paid. When a consumer asks to be disconnected, take a new application." />
       <Orders />
+      <DisconnectionApplicationModal open={applying} onClose={() => setApplying(false)} />
     </>
   );
 }
@@ -51,6 +55,7 @@ function Orders() {
         <Select allowClear placeholder="Any status" className="w-44" value={status} onChange={(v) => { setStatus(v); setPage(1); }}
           options={[{ value: "Open", label: "In progress" }, ...(["Pending", "Approved", "Disconnected", "Reconnecting", "Reconnected", "Rejected", "Cancelled"] as const).map((s) => ({ value: s, label: s }))]} />
         <Button icon={<PrinterOutlined />} onClick={() => void openFile(disconnectionApi.crewSheetPdf)}>Print crew sheet</Button>
+        <Button icon={<FileTextOutlined />} onClick={() => void openFile(disconnectionApi.blankApplicationPdf)}>Print blank application</Button>
       </div>
       <FitTable<Order> rowKey="id" loading={isLoading} dataSource={data?.items ?? []}
         pagination={{ current: page, pageSize: 25, total: data?.total ?? 0, onChange: setPage, showSizeChanger: false, hideOnSinglePage: true }}

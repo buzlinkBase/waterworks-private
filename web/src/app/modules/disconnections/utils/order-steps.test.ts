@@ -6,7 +6,7 @@ const order = (o: Partial<Order>): Order => ({
   id: "1", orderNumber: "WO-000001", consumerId: "c", accountNo: "000001", consumerName: "Ana", address: null, status: "Pending", reason: "Unpaid bills", reasonKind: "UnpaidBills",
   amountDue: 378, overdueBills: 1, notes: null, requestedBy: "Clerk", requestedAt: "2026-12-18", isMine: true, approval: null, decidedBy: null, decidedAt: null, decisionReason: null,
   disconnectedOn: null, disconnectedBy: null, finalReading: null, reconnectionFee: 0, reconnectedOn: null, reconnectedBy: null, balance: 378, consumerState: "Active", overdueNow: 378,
-  unreadableReason: null, finalUsage: 0, finalCharge: 0, finalChargeDetail: null, reconnectionRequestedBy: null, reconnectionRequestedAt: null, visits: [], ...o,
+  unreadableReason: null, finalUsage: 0, finalCharge: 0, finalChargeDetail: null, reconnectionRequestedBy: null, reconnectionRequestedAt: null, visits: [], appliedBy: null, wantedOn: null, ...o,
 });
 const now = (o: Partial<Order>) => orderSteps(order(o), "PHP").find((s) => s.status === "process")?.key;
 

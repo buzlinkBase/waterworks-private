@@ -1,37 +1,47 @@
-export interface MonthPoint { month: string; billed: number; collected: number; consumption: number; efficiency: number | null }
-export interface BreakdownItem { name: string; amount: number; consumption: number; bills: number }
-export interface BucketItem { label: string; amount: number }
-export interface DelinquentItem { consumerId: string; accountNo: string; name: string; route: string; total: number; oldest: number }
+/** The Analytics pages, as the API names them (`analytics/{area}`). */
+export type AnalyticsArea = "billing" | "collections" | "receivables" | "water" | "service" | "corrections" | "approvals";
+export type AnalyticsUnit = "Count" | "Percent" | "Days" | "Currency" | "Volume";
+
+/** Dates are inclusive, YYYY-MM-DD. */
+export interface AnalyticsFilter { from: string; to: string; zoneId?: string; classificationId?: string }
+
+/** Which figure to open: a headline or series, or a breakdown with one of its rows. */
+export interface AnalyticsDrill { figure: string; key?: string; month?: string }
+
+export interface AnalyticsKpi {
+  key: string; label: string;
+  /** Null when there is nothing to work it out from. */
+  value: number | null;
+  /** The equally long period just before; null when there is none. */
+  previous: number | null;
+  unit: AnalyticsUnit;
+  /** How things stand today, whatever period was chosen. */
+  isNow: boolean;
+}
+/** A series of the charts, or a column of a breakdown. */
+export interface AnalyticsColumn { key: string; label: string; unit: AnalyticsUnit }
+/** One month ("2026-12"). A series with nothing to work it out from is left out. */
+export interface AnalyticsPoint { period: string; values: Record<string, number> }
+export interface AnalyticsRow { key: string; label: string; values: Record<string, number> }
+export interface AnalyticsBreakdown { key: string; title: string; columns: AnalyticsColumn[]; rows: AnalyticsRow[] }
+export interface AnalyticsResult {
+  from: string; to: string; kpis: AnalyticsKpi[]; seriesDefinitions: AnalyticsColumn[]; series: AnalyticsPoint[]; breakdowns: AnalyticsBreakdown[];
+}
+
+/** One bill, payment, order or consumer behind a figure. */
+export interface AnalyticsRecord {
+  kind: string; id: string;
+  /** Whose page it opens. Null when it is about no consumer yet. */
+  consumerId: string | null;
+  number: string; date: string | null; description: string; state: string | null;
+  /** What it adds to the figure. Null when the figure is not a sum. */
+  amount: number | null;
+  note: string | null;
+}
+/** `records` holds the first 500; the totals count them all. `unit` is what the amounts are. */
+export interface AnalyticsRecords { records: AnalyticsRecord[]; total: number; totalAmount: number | null; unit: AnalyticsUnit }
+
 export interface ConsumerCounts { active: number; disconnected: number; closed: number; applicants: number }
-
-export interface Analytics {
-  from: string; to: string;
-  months: MonthPoint[];
-  billed: number; collected: number; consumption: number; efficiency: number | null;
-  byClassification: BreakdownItem[]; byZone: BreakdownItem[]; byChannel: BreakdownItem[];
-  arrears: BucketItem[]; arrearsTotal: number;
-  topDelinquent: DelinquentItem[];
-  consumers: ConsumerCounts;
-  billCount: number; averageBill: number; averageUse: number; payers: number; paymentCount: number; averagePayment: number;
-  previous: PreviousTotals | null;
-}
-
-export interface PreviousTotals { from: string; to: string; billed: number; collected: number; consumption: number; efficiency: number | null }
-export interface CountItem { name: string; count: number }
-export interface ZoneItem { zoneId: string; zone: string; barangay: string; active: number; billed: number; collected: number; efficiency: number | null; consumption: number; owed: number }
-
-export interface AnalyticsDetails {
-  onTime: { month: string; due: number; onTime: number; percent: number | null }[];
-  billsDue: number; billsOnTime: number; onTimePercent: number | null;
-  makeup: BucketItem[]; discountsGiven: number;
-  zones: ZoneItem[];
-  arrearsByRoute: BucketItem[];
-  useBands: CountItem[];
-  readings: { month: string; read: number; unread: number; percent: number | null }[];
-  unreadReasons: CountItem[]; readingFlags: CountItem[];
-  service: { month: string; newConnections: number; disconnected: number; reconnected: number }[];
-}
-
 export interface DashboardZone { name: string; metered: number; read: number }
 export interface DashboardPeriod { name: string; metered: number; read: number; readPercent: number; draftBills: number; postedBills: number; zones: DashboardZone[] }
 export interface RecentPayment { receiptNumber: string; consumer: string; channel: string; date: string; amount: number }
@@ -44,5 +54,3 @@ export interface Dashboard {
   pendingApprovals: number; openDisputes: number; pendingMemos: number;
   recentPayments: RecentPayment[];
 }
-
-export const REPORTS_VIEW_PERMISSION = "waterworks:Water Reports:View";

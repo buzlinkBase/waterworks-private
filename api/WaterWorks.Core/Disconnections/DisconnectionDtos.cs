@@ -2,10 +2,12 @@ namespace WaterWorks.Core.Disconnections;
 
 /// <param name="NoticeDays">Days after a bill's disconnection date before the consumer may be listed (the notice period).</param>
 /// <param name="NoDisconnectDays">Weekdays (Sat, Sun) and dates (2026-12-25) on which service is not cut, comma separated.</param>
-public sealed record DisconnectionRulesDto(decimal MinAmount, decimal ReconnectionFee, int NoticeDays = 0, string? NoDisconnectDays = null);
+/// <param name="PromiseDays">How many days ahead a promise to pay can be.</param>
+public sealed record DisconnectionRulesDto(
+    decimal MinAmount, decimal ReconnectionFee, int NoticeDays = 0, string? NoDisconnectDays = null, int PromiseDays = PaymentPromiseService.DefaultDaysAhead);
 
-/// <summary>A consumer past a bill's disconnection date with that bill still unpaid: someone who can be put on the list.</summary>
-public sealed record CandidateDto(Guid ConsumerId, string AccountNo, string Name, string? Address, string RouteName, int OverdueBills, decimal AmountDue, DateOnly OldestDisconnectionDate, int DaysPast, decimal Balance);
+/// <summary>A consumer past a bill's disconnection date with that bill still unpaid: someone who can be put on the list. <see cref="BrokenPromise"/>: the last day they promised to pay by, when they did not.</summary>
+public sealed record CandidateDto(Guid ConsumerId, string AccountNo, string Name, string? Address, string RouteName, int OverdueBills, decimal AmountDue, DateOnly OldestDisconnectionDate, int DaysPast, decimal Balance, DateOnly? BrokenPromise = null);
 
 /// <summary>An unpaid bill on a disconnection notice.</summary>
 public sealed record NoticeBill(string BillNumber, string Period, DateOnly DueDate, decimal Open);
@@ -17,6 +19,11 @@ public sealed record NoticesRequest(IReadOnlyList<Guid>? ConsumerIds);
 
 /// <summary>One stop of the crew. <see cref="Paid"/>: what was overdue has been paid since, so the service stays on.</summary>
 public sealed record CrewStop(string OrderNumber, string AccountNo, string Name, string? Address, string? ContactNo, string ZoneName, string RouteName, string? MeterNo, decimal? LastReading, string Reason, decimal? Overdue, bool Paid, string? Notes);
+
+/// <summary>What is printed on the application a consumer signs. <see cref="Reason"/>: in their words, without "Consumer's request". <see cref="Balance"/>: owed now. The note for the crew is left out.</summary>
+public sealed record ApplicationForm(
+    string OrderNumber, DateOnly AppliedOn, string Name, string AccountNo, string? Address, string? ContactNo, string? MeterNo,
+    string? Reason, DateOnly? WantedOn, string? AppliedBy, decimal Balance, string ReceivedBy, string? ApprovedBy);
 
 public sealed record CreateOrdersRequest(IReadOnlyList<Guid>? ConsumerIds, string? Notes);
 
@@ -30,7 +37,8 @@ public sealed record OrderDto(
     /// <summary>What is overdue now, while an order for unpaid bills waits to be carried out; 0 when it was paid. Null otherwise.</summary>
     decimal? OverdueNow = null,
     string? UnreadableReason = null, decimal FinalUsage = 0, decimal FinalCharge = 0, string? FinalChargeDetail = null,
-    string? ReconnectionRequestedBy = null, DateTime? ReconnectionRequestedAt = null, IReadOnlyList<VisitDto>? Visits = null);
+    string? ReconnectionRequestedBy = null, DateTime? ReconnectionRequestedAt = null, IReadOnlyList<VisitDto>? Visits = null,
+    string? AppliedBy = null, DateOnly? WantedOn = null);
 
 /// <summary>A visit that did not end in a cut. Result: NobodyHome, NoAccess, Paid, Other.</summary>
 public sealed record VisitDto(Guid Id, DateOnly On, string Result, string? Note, string RecordedBy);
@@ -42,7 +50,11 @@ public sealed record DecisionRequest(string? Reason);
 public sealed record DisconnectRequest(DateOnly? On, decimal? FinalReading, string? UnreadableReason = null);
 
 /// <summary>An order for one consumer, for any reason: UnpaidBills, ConsumerRequest or Violation.</summary>
-public sealed record ConsumerOrderRequest(WaterWorks.Domain.Entities.DisconnectionReason Reason, string? Notes);
+/// <param name="Detail">A consumer's request: why, in a few words (moving out, repairs). It is shown to whoever approves it.</param>
+/// <param name="AppliedBy">A consumer's request: who applied.</param>
+/// <param name="WantedOn">A consumer's request: the first day the service may be cut. Null: as soon as it is approved.</param>
+public sealed record ConsumerOrderRequest(
+    WaterWorks.Domain.Entities.DisconnectionReason Reason, string? Notes, string? Detail = null, string? AppliedBy = null, DateOnly? WantedOn = null);
 
 public sealed record VisitRequest(DateOnly? On, WaterWorks.Domain.Entities.VisitResult Result, string? Note);
 

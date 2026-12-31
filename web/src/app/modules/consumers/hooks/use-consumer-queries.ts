@@ -10,6 +10,12 @@ export const useConsumers = (query: ConsumerQuery, options?: { enabled?: boolean
 export const useConsumer = (id: string | undefined) =>
   useQuery({ queryKey: [...CONSUMER_QUERY_KEY, "detail", id], queryFn: () => consumerApi.get(id!), enabled: !!id });
 
+/** Loads one consumer when it is chosen, to copy its details into a form. */
+export function useLoadConsumer() {
+  const queryClient = useQueryClient();
+  return (id: string) => queryClient.fetchQuery({ queryKey: [...CONSUMER_QUERY_KEY, "detail", id], queryFn: () => consumerApi.get(id) });
+}
+
 export function useSaveConsumer(id?: string) {
   const queryClient = useQueryClient();
   return useMutation({
@@ -26,6 +32,8 @@ function useConsumerAction<TBody>(run: (id: string, body: TBody) => Promise<unkn
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: CONSUMER_QUERY_KEY });
       void queryClient.invalidateQueries({ queryKey: ["waterworks", "meters"] });
+      // Closing settles the readings no bill had used yet.
+      void queryClient.invalidateQueries({ queryKey: ["waterworks", "readings"] });
     },
   });
 }
@@ -33,8 +41,12 @@ function useConsumerAction<TBody>(run: (id: string, body: TBody) => Promise<unkn
 export const useAddOpeningBalance = () => useConsumerAction<OpeningBalanceRequest>(consumerApi.openingBalance);
 export const useAssignMeter = () => useConsumerAction<AssignMeterRequest>(consumerApi.assignMeter);
 
-export const useClosurePreview = (id: string | undefined, enabled: boolean) =>
-  useQuery({ queryKey: [...CONSUMER_QUERY_KEY, "closure-preview", id], queryFn: () => consumerApi.closurePreview(id!), enabled: !!id && enabled, gcTime: 0 });
+export const useLinkConnection = () => useConsumerAction<string>(consumerApi.linkConnection);
+export const useUnlinkConnection = () => useConsumerAction<void>(consumerApi.unlinkConnection);
+
+/** Asked fresh each time: a payment, a bill or a reading changes it. */
+export const useClosurePreview = (id: string | undefined, on: string | null, reading: number | null, enabled: boolean) =>
+  useQuery({ queryKey: [...CONSUMER_QUERY_KEY, "closure-preview", id, on, reading], queryFn: () => consumerApi.closurePreview(id!, on, reading), enabled: !!id && enabled, retry: false, staleTime: 0, gcTime: 0 });
 
 export const useClosure = (id: string | undefined, enabled: boolean) =>
   useQuery({ queryKey: [...CONSUMER_QUERY_KEY, "closure", id], queryFn: () => consumerApi.closure(id!), enabled: !!id && enabled });

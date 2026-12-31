@@ -44,6 +44,15 @@ public class MeterAssignment : BaseEntity
     public DateOnly? ToDate { get; set; }
     public decimal InitialReading { get; set; }
     public decimal? FinalReading { get; set; }
+
+    /// <summary>Why it could not be read when it was taken off. <see cref="FinalReading"/> is then the last reading known.</summary>
+    public string? UnreadableReason { get; set; }
+
+    /// <summary>The usage since the last bill, charged when the meter was taken off, by itself or because the account closed. Null while it is on, or when a transfer ended the assignment.</summary>
+    public decimal? LastUsage { get; set; }
+    public decimal? LastCharge { get; set; }
+    public string? LastChargeDetail { get; set; }
+    public Guid? LastChargeEntryId { get; set; }
 }
 
 /// <summary>

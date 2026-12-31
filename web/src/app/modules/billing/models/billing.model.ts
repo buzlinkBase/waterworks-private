@@ -14,16 +14,17 @@ export interface BoardZoneRow {
 export interface RunSummary {
   id: string; periodId: string; periodName: string; scope: BillRunScope; scopeId: string | null; scopeName: string;
   generatedAt: string; status: RunStatus; drafts: number; posted: number; released: number; exceptions: number;
-  totalCharges: number; totalDue: number;
+  /** `advanceLeft`: what consumers still hold in advance after these bills. It never lowers `totalDue`. */
+  totalCharges: number; totalDue: number; advanceLeft: number;
 }
 
 export interface BillListItem {
   id: string; billNumber: string | null; consumerId: string; accountNo: string; consumerName: string; zoneName: string; routeName: string;
   previousReading: number; currentReading: number; consumption: number;
-  currentCharges: number; previousBalance: number; totalDue: number; state: BillState; warnings: string[];
+  currentCharges: number; previousBalance: number; totalDue: number; advanceLeft: number; state: BillState; warnings: string[];
 }
 
-export interface BillLine { kind: "Water" | "PreviousBalance" | "Discount" | "Penalty" | "Surcharge" | "ConsumerCharge"; description: string; quantity: number; rate: number; amount: number }
+export interface BillLine { kind: "Water" | "PreviousBalance" | "Discount" | "Penalty" | "Surcharge" | "ConsumerCharge" | "EarlyPayment"; description: string; quantity: number; rate: number; amount: number }
 
 export interface PreviousBill { billDate: string; dueDate: string; periodFrom: string; periodTo: string; previousReading: number; currentReading: number; consumption: number }
 
@@ -33,10 +34,16 @@ export interface BillDetail {
   previousReading: number; currentReading: number; consumption: number; readOn: string | null; rateSetName: string;
   billDate: string; dueDate: string; penaltyDate: string; disconnectionDate: string;
   currentCharges: number; previousBalance: number; totalDue: number; warnings: string[]; lines: BillLine[];
-  periodFrom: string; periodTo: string; previous: PreviousBill | null;
+  /** What is held in advance after this bill, and what is left to pay (never below zero). */
+  advanceLeft: number; amountToPay: number;
+  periodFrom: string; periodTo: string; previous: PreviousBill | null; coveredMonths: CoveredMonth[] | null;
 }
 
-export interface BillException { consumerId: string; accountNo: string; consumerName: string; routeName: string; kind: string; message: string }
+export interface BillException { consumerId: string; accountNo: string; consumerName: string; routeName: string; kind: string; message: string; /** The later month whose bill caught up on this one. */ billedWith: string | null }
+/** An earlier month a bill also charges, because it was never billed. `read`: it had its own reading. */
+export interface CoveredMonth { name: string; usage: number; read: boolean }
+/** What happens to a month a consumer was not billed for. */
+export interface CatchUpRules { enabled: boolean; pricing: "ByMonth" | "Together" }
 export interface PostResult { posted: number; totalCharges: number; totalDue: number }
 export interface ReleaseResult { released: number }
 /** `kept`: bills something was already done on (paid, corrected, contested), so they stay. */

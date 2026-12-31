@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using WaterWorks.Core.Common;
+using WaterWorks.Core.Disconnections;
 using WaterWorks.Core.Readings;
 using WaterWorks.Domain.Entities;
 using WaterWorks.Infrastructure;
@@ -11,7 +12,10 @@ public interface IMeterService
     Task<PagedResult<MeterListItem>> SearchAsync(MeterQuery query, CancellationToken token);
     Task<MeterListItem> SaveAsync(Guid? id, MeterRequest request, CancellationToken token);
     Task AssignAsync(Guid consumerId, AssignMeterRequest request, CancellationToken token);
+
+    /// <summary>Takes the meter off and charges the usage since the last bill. No later bill could: the next meter counts from its own reading.</summary>
     Task UnassignAsync(Guid assignmentId, UnassignMeterRequest request, CancellationToken token);
+    Task<TakeOffPreview> PreviewUnassignAsync(Guid assignmentId, DateOnly? on, decimal? reading, CancellationToken token);
     Task<MeterListItem> SetConditionAsync(Guid id, MeterConditionRequest request, CancellationToken token);
     Task<IReadOnlyList<MeterConditionItem>> HistoryAsync(Guid id, CancellationToken token);
 }
@@ -132,11 +136,60 @@ public sealed class MeterService(IUnitOfWorkService uow, ICurrentUser user, Time
         var assignment = await db.MeterAssignments.Include(a => a.Meter).Include(a => a.Consumer).FirstOrDefaultAsync(a => a.Id == assignmentId, token) ?? throw new NotFoundException("The meter assignment");
         if (assignment.ToDate is not null) throw new RuleException("This meter was already removed.");
         if (request.ToDate < assignment.FromDate) throw new RuleException("The removal date can't be before the installation date.");
+        if (request.ToDate > LocalClock.Today(clock)) throw new RuleException("The removal can't be dated in the future.");
+        if (await db.BillingPeriods.AnyAsync(p => p.IsLocked && p.Year == request.ToDate.Year && p.Month == request.ToDate.Month, token))
+            throw new RuleException($"{request.ToDate.ToString("MMMM yyyy", System.Globalization.CultureInfo.InvariantCulture)} is locked, so the removal can't be dated in it.");
         if (request.FinalReading is { } final && final < assignment.InitialReading) throw new RuleException("The final reading can't be below the initial reading.");
 
-        assignment.ToDate = request.ToDate;
         assignment.FinalReading = request.FinalReading;
+        await SettleUsageAsync(db, user, clock, assignment, request.ToDate, request.FinalReading, request.UnreadableReason, token);
+        assignment.ToDate = request.ToDate;
         TakeOff(db, user, clock, assignment, request.Defective);
-        await uow.CommitChangesAsync("", token);
+        try { await uow.CommitChangesAsync("", token); }
+        catch (DbUpdateConcurrencyException) { throw new RuleException("Someone else just took this meter off. Reload the page."); }
     }
+
+    /// <summary>
+    /// Charges what was used since the last bill, in place of the readings no bill has used yet. A meter that can't be read
+    /// is settled at the last reading known, since it won't be read again here. Returns the amount; the caller saves.
+    /// </summary>
+    internal static async Task<decimal> SettleUsageAsync(WaterWorksContext db, ICurrentUser user, TimeProvider clock, MeterAssignment assignment, DateOnly on, decimal? reading, string? unreadableReason, CancellationToken token)
+    {
+        var consumer = assignment.Consumer;
+        var charge = await FinalCharge.WorkOutAsync(db, consumer, on, reading, token);
+        if (!charge.NeedsReading) return 0m; // a flat rate: nothing is billed by reading
+        if (reading is null)
+        {
+            assignment.UnreadableReason = Text.Optional(unreadableReason, "The reason", 200) ?? throw new RuleException("Enter the meter reading, or say why the meter could not be read.");
+            assignment.FinalReading = charge.LastReading;
+            charge = await FinalCharge.WorkOutAsync(db, consumer, on, charge.LastReading, token);
+        }
+
+        assignment.LastUsage = charge.Usage; assignment.LastCharge = charge.Amount;
+        assignment.LastChargeDetail = charge.Detail is { Length: > 2000 } d ? d[..2000] : charge.Detail;
+        var meterNo = assignment.Meter.MeterNo;
+        if (charge.Amount > 0)
+        {
+            var entry = new LedgerEntry
+            {
+                Id = Guid.CreateVersion7(), ConsumerId = consumer.Id, EntryDate = on, Kind = LedgerEntryKind.Bill, Reference = $"Meter {meterNo}", Debit = charge.Amount,
+                Description = $"Last usage of meter {meterNo}, {charge.From:0.###} to {assignment.FinalReading:0.###} ({charge.Usage:0.###} m³)",
+            };
+            db.LedgerEntries.Add(entry);
+            assignment.LastChargeEntryId = entry.Id;
+        }
+        await charge.TakeBackCoveredAsync(db, consumer.Id, $"Charged when meter {meterNo} was taken off.", user.UserId, clock.GetUtcNow().UtcDateTime, token);
+        return charge.Amount;
+    }
+
+    public async Task<TakeOffPreview> PreviewUnassignAsync(Guid assignmentId, DateOnly? on, decimal? reading, CancellationToken token)
+    {
+        var assignment = await db.MeterAssignments.AsNoTracking().Include(a => a.Consumer).FirstOrDefaultAsync(a => a.Id == assignmentId, token) ?? throw new NotFoundException("The meter assignment");
+        if (assignment.ToDate is not null) throw new RuleException("This meter was already removed.");
+        var charge = await FinalCharge.WorkOutAsync(db, assignment.Consumer, on ?? LocalClock.Today(clock), reading, token);
+        return Describe(charge);
+    }
+
+    internal static TakeOffPreview Describe(FinalCharge charge) => new(charge.NeedsReading, charge.From, charge.LastReading, charge.Usage,
+        charge.Computation?.Lines.Select(l => new FinalChargeLine(l.Description, l.Amount)).ToList() ?? [], charge.Amount);
 }

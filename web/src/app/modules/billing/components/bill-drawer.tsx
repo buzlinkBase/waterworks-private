@@ -10,7 +10,7 @@ import { useBill } from "../hooks/use-billing-queries";
 import { billingApi } from "../services/billing.api";
 import type { BillDetail, BillLine } from "../models/billing.model";
 
-interface Props { billId: string | null; onClose: () => void; onRemove: (bill: BillDetail) => void }
+interface Props { billId: string | null; onClose: () => void; /** Left out where the bill is only being looked at. */ onRemove?: (bill: BillDetail) => void }
 
 /** One bill as the consumer will read it: the readings, every line that makes up the charge, the total, and the dates. */
 export function BillDrawer({ billId, onClose, onRemove }: Props) {
@@ -26,9 +26,11 @@ export function BillDrawer({ billId, onClose, onRemove }: Props) {
           <PermissionGate permission="waterworks:Bill:Print">
             <Button icon={<PrinterOutlined />} onClick={() => void openFile(billingApi.url(`bills/${bill.id}/pdf`))}>Print</Button>
           </PermissionGate>
-          <PermissionGate permission="waterworks:Bill Run:Post">
-            <Button danger icon={<DeleteOutlined />} onClick={() => onRemove(bill)}>Remove bill</Button>
-          </PermissionGate>
+          {onRemove && (
+            <PermissionGate permission="waterworks:Bill Run:Post">
+              <Button danger icon={<DeleteOutlined />} onClick={() => onRemove(bill)}>Remove bill</Button>
+            </PermissionGate>
+          )}
         </div>
       )}
     >
@@ -47,6 +49,11 @@ export function BillDrawer({ billId, onClose, onRemove }: Props) {
             <Descriptions.Item label="Place">{bill.barangayName} · {bill.zoneName} · {bill.routeName}</Descriptions.Item>
             <Descriptions.Item label="Meter">{bill.meterNo ?? "—"}</Descriptions.Item>
             <Descriptions.Item label="Reading">{formatReading(bill.previousReading)} → {formatReading(bill.currentReading)} = <strong>{formatReading(bill.consumption)} m³</strong>, read on {formatDate(bill.readOn)}</Descriptions.Item>
+            {!!bill.coveredMonths?.length && (
+              <Descriptions.Item label="Earlier months">
+                {bill.coveredMonths.map((m) => <div key={m.name}>{m.name}{bill.meterNo && <>: {formatReading(m.usage)} m³{m.read ? "" : ", not read that month"}</>}</div>)}
+              </Descriptions.Item>
+            )}
             <Descriptions.Item label="Rate used">{bill.rateSetName}</Descriptions.Item>
           </Descriptions>
           <Table<BillLine>
@@ -56,10 +63,18 @@ export function BillDrawer({ billId, onClose, onRemove }: Props) {
               { title: "Amount", dataIndex: "amount", align: "right", render: (v: number) => formatMoney(v, currency) },
             ]}
             summary={() => (
-              <Table.Summary.Row>
-                <Table.Summary.Cell index={0}><Typography.Text strong>Total due</Typography.Text></Table.Summary.Cell>
-                <Table.Summary.Cell index={1} align="right"><Typography.Text strong>{formatMoney(bill.totalDue, currency)}</Typography.Text></Table.Summary.Cell>
-              </Table.Summary.Row>
+              <>
+                <Table.Summary.Row>
+                  <Table.Summary.Cell index={0}><Typography.Text strong>Total due</Typography.Text></Table.Summary.Cell>
+                  <Table.Summary.Cell index={1} align="right"><Typography.Text strong>{formatMoney(bill.amountToPay, currency)}</Typography.Text></Table.Summary.Cell>
+                </Table.Summary.Row>
+                {bill.advanceLeft > 0 && (
+                  <Table.Summary.Row>
+                    <Table.Summary.Cell index={0}>Advance left for the next bills</Table.Summary.Cell>
+                    <Table.Summary.Cell index={1} align="right">{formatMoney(bill.advanceLeft, currency)}</Table.Summary.Cell>
+                  </Table.Summary.Row>
+                )}
+              </>
             )}
           />
           <Descriptions size="small" column={2}>
@@ -69,7 +84,7 @@ export function BillDrawer({ billId, onClose, onRemove }: Props) {
             <Descriptions.Item label="Disconnection">{formatDate(bill.disconnectionDate)}</Descriptions.Item>
           </Descriptions>
           {bill.state === "Draft" && (
-            <Typography.Text type="secondary">The previous balance is fixed when the bill is posted: it is what the ledger says at that moment.</Typography.Text>
+            <Typography.Text type="secondary">The previous balance or advance is fixed when the bill is posted: it is what the ledger says at that moment.</Typography.Text>
           )}
         </div>
       )}

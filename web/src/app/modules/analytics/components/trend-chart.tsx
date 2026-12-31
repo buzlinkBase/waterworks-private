@@ -1,70 +1,65 @@
-import { Empty, theme } from "antd";
-import { Bar, BarChart, CartesianGrid, Legend, Line, ComposedChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { useCurrency } from "@/shared/hooks/use-currency";
-import { formatMoney } from "@/shared/utils/format";
+import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import type { ChartKind } from "../constants/areas.const";
+import type { AnalyticsColumn, AnalyticsPoint } from "../models/analytics.model";
+import { formatAxis } from "../utils/analytics-format";
+import { formatPeriod } from "../utils/analytics-search";
+import { ChartTooltip, Legend, type Open } from "./chart-parts";
+import { useChartTheme } from "./chart-theme";
 
-const monthLabel = (m: string) => new Date(`${m}-01T00:00:00`).toLocaleDateString("en-US", { month: "short", year: "2-digit" });
-const compact = (n: number) => new Intl.NumberFormat("en-PH", { notation: "compact", maximumFractionDigits: 1 }).format(n);
-
-/** Fixed, because the theme tints its own grays with the company color. It shows on a light and a dark page. */
-const MUTED = "#98a0aa";
-
-interface Series<T> {
-  key: keyof T & string;
-  name: string;
-  /** Muted is what the other is measured against. A gray, so the two stay apart whatever color the company's theme has. */
-  muted?: boolean;
+interface Props {
+  kind: ChartKind;
+  points: AnalyticsPoint[];
+  /** In color order, all of one unit: one chart, one axis. */
+  series: AnalyticsColumn[];
+  currency: string;
+  open: (month: string, series: AnalyticsColumn) => Open;
 }
 
-interface MonthChartProps<T> {
-  data: T[];
-  series: Series<T>[];
-  format: (value: number) => string;
-  /** Rates read better as a line; amounts and counts as columns. */
-  line?: boolean;
-  percent?: boolean;
-  empty: string;
-  height?: number;
-}
-
-/** One or two measures of the same kind for each month, on one scale. */
-export function MonthChart<T extends { month: string }>({ data, series, format, line, percent, empty, height = 260 }: MonthChartProps<T>) {
-  const { token } = theme.useToken();
-  if (data.every((d) => series.every((s) => !d[s.key]))) return <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={empty} />;
-  const color = (s: Series<T>) => (s.muted ? MUTED : token.colorPrimary);
-  const tick = { fill: token.colorTextSecondary, fontSize: 12 };
-  return (
-    <ResponsiveContainer width="100%" height={height}>
-      <ComposedChart data={data.map((d) => ({ ...d, label: monthLabel(d.month) }))} margin={{ top: 8, right: 16, bottom: 0, left: 0 }} barGap={2}>
-        <CartesianGrid stroke={token.colorBorderSecondary} vertical={false} />
-        <XAxis dataKey="label" tick={tick} interval="equidistantPreserveStart" />
-        <YAxis tickFormatter={percent ? (v: number) => `${v}%` : compact} tick={tick} width={48} allowDecimals={false}
-          domain={percent ? [0, (max: number) => Math.max(100, Math.ceil(max / 10) * 10)] : undefined} />
-        <Tooltip formatter={(v) => format(Number(v))} contentStyle={{ background: token.colorBgElevated, borderColor: token.colorBorderSecondary }} cursor={{ fill: token.colorFillQuaternary }} />
-        {series.length > 1 && <Legend formatter={(name) => <span style={{ color: token.colorText }}>{name}</span>} />}
-        {series.map((s) => line
-          ? <Line key={s.key} dataKey={(d: T) => d[s.key]} name={s.name} stroke={color(s)} strokeWidth={2} dot={{ r: 4, fill: color(s), stroke: token.colorBgContainer, strokeWidth: 2 }} />
-          : <Bar key={s.key} dataKey={(d: T) => d[s.key]} name={s.name} fill={color(s)} maxBarSize={24} radius={[4, 4, 0, 0]} />)}
-      </ComposedChart>
-    </ResponsiveContainer>
+/** Figures by month. Clicking a bar opens that part of that month; on a line, the month under the pointer. */
+export function TrendChart({ kind, points, series, currency, open }: Props) {
+  const theme = useChartTheme(series.length);
+  const canOpen = points.length > 0 && series.some((s) => open(points[0].period, s));
+  const data = points.map((p) => ({ period: p.period, ...p.values }));
+  const margin = { top: 8, right: 12, bottom: 0, left: 0 };
+  const axes = (
+    <>
+      <CartesianGrid vertical={false} stroke={theme.grid} />
+      <XAxis dataKey="period" tickFormatter={formatPeriod} tickLine={false} axisLine={{ stroke: theme.grid }} tick={{ fill: theme.text, fontSize: 12 }} minTickGap={12} />
+      <YAxis width={64} tickLine={false} axisLine={false} tick={{ fill: theme.text, fontSize: 12 }} allowDecimals={series[0].unit !== "Count"}
+        tickFormatter={(v: number) => formatAxis(v, series[0].unit, currency)} />
+      <Tooltip cursor={kind === "line" ? { stroke: theme.grid } : { fill: theme.hover }}
+        content={(p) => <ChartTooltip active={p.active} payload={p.payload} title={formatPeriod(String(p.label ?? ""))} series={series} currency={currency} showTotal={kind === "stacked"} canOpen={canOpen} />} />
+    </>
   );
-}
-
-/** A horizontal bar for each name, longest first: where the money or the water goes. */
-export function BreakdownBar({ items, money = true, unit, label, height }: { items: { name: string; value: number }[]; money?: boolean; unit?: string; label?: string; height?: number }) {
-  const currency = useCurrency();
-  const { token } = theme.useToken();
-  if (items.length === 0) return <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Nothing yet." />;
-  const shown = items.slice(0, 8);
   return (
-    <ResponsiveContainer width="100%" height={height ?? Math.max(120, shown.length * 34 + 20)}>
-      <BarChart data={shown} layout="vertical" margin={{ top: 0, right: 16, bottom: 0, left: 0 }}>
-        <CartesianGrid stroke={token.colorBorderSecondary} horizontal={false} />
-        <XAxis type="number" tickFormatter={compact} allowDecimals={money} tick={{ fill: token.colorTextSecondary, fontSize: 12 }} />
-        <YAxis type="category" dataKey="name" width={110} tick={{ fill: token.colorTextSecondary, fontSize: 12 }} />
-        <Tooltip formatter={(v) => (money ? formatMoney(Number(v), currency) : `${Number(v).toLocaleString()}${unit ? ` ${unit}` : ""}`)} />
-        <Bar dataKey="value" name={money ? "Amount" : (label ?? "Used")} fill={token.colorPrimary} maxBarSize={24} radius={[0, 4, 4, 0]} />
-      </BarChart>
-    </ResponsiveContainer>
+    <>
+      <Legend series={series} colors={theme.series} />
+      <div className={`h-64 w-full ${canOpen ? "cursor-pointer" : ""}`}>
+        <ResponsiveContainer width="100%" height="100%">
+          {kind === "line" ? (
+            <LineChart data={data} margin={margin} onClick={(state) => {
+              const month = points[Number(state.activeTooltipIndex ?? NaN)]?.period;
+              if (month) series.map((s) => open(month, s)).find(Boolean)?.();
+            }}>
+              {axes}
+              {series.map((s, i) => (
+                <Line key={s.key} type="linear" dataKey={s.key} stroke={theme.series[i]} strokeWidth={2} isAnimationActive={false}
+                  dot={{ r: 4, strokeWidth: 2, stroke: theme.surface, fill: theme.series[i] }} activeDot={{ r: 5, strokeWidth: 2, stroke: theme.surface }} />
+              ))}
+            </LineChart>
+          ) : (
+            <BarChart data={data} margin={margin} barGap={2}>
+              {axes}
+              {series.map((s, i) => (
+                // The stroke in the card's color leaves a gap between touching bars.
+                <Bar key={s.key} dataKey={s.key} fill={theme.series[i]} stackId={kind === "stacked" ? "total" : undefined} stroke={theme.surface} strokeWidth={1}
+                  radius={kind === "bar" || i === series.length - 1 ? [4, 4, 0, 0] : 0} maxBarSize={36} isAnimationActive={false}
+                  onClick={(_, index) => open(points[index].period, s)?.()} />
+              ))}
+            </BarChart>
+          )}
+        </ResponsiveContainer>
+      </div>
+    </>
   );
 }

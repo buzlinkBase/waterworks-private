@@ -1,7 +1,7 @@
 import httpClient from "@onepunch/core/http/http-client";
 import { API_PREFIX, buildApiUrl } from "@/core/http/api-url.util";
 import type {
-  BillDetail, BillException, BillPage, BillQuery, BillSettings, BoardZoneRow, GenerateRequest, PostResult, ReleaseResult, RemoveRunResult, RunSummary,
+  BillDetail, BillException, BillPage, BillQuery, BillSettings, BoardZoneRow, CatchUpRules, GenerateRequest, PostResult, ReleaseResult, RemoveRunResult, RunSummary,
 } from "../models/billing.model";
 
 const ENDPOINT = buildApiUrl(API_PREFIX.waterworks ?? "", "billing");
@@ -19,6 +19,8 @@ export const billingApi = {
   release: (runId: string) => httpClient.postUnwrapped<ReleaseResult>(`${ENDPOINT}/runs/${runId}/release`),
   remove: (runId: string, reason: string | null) => httpClient.postUnwrapped<RemoveRunResult>(`${ENDPOINT}/runs/${runId}/remove`, { reason }, { timeout: 300_000 }),
   removeBill: (billId: string, reason: string | null) => httpClient.postUnwrapped<RunSummary>(`${ENDPOINT}/bills/${billId}/remove`, { reason }),
+  catchUpRules: () => httpClient.getUnwrapped<CatchUpRules>(`${ENDPOINT}/catch-up-rules`),
+  saveCatchUpRules: (body: CatchUpRules) => httpClient.putUnwrapped<CatchUpRules>(`${ENDPOINT}/catch-up-rules`, body),
   settings: () => httpClient.getUnwrapped<BillSettings>(`${ENDPOINT}/bill-settings`),
   saveSettings: (body: BillSettings) => httpClient.putUnwrapped<BillSettings>(`${ENDPOINT}/bill-settings`, body),
 };

@@ -20,7 +20,7 @@ interface Info { key: string; title: string; description: string; needsPeriod: b
 interface Result { key: string; title: string; subtitle: string; columns: string[]; rows: (string | number | null)[][]; totals: (string | number | null)[] | null }
 
 // Columns whose heading says money get the currency; the rest of the numbers stay plain.
-const MONEY = /^(Collected|Reversed amount|Amount|Charges|Total due|Balance|Water charge|Surcharges|Discounts|Penalty|Current charges|Previous balance|Amount paid|Balance left|Debit|Credit|Advance)$/;
+const MONEY = /^(Collected|Reversed amount|Amount|Charges|Total due|Balance|Water charge|Surcharges|Discounts and incentives|Penalty|Current charges|Previous balance|Amount paid|Balance left|Debit|Credit|Advance|Advance left)$/;
 const DATE = /^(Date|Disconnected on|Due date|Date paid)$/;
 
 export default function ReportsPage() {

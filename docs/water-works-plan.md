@@ -360,3 +360,55 @@ Still needing a decision or a provider: notifications, payment gateway, mobile r
 - The old second-approval amount became a two-step "Large memos" workflow in migration `ApprovalWorkflows`.
 - A workflow with waiting requests can only be switched off.
 - **Not built:** parallel approver groups, conditions other than amount, approval of readings, rate changes, disputes, discount renewal or revocation.
+
+## Resolving a dispute with a memo — as built
+
+- `POST disputes/{id}/correct` takes the bill's correct charges and asks for the credit or debit memo for the difference (category Dispute, the usual approvals). Needs `Dispute:Resolve` and `Adjustment:Request`.
+- `BillDispute.AdjustmentId` (migration `BillDisputeMemo`) is the last memo asked for. The dispute stays **Open** while it waits, so the penalty and disconnection holds stay; approving the memo resolves it in the same save. A rejected or cancelled memo leaves it open.
+- Refused while another memo on the bill is waiting, since the difference is worked out from approved memos only.
+- Bill numbers on Bill disputes and Adjustments open the bill's details (`BillLink`).
+
+## Early payment incentives (M4.14, M9.10) — as built
+
+- `EarlyPaymentRule` (migration `EarlyPaymentRules`), `EarlyPaymentService`, `api/v1/early-payments`, tab **Early payment** in Charges. Location Settings permissions. None by default.
+- Two timings: **BeforeDueDate** (paid in full N days before due) and **MonthsAhead** (paid N months before due, from money paid in advance; checked bill by bill). Percent of the paid bill's water charge after discounts, or a fixed amount; ceiling, classification, bill-date window. The start date is required, so a new rule never rewards old bills by surprise.
+- `EarlyPaymentBook` works out from the ledger the day each posted bill was covered (credits in date order, oldest charges first). `EarlyPaymentStep` takes the incentive off the **next** bill as a `BillLineKind.EarlyPayment` line, after every charge, never more than that bill's charges without penalties. One incentive per paid bill (the largest). The line keeps the paid bill's ledger entry, which is what stops a second one.
+- Posting refuses drafts whose incentives changed (a payment reversed). A reversal after posting is corrected with a debit memo.
+- Report `early-payments`. The Discounts column of the consumer ledger and revenue reports includes incentives.
+- **Not built:** presets, import and Try a bill for incentives; an incentive on an account's final charge.
+
+## Advances on the statement — as built
+
+- A bill starts from the ledger balance, so an advance (a payment above what was owed, or a credit memo) is applied by itself. It is read when the drafts are made and again at posting, so a payment received in between counts. What the bill does not use stays for the next one.
+- The Statement of Account has an **Advance payment / credit** part when there is one: the advance before the bill, the part applied to it, and what is left. The total amount due never goes below zero, and a covered bill says there is nothing to pay instead of the disconnection and penalty notes.
+- The figures (`UnpaidBefore`, `AdvanceBefore`, `AdvanceApplied`, `AdvanceLeft`, `AmountToPay`) come from the stored `PreviousBalance` and `TotalDue`, so older bills print the same way. The bill lists, the proof list and the reports (bill summary, consumer ledger, revenue by classification) split it the same way (`BillTotal`): Total due is never negative and **Advance left** has its own column, split per bill before adding up. `Bill.TotalDue` itself stays signed.
+
+## Connection transfers — as built
+
+- Moves a connection on the **same account** (number, ledger, bills and deposit stay). `ConnectionTransfer` with its charges (migration `ConnectionTransfers`), `TransferService`, `api/v1/transfers`, page `/transfers`, action on the consumer's page, history under Applications and work orders. Uses the Service Application permissions: Create asks, documents and cancels; Inspect; Approve; Install records the move.
+- Two kinds: **NewSite** (new address and route) and **Relocation** (same property, address and route stay). Steps: ForInspection, ForApproval, Approved, Completed; or Rejected, Cancelled. One open transfer per consumer; it blocks closing the account.
+- **Settings › Transfers** (`transfers.*`), with the usual practice as defaults: inspection and approval (every transfer, new address only, never), what is paid first (everything, overdue bills, nothing), exceptions, own charges first, a fee per kind (0), disconnected consumers (no), charge usage at the move (no), documents and whether they are required.
+- An **unpaid exception** has a reason and is always approved by someone else, even where approval is off. Payment is checked at the move, not at the request.
+- Charges go on the ledger when the transfer is cleared. Cancelling reverses them; refused once one is paid.
+- **Meter:** the same one moves and the next bill covers the whole month. Another meter, or the usage setting, charges the old usage at the move (`FinalCharge`); a meter that can't be read is settled at the last reading on file. After that, the previous bill can't be removed.
+- **Limit:** usage charged at the move is priced on its own, so the minimum can apply twice in that month, as with a disconnection.
+- **Not built:** change of owner (needs its own final bill and deposit settlement), printed transfer form, file upload of the documents.
+
+## Last usage when a meter is taken off — as built
+
+- **Take off** on the consumer's page charges the usage since the last bill (`FinalCharge`, as at a disconnection or a transfer). Before, the final reading was only recorded and that usage was never billed. Columns on `MeterAssignment` (migration `MeterTakeOffCharge`), preview at `GET meters/assignments/{id}/remove-preview`.
+- A reading is required, or the reason there is none: the usage is then charged up to the last reading on file. Flat-rate consumers need neither. Refused when there is usage but no rate, in a locked month, or dated in the future.
+- Readings and draft bills not posted yet are replaced by the charge. The last bill made from that meter can't be removed afterwards.
+- **Limits:** the minimum charge can apply twice in that month. Meters taken off earlier are not charged afterwards: use a debit memo.
+- **Closing an account** charges the last usage the same way, before the deposit is applied, so the deposit pays for it. A last usage the deposit doesn't cover stops the closing: the meter is taken off first, which puts the charge on the account to be collected.
+
+## Consumers left out of a month's bills — as built
+
+- **Before:** a month that was read but not billed was never charged, because the next bill counted from that reading, and a month could be locked without a word about it.
+- **Catch-up** (`CatchUpBook`, migration `UnbilledMonths`): the next bill goes back to the last settled reading. A month with its own reading is charged by it; a month that was not read gets an even share of the next reading (whole m³, the rest to the later months). Flat-rate consumers left out for want of a schedule are charged that month too, back to their last bill.
+- The earlier months are kept in `BillCoveredMonth`. While that bill is posted, those months are not billed again and their readings can't change; removing the bill frees them. An earlier month with its own draft is not taken along. Posting refuses a bill whose earlier months changed since it was made.
+- Months that don't count: before the meter was fitted, wholly disconnected, already billed, or locked as "Don't charge it".
+- **Settings › Unbilled months** (`billing.catch-up`, on; `billing.catch-up-pricing`, ByMonth or Together). The pricing also applies to months not read, with catch-up off. A discount's consumption limit is judged month by month.
+- **Locking** (`GET periods/{id}/unbilled`): lists active consumers without a bill and why, needs a reason, and asks whether water already read goes on the next bill. Count, reason and choice stay on the period. Months locked before this have no choice recorded and count as not charged, so old months are not billed by surprise.
+- `FinalCharge` (disconnection, transfer, take-off, closing) follows the same choice.
+- **Limits:** every month is priced at the rate of the new bill's date. Fixed add-ons, fixed discounts, ceilings and installments count once on the bill. A last usage over several months is priced as one.

@@ -1,14 +1,17 @@
 import { useMemo, useState } from "react";
 import { Card, Input, Select, Tabs, Tag, Typography } from "antd";
-import { DownloadOutlined } from "@ant-design/icons";
+import { CalendarOutlined, DownloadOutlined } from "@ant-design/icons";
 import { Link } from "@tanstack/react-router";
 import { Button } from "@onepunch/ui/components/button/button";
+import { IconAction } from "@onepunch/ui/components/icon-action/icon-action";
 import { FitTable } from "@onepunch/ui/components/fit-table/fit-table";
 import { SettingsLink } from "@/app/modules/settings/components/settings-link";
 import { PageHeader } from "@/shared/components/page-header";
 import { useCurrency } from "@/shared/hooks/use-currency";
 import { formatDate, formatMoney } from "@/shared/utils/format";
 import { openFile } from "@/shared/utils/open-file";
+import { PromiseModal } from "../components/promise-modal";
+import { PromisesTab } from "../components/promises-tab";
 import { NoticesTab } from "../components/notices-tab";
 import { useCandidates, useCreateOrders } from "../hooks/use-disconnection-queries";
 import type { Candidate } from "../models/disconnection.model";
@@ -23,6 +26,7 @@ export default function ForDisconnection() {
       <Tabs items={[
         { key: "now", label: "Can be cut now", children: <DueList /> },
         { key: "notices", label: "Notices", children: <NoticesTab /> },
+        { key: "promises", label: "Promised to pay", children: <PromisesTab /> },
       ]} />
     </>
   );
@@ -36,6 +40,7 @@ function DueList() {
   const [route, setRoute] = useState<string | undefined>();
   const [selected, setSelected] = useState<string[]>([]);
   const [notes, setNotes] = useState("");
+  const [promising, setPromising] = useState<Candidate | null>(null);
 
   const routes = useMemo(() => [...new Set((data ?? []).map((c) => c.routeName))].sort(), [data]);
   const rows = useMemo(() => {
@@ -69,8 +74,10 @@ function DueList() {
           { title: "Overdue bills", dataIndex: "overdueBills", align: "right" },
           { title: "Overdue", dataIndex: "amountDue", align: "right", render: (v: number) => formatMoney(v, currency) },
           { title: "Total balance", dataIndex: "balance", align: "right", render: (v: number) => formatMoney(v, currency) },
-          { title: "Since", dataIndex: "oldestDisconnectionDate", render: (v: string, r) => <>{formatDate(v)} <Tag color={r.daysPast > 30 ? "red" : "orange"}>{r.daysPast} days</Tag></> },
+          { title: "Since", dataIndex: "oldestDisconnectionDate", render: (v: string, r) => <>{formatDate(v)} <Tag color={r.daysPast > 30 ? "red" : "orange"}>{r.daysPast} days</Tag>{r.brokenPromise && <><br /><Tag color="red">Promised {formatDate(r.brokenPromise)}, not kept</Tag></>}</> },
+          { title: "", key: "a", render: (_, r) => <IconAction title="Promise to pay" icon={<CalendarOutlined />} write onClick={() => setPromising(r)} /> },
         ]} />
+      <PromiseModal consumer={promising && { id: promising.consumerId, name: promising.name, owed: promising.amountDue }} onClose={() => setPromising(null)} />
     </Card>
   );
 }

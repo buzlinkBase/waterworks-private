@@ -80,13 +80,16 @@ public sealed class BillRunService(IUnitOfWorkService uow, INumberSeriesService 
         var readings = await db.Readings.AsNoTracking().Where(r => r.BillingPeriodId == period.Id && ids.Contains(r.ConsumerId)).ToDictionaryAsync(r => r.ConsumerId, token);
         var assignments = (await db.MeterAssignments.AsNoTracking().Include(a => a.Meter).Where(a => ids.Contains(a.ConsumerId) && a.ToDate == null).ToListAsync(token))
             .GroupBy(a => a.ConsumerId).ToDictionary(g => g.Key, g => g.First());
-        var existing = (await db.Bills.Include(b => b.Lines).Where(b => b.BillingPeriodId == period.Id && ids.Contains(b.ConsumerId)).ToListAsync(token))
+        var existing = (await db.Bills.Include(b => b.Lines).Include(b => b.CoveredMonths).Where(b => b.BillingPeriodId == period.Id && ids.Contains(b.ConsumerId)).ToListAsync(token))
             .ToDictionary(b => b.ConsumerId);
         var balances = await BalancesAsync(ids, token);
         var discounts = await DiscountBook.LoadAsync(db, ids, token);
         var surcharges = await Surcharges.SurchargeBook.LoadAsync(db, token);
         var consumerCharges = await ConsumerCharges.ConsumerChargeBook.LoadAsync(db, ids, token);
         var penalties = await PenaltyBook.LoadAsync(db, ids, schedules.Count == 0 ? DateOnly.MinValue : schedules.Values.Max(s => s.BillDate), token);
+
+        var early = await EarlyPaymentBook.LoadAsync(db, ids, token);
+        var catchUp = await CatchUpBook.LoadAsync(db, period, ids, assignments.Values.Select(a => a.Id).ToList(), token);
 
         // Last time's exceptions are replaced by this time's.
         db.BillExceptions.RemoveRange(await db.BillExceptions.Where(e => e.BillRunId == run.Id).ToListAsync(token));
@@ -97,6 +100,9 @@ public sealed class BillRunService(IUnitOfWorkService uow, INumberSeriesService 
             existing.TryGetValue(c.Id, out var bill);
             if (bill is { BillState: not BillStatus.Draft }) continue; // already posted: final, and not a problem of this run
 
+            // A later bill already charged this month: nothing is left to bill.
+            if (catchUp.IsOnLaterBill(c.Id)) { if (bill is not null) RemoveDraft(bill); continue; }
+
             if (c.FlatRateAmount is > 0)
             {
                 if (!schedules.TryGetValue(c.ZoneId, out var flatSchedule))
@@ -106,13 +112,15 @@ public sealed class BillRunService(IUnitOfWorkService uow, INumberSeriesService 
                         Kind = BillExceptionKind.NoSchedule, Message = $"Zone {c.Route.Zone.Name} has no schedule for this period." });
                     continue;
                 }
+                var flatPlan = catchUp.ForFlat(c.Id);
                 var flatPrevious = balances.GetValueOrDefault(c.Id);
                 var flat = BillCalculator.Compute(new BillInput(0, RateMethod.WholeUsageBracket, [], flatPrevious, discounts.For(c.Id, flatSchedule.BillDate),
-                    c.PenaltyExempt ? null : penalties.For(c.Id, flatSchedule.BillDate, c.ClassificationId), c.FlatRateAmount, surcharges.For(c, flatSchedule.BillDate), consumerCharges.For(c.Id, flatSchedule.BillDate)));
+                    c.PenaltyExempt ? null : penalties.For(c.Id, flatSchedule.BillDate, c.ClassificationId), c.FlatRateAmount, surcharges.For(c, flatSchedule.BillDate), consumerCharges.For(c.Id, flatSchedule.BillDate), early.For(c.Id, flatSchedule.BillDate, c.ClassificationId), flatPlan?.Parts));
                 if (bill is null) { bill = new Bill { Id = Guid.CreateVersion7(), ConsumerId = c.Id, BillingPeriodId = period.Id }; db.Bills.Add(bill); }
-                else db.BillLines.RemoveRange(bill.Lines);
-                FillFlat(bill, run.Id, c, flatSchedule, flat, Warnings(null, flatPrevious, discounts.EndsSoon(c.Id, flatSchedule.BillDate), flat.Lines.Any(l => l.Kind == BillLineKind.Penalty)));
+                else ClearLines(bill);
+                FillFlat(bill, run.Id, c, flatSchedule, flat, Warnings(null, flatPrevious, discounts.EndsSoon(c.Id, flatSchedule.BillDate), flat.Lines.Any(l => l.Kind == BillLineKind.Penalty), flatPlan));
                 db.BillLines.AddRange(LinesOf(bill.Id, flat));
+                db.BillCoveredMonths.AddRange(CoveredBy(bill, flatPlan));
                 continue;
             }
 
@@ -128,6 +136,10 @@ public sealed class BillRunService(IUnitOfWorkService uow, INumberSeriesService 
                 if (rate is null) problem = new Problem(BillExceptionKind.NoRate, book.WhyNone(new RatingKey(c.Id, c.ClassificationId, c.RouteId, c.ZoneId, c.BarangayId, size), date, c.Classification.Name));
             }
 
+            var plan = problem is null ? catchUp.For(diagnosis.Reading!, diagnosis.Assignment!) : null;
+            if (plan is { Usage: < 0 })
+                problem = new Problem(BillExceptionKind.ReadingRejected, $"The reading is below the last one billed, {plan.PreviousReading:0.###}. Reject it and read the meter again.");
+
             if (problem is not null)
             {
                 if (bill is not null) RemoveDraft(bill);
@@ -141,24 +153,25 @@ public sealed class BillRunService(IUnitOfWorkService uow, INumberSeriesService 
 
             var reading = diagnosis.Reading!;
             var previousBalance = balances.GetValueOrDefault(c.Id);
-            var computation = BillCalculator.Compute(new BillInput(reading.Consumption!.Value, rate!.Method, rate.Tiers, previousBalance, discounts.For(c.Id, diagnosis.Schedule!.BillDate),
-                c.PenaltyExempt ? null : penalties.For(c.Id, diagnosis.Schedule!.BillDate, c.ClassificationId), null, surcharges.For(c, diagnosis.Schedule!.BillDate), consumerCharges.For(c.Id, diagnosis.Schedule!.BillDate)));
+            var computation = BillCalculator.Compute(new BillInput(plan?.Usage ?? reading.Consumption!.Value, rate!.Method, rate.Tiers, previousBalance, discounts.For(c.Id, diagnosis.Schedule!.BillDate),
+                c.PenaltyExempt ? null : penalties.For(c.Id, diagnosis.Schedule!.BillDate, c.ClassificationId), null, surcharges.For(c, diagnosis.Schedule!.BillDate), consumerCharges.For(c.Id, diagnosis.Schedule!.BillDate), early.For(c.Id, diagnosis.Schedule!.BillDate, c.ClassificationId), plan?.Parts));
             if (bill is null) { bill = new Bill { Id = Guid.CreateVersion7(), ConsumerId = c.Id, BillingPeriodId = period.Id }; db.Bills.Add(bill); }
-            else db.BillLines.RemoveRange(bill.Lines);
+            else ClearLines(bill);
 
-            Fill(bill, run.Id, c, reading, diagnosis.Schedule!, diagnosis.Assignment!, rate, computation, Warnings(reading, previousBalance, discounts.EndsSoon(c.Id, diagnosis.Schedule!.BillDate), computation.Lines.Any(l => l.Kind == BillLineKind.Penalty)));
+            Fill(bill, run.Id, c, reading, plan, diagnosis.Schedule!, diagnosis.Assignment!, rate, computation, Warnings(reading, previousBalance, discounts.EndsSoon(c.Id, diagnosis.Schedule!.BillDate), computation.Lines.Any(l => l.Kind == BillLineKind.Penalty), plan));
             db.BillLines.AddRange(LinesOf(bill.Id, computation));
+            db.BillCoveredMonths.AddRange(CoveredBy(bill, plan));
         }
 
         await uow.CommitChangesAsync("", token);
         return await GetRunAsync(run.Id, token);
     }
 
-    private sealed record Problem(BillExceptionKind Kind, string Message);
-    private sealed record Diagnosis(Problem? Problem, Reading? Reading, ReadingSchedule? Schedule, MeterAssignment? Assignment);
+    internal sealed record Problem(BillExceptionKind Kind, string Message);
+    internal sealed record Diagnosis(Problem? Problem, Reading? Reading, ReadingSchedule? Schedule, MeterAssignment? Assignment);
 
     /// <summary>Why a consumer can't be billed yet, or what the bill is made from.</summary>
-    private static Diagnosis Diagnose(Consumer c, Dictionary<Guid, Reading> readings, Dictionary<Guid, ReadingSchedule> schedules, Dictionary<Guid, MeterAssignment> assignments)
+    internal static Diagnosis Diagnose(Consumer c, Dictionary<Guid, Reading> readings, Dictionary<Guid, ReadingSchedule> schedules, Dictionary<Guid, MeterAssignment> assignments)
     {
         assignments.TryGetValue(c.Id, out var assignment);
         schedules.TryGetValue(c.ZoneId, out var schedule);
@@ -179,25 +192,26 @@ public sealed class BillRunService(IUnitOfWorkService uow, INumberSeriesService 
         };
     }
 
-    private static string? Warnings(Reading? reading, decimal previousBalance, bool discountEndsSoon, bool hasPenalty)
+    private static string? Warnings(Reading? reading, decimal previousBalance, bool discountEndsSoon, bool hasPenalty, CatchUpPlan? plan)
     {
         var warnings = new List<string>();
         if (reading?.Flags.HasFlag(ReadingFlags.Zero) == true) warnings.Add("No use");
         if (reading?.Flags.HasFlag(ReadingFlags.HighConsumption) == true) warnings.Add("High use");
+        if (plan?.Earlier.Any() == true) warnings.Add("Earlier months");
         if (previousBalance < 0) warnings.Add("Credit balance");
         if (discountEndsSoon) warnings.Add("Discount ends soon");
         if (hasPenalty) warnings.Add("Has penalty");
         return warnings.Count == 0 ? null : string.Join(",", warnings);
     }
 
-    private static void Fill(Bill bill, Guid runId, Consumer c, Reading reading, ReadingSchedule schedule, MeterAssignment assignment, ResolvedRate rate, BillComputation computation, string? warnings)
+    private static void Fill(Bill bill, Guid runId, Consumer c, Reading reading, CatchUpPlan? plan, ReadingSchedule schedule, MeterAssignment assignment, ResolvedRate rate, BillComputation computation, string? warnings)
     {
         bill.BillRunId = runId;
         bill.ReadingId = reading.Id;
         bill.BillState = BillStatus.Draft;
         bill.AccountNo = c.AccountNo; bill.ConsumerName = c.Name; bill.Address = c.Address; bill.Classification = c.Classification.Name;
         bill.RouteName = c.Route.Name; bill.ZoneName = c.Route.Zone.Name; bill.BarangayName = c.Route.Zone.Barangay.Name; bill.MeterNo = assignment.Meter.MeterNo;
-        bill.PreviousReading = reading.PreviousReading; bill.CurrentReading = reading.CurrentReading!.Value; bill.Consumption = reading.Consumption!.Value; bill.ReadOn = reading.ReadOn;
+        bill.PreviousReading = plan?.PreviousReading ?? reading.PreviousReading; bill.CurrentReading = reading.CurrentReading!.Value; bill.Consumption = plan?.Usage ?? reading.Consumption!.Value; bill.ReadOn = reading.ReadOn;
         bill.RateSetId = rate.RateSetId; bill.RateSetName = rate.RateSetName;
         bill.BillDate = schedule.BillDate; bill.DueDate = schedule.DueDate; bill.PenaltyDate = schedule.PenaltyDate; bill.DisconnectionDate = schedule.DisconnectionDate;
         bill.CurrentCharges = computation.CurrentCharges; bill.PreviousBalance = computation.PreviousBalance; bill.TotalDue = computation.TotalDue;
@@ -228,9 +242,21 @@ public sealed class BillRunService(IUnitOfWorkService uow, INumberSeriesService 
             ConsumerChargeId = l.ConsumerChargeId,
         }).ToList();
 
-    private void RemoveDraft(Bill bill)
+    private static List<BillCoveredMonth> CoveredBy(Bill bill, CatchUpPlan? plan) =>
+        plan?.Earlier.Select(m => new BillCoveredMonth
+        {
+            Id = Guid.CreateVersion7(), BillId = bill.Id, ConsumerId = bill.ConsumerId, BillingPeriodId = m.PeriodId, ReadingId = m.ReadingId, Usage = m.Usage,
+        }).ToList() ?? [];
+
+    private void ClearLines(Bill bill)
     {
         db.BillLines.RemoveRange(bill.Lines);
+        db.BillCoveredMonths.RemoveRange(bill.CoveredMonths);
+    }
+
+    private void RemoveDraft(Bill bill)
+    {
+        ClearLines(bill);
         db.Bills.Remove(bill);
     }
 
@@ -240,13 +266,13 @@ public sealed class BillRunService(IUnitOfWorkService uow, INumberSeriesService 
     {
         var run = await db.BillRuns.Include(r => r.BillingPeriod).FirstOrDefaultAsync(r => r.Id == runId, token) ?? throw new NotFoundException("The bill run");
         if (run.BillingPeriod.IsLocked) throw new RuleException($"{run.BillingPeriod.Name} is locked. Reopen the month (with a reason) before posting more bills.");
-        var drafts = await db.Bills.Include(b => b.Lines).Include(b => b.Consumer)
+        var drafts = await db.Bills.Include(b => b.Lines).Include(b => b.CoveredMonths).Include(b => b.Consumer)
             .Where(b => b.BillRunId == runId && b.BillState == BillStatus.Draft)
             .OrderBy(b => b.BarangayName).ThenBy(b => b.ZoneName).ThenBy(b => b.RouteName).ThenBy(b => b.Consumer.Sequence).ThenBy(b => b.AccountNo)
             .ToListAsync(token);
         if (drafts.Count == 0) throw new RuleException("There are no draft bills to post. Generate the bills first.");
 
-        await EnsureNotStaleAsync(drafts, token);
+        await EnsureNotStaleAsync(run.BillingPeriod, drafts, token);
 
         // What each consumer owes is what the ledger says now, not what it said when the proof list was made.
         var balances = await BalancesAsync(drafts.Select(b => b.ConsumerId).ToList(), token);
@@ -259,7 +285,7 @@ public sealed class BillRunService(IUnitOfWorkService uow, INumberSeriesService 
                 db.BillLines.Add(new BillLine
                 {
                     Id = Guid.CreateVersion7(), BillId = bill.Id, SortOrder = bill.Lines.Count, Kind = BillLineKind.PreviousBalance,
-                    Description = previous > 0 ? "Previous balance" : "Credit from previous balance", Quantity = 1, Rate = previous, Amount = previous,
+                    Description = PreviousBalanceStep.Label(previous), Quantity = 1, Rate = previous, Amount = previous,
                 });
             bill.PreviousBalance = previous;
             bill.TotalDue = bill.CurrentCharges + previous;
@@ -291,48 +317,68 @@ public sealed class BillRunService(IUnitOfWorkService uow, INumberSeriesService 
 
         try { await uow.CommitChangesAsync("", token); }
         catch (DbUpdateConcurrencyException) { throw new RuleException(NumberSeriesService.ConcurrencyMessage); }
-        return new PostResult(drafts.Count, drafts.Sum(b => b.CurrentCharges), drafts.Sum(b => b.TotalDue));
+        return new PostResult(drafts.Count, drafts.Sum(b => b.CurrentCharges), drafts.Sum(b => BillTotal.ToPay(b.TotalDue)));
     }
+
+    /// <summary>What the bill charges by itself, before the penalties and incentives that earlier bills bring to it.</summary>
+    private static decimal OwnCharges(Bill bill) =>
+        bill.CurrentCharges - bill.Lines.Where(l => l.Kind is BillLineKind.Penalty or BillLineKind.EarlyPayment).Sum(l => l.Amount);
 
     /// <summary>
     /// A draft was made from readings and rates as they were. If either changed since (a reading rejected or
     /// corrected, a rate edited), posting it would make a bill nobody reviewed: ask for the bills to be made again.
     /// </summary>
-    private async Task EnsureNotStaleAsync(List<Bill> drafts, CancellationToken token)
+    private async Task EnsureNotStaleAsync(BillingPeriod period, List<Bill> drafts, CancellationToken token)
     {
         var readingIds = drafts.Where(b => b.ReadingId != null).Select(b => b.ReadingId!.Value).ToList();
         var consumerIds = drafts.Select(b => b.ConsumerId).ToList();
         var readings = await db.Readings.AsNoTracking().Where(r => readingIds.Contains(r.Id)).ToDictionaryAsync(r => r.Id, token);
-        var sizes = (await db.MeterAssignments.AsNoTracking().Where(a => consumerIds.Contains(a.ConsumerId) && a.ToDate == null)
-            .Select(a => new { a.ConsumerId, a.Meter.Size }).ToListAsync(token)).GroupBy(a => a.ConsumerId).ToDictionary(g => g.Key, g => g.First().Size);
+        var assignments = (await db.MeterAssignments.AsNoTracking().Include(a => a.Meter).Where(a => consumerIds.Contains(a.ConsumerId) && a.ToDate == null).ToListAsync(token))
+            .GroupBy(a => a.ConsumerId).ToDictionary(g => g.Key, g => g.First());
+        var catchUp = await CatchUpBook.LoadAsync(db, period, consumerIds, assignments.Values.Select(a => a.Id).ToList(), token);
+        static bool SameMonths(Bill bill, CatchUpPlan? plan) =>
+            bill.CoveredMonths.Select(m => (m.BillingPeriodId, m.ReadingId, m.Usage)).ToHashSet().SetEquals(plan?.Earlier.Select(m => (m.PeriodId, m.ReadingId, m.Usage)) ?? []);
 
         var discounts = await DiscountBook.LoadAsync(db, consumerIds, token);
         var books = new Dictionary<DateOnly, RateBook>();
         var stale = 0;
         var surchargeBook = await Surcharges.SurchargeBook.LoadAsync(db, token);
         var chargeBook = await ConsumerCharges.ConsumerChargeBook.LoadAsync(db, consumerIds, token);
+        var early = await EarlyPaymentBook.LoadAsync(db, consumerIds, token);
         foreach (var bill in drafts)
         {
+            // The month went on a later bill, or an earlier month was billed, corrected or locked meanwhile.
+            if (catchUp.IsOnLaterBill(bill.ConsumerId)) { stale++; continue; }
+
+            // A payment reversed (or received) since the draft changes what was earned.
+            var charges = OwnCharges(bill);
+            var earned = EarlyPaymentStep.Fit(early.For(bill.ConsumerId, bill.BillDate, bill.Consumer.ClassificationId), charges).Select(i => (i.SourceLedgerEntryId, i.Amount)).ToHashSet();
+            if (!earned.SetEquals(bill.Lines.Where(l => l.Kind == BillLineKind.EarlyPayment).Select(l => (l.SourceLedgerEntryId ?? Guid.Empty, -l.Amount)))) { stale++; continue; }
+
             if (bill.ReadingId is null)
             {
+                var flatPlan = catchUp.ForFlat(bill.ConsumerId);
+                if (!SameMonths(bill, flatPlan)) { stale++; continue; }
                 var flatNow = bill.Consumer.FlatRateAmount;
                 var expected = flatNow is > 0
-                    ? BillCalculator.Compute(new BillInput(0, RateMethod.WholeUsageBracket, [], 0, discounts.For(bill.ConsumerId, bill.BillDate), null, flatNow, surchargeBook.For(bill.Consumer, bill.BillDate), chargeBook.For(bill.ConsumerId, bill.BillDate))).CurrentCharges
+                    ? BillCalculator.Compute(new BillInput(0, RateMethod.WholeUsageBracket, [], 0, discounts.For(bill.ConsumerId, bill.BillDate), null, flatNow, surchargeBook.For(bill.Consumer, bill.BillDate), chargeBook.For(bill.ConsumerId, bill.BillDate), Parts: flatPlan?.Parts)).CurrentCharges
                     : -1m;
-                if (expected != bill.CurrentCharges - bill.Lines.Where(l => l.Kind == BillLineKind.Penalty).Sum(l => l.Amount)) stale++;
+                if (expected != charges) stale++;
                 continue;
             }
             if (!readings.TryGetValue(bill.ReadingId.Value, out var r) || r.ReadingState != ReadingStatus.Approved
-                || r.CurrentReading != bill.CurrentReading || r.PreviousReading != bill.PreviousReading) { stale++; continue; }
+                || r.CurrentReading != bill.CurrentReading || !assignments.TryGetValue(bill.ConsumerId, out var assignment)) { stale++; continue; }
+            var plan = catchUp.For(r, assignment);
+            if ((plan?.PreviousReading ?? r.PreviousReading) != bill.PreviousReading || !SameMonths(bill, plan)) { stale++; continue; }
 
             if (!books.TryGetValue(bill.BillDate, out var book)) books[bill.BillDate] = book = await RateBook.LoadAsync(db, bill.BillDate, token);
             var c = bill.Consumer;
-            var rate = book.TryResolve(new RatingKey(c.Id, c.ClassificationId, c.RouteId, c.ZoneId, c.BarangayId, sizes.GetValueOrDefault(c.Id)));
+            var rate = book.TryResolve(new RatingKey(c.Id, c.ClassificationId, c.RouteId, c.ZoneId, c.BarangayId, assignment.Meter.Size));
             if (rate is null || rate.RateSetId != bill.RateSetId
-                || BillCalculator.Compute(new BillInput(bill.Consumption, rate.Method, rate.Tiers, 0, discounts.For(c.Id, bill.BillDate), null, null, surchargeBook.For(c, bill.BillDate), chargeBook.For(c.Id, bill.BillDate))).CurrentCharges != bill.CurrentCharges - bill.Lines.Where(l => l.Kind == BillLineKind.Penalty).Sum(l => l.Amount)) stale++;
+                || BillCalculator.Compute(new BillInput(bill.Consumption, rate.Method, rate.Tiers, 0, discounts.For(c.Id, bill.BillDate), null, null, surchargeBook.For(c, bill.BillDate), chargeBook.For(c.Id, bill.BillDate), Parts: plan?.Parts)).CurrentCharges != charges) stale++;
         }
         if (stale > 0)
-            throw new RuleException($"{stale} bill{(stale == 1 ? " is" : "s are")} out of date: a reading or a rate changed after the proof list was made. Generate the bills again, check them, then post.");
+            throw new RuleException($"{stale} bill{(stale == 1 ? " is" : "s are")} out of date: a reading, a rate, a payment or an earlier month's bill changed after the proof list was made. Generate the bills again, check them, then post.");
     }
 
     public async Task<ReleaseResult> ReleaseAsync(Guid runId, CancellationToken token)
@@ -445,6 +491,12 @@ public sealed class BillRunService(IUnitOfWorkService uow, INumberSeriesService 
         var orders = (await db.DisconnectionOrders.AsNoTracking().Where(o => consumerIds.Contains(o.ConsumerId)
                 && o.OrderState != DisconnectionStatus.Reconnected && o.OrderState != DisconnectionStatus.Rejected && o.OrderState != DisconnectionStatus.Cancelled)
             .Select(o => o.ConsumerId).ToListAsync(token)).ToHashSet();
+        // A move that settled the old place's usage counted on from this bill's reading.
+        var moves = (await db.ConnectionTransfers.AsNoTracking().Where(t => consumerIds.Contains(t.ConsumerId) && t.TransferState == TransferStatus.Completed && t.LastUsage != null)
+            .Select(t => new { t.ConsumerId, t.MovedOn }).ToListAsync(token)).ToLookup(t => t.ConsumerId, t => t.MovedOn);
+        // So did taking the meter off: its last usage was charged from this bill's reading.
+        var readingIds = final.Where(b => b.ReadingId != null).Select(b => b.ReadingId!.Value).ToList();
+        var settled = (await db.Readings.AsNoTracking().Where(r => readingIds.Contains(r.Id) && r.MeterAssignment != null && r.MeterAssignment.LastUsage != null).Select(r => r.Id).ToListAsync(token)).ToHashSet();
 
         string? Why(Bill bill)
         {
@@ -459,6 +511,8 @@ public sealed class BillRunService(IUnitOfWorkService uow, INumberSeriesService 
             if (adjusted.Contains(bill.Id) || Since(LedgerEntryKind.Adjustment)) return "it has a credit or debit memo. Correct it with another memo.";
             if (disputed.Contains(bill.Id)) return "it was disputed. Correct it with a credit or debit memo.";
             if (orders.Contains(bill.ConsumerId)) return "the consumer is on the disconnection list.";
+            if (moves[bill.ConsumerId].Any(day => day >= bill.BillDate)) return "the connection was transferred after it. Correct it with a credit or debit memo.";
+            if (bill.ReadingId is { } read && settled.Contains(read)) return "its meter was taken off after it. Correct it with a credit or debit memo.";
             if (bill.Consumer.ConsumerState != ConsumerStatus.Active) return "the account is no longer active, so it would not be billed again.";
             return null;
         }
@@ -486,7 +540,7 @@ public sealed class BillRunService(IUnitOfWorkService uow, INumberSeriesService 
         var ids = runs.Select(r => r.Id).ToList();
         var bills = await db.Bills.AsNoTracking().Where(b => ids.Contains(b.BillRunId))
             .GroupBy(b => new { b.BillRunId, b.BillState })
-            .Select(g => new { g.Key.BillRunId, g.Key.BillState, N = g.Count(), Charges = g.Sum(b => b.CurrentCharges), Due = g.Sum(b => b.TotalDue) }).ToListAsync(token);
+            .Select(g => new { g.Key.BillRunId, g.Key.BillState, N = g.Count(), Charges = g.Sum(b => b.CurrentCharges), Due = g.Sum(b => b.TotalDue > 0 ? b.TotalDue : 0m), Advance = g.Sum(b => b.TotalDue < 0 ? -b.TotalDue : 0m) }).ToListAsync(token);
         var exceptions = await db.BillExceptions.AsNoTracking().Where(e => ids.Contains(e.BillRunId)).GroupBy(e => e.BillRunId)
             .Select(g => new { g.Key, N = g.Count() }).ToDictionaryAsync(x => x.Key, x => x.N, token);
         var names = await ScopeNamesAsync(runs, token);
@@ -498,7 +552,7 @@ public sealed class BillRunService(IUnitOfWorkService uow, INumberSeriesService 
             var (drafts, posted, released) = (Count(BillStatus.Draft), Count(BillStatus.Posted), Count(BillStatus.Released));
             var status = drafts > 0 ? "Draft" : posted > 0 ? "Posted" : released > 0 ? "Released" : "No bills";
             return new RunSummary(r.Id, r.BillingPeriodId, r.BillingPeriod.Name, r.Scope, r.ScopeId, names.GetValueOrDefault(r.Id, "Whole location"),
-                r.GeneratedAt, status, drafts, posted, released, exceptions.GetValueOrDefault(r.Id), mine.Sum(b => b.Charges), mine.Sum(b => b.Due));
+                r.GeneratedAt, status, drafts, posted, released, exceptions.GetValueOrDefault(r.Id), mine.Sum(b => b.Charges), mine.Sum(b => b.Due), mine.Sum(b => b.Advance));
         }).ToList();
     }
 
@@ -519,19 +573,26 @@ public sealed class BillRunService(IUnitOfWorkService uow, INumberSeriesService 
     }
 
     public async Task<IReadOnlyList<ExceptionDto>> GetExceptionsAsync(Guid runId, CancellationToken token) =>
-        await db.BillExceptions.AsNoTracking().Where(e => e.BillRunId == runId).OrderBy(e => e.RouteName).ThenBy(e => e.AccountNo)
-            .Select(e => new ExceptionDto(e.ConsumerId, e.AccountNo, e.ConsumerName, e.RouteName, e.Kind.ToString(), e.Message)).ToListAsync(token);
+        (await db.BillExceptions.AsNoTracking().Where(e => e.BillRunId == runId).OrderBy(e => e.RouteName).ThenBy(e => e.AccountNo)
+            .Select(e => new
+            {
+                Row = e,
+                Later = db.BillCoveredMonths.Where(m => m.ConsumerId == e.ConsumerId && m.BillingPeriodId == e.BillRun.BillingPeriodId && m.Bill.BillState != BillStatus.Draft)
+                    .Select(m => new { m.Bill.BillingPeriod.Year, m.Bill.BillingPeriod.Month }).FirstOrDefault(),
+            }).ToListAsync(token))
+        .Select(x => new ExceptionDto(x.Row.ConsumerId, x.Row.AccountNo, x.Row.ConsumerName, x.Row.RouteName, x.Row.Kind.ToString(), x.Row.Message,
+            x.Later is null ? null : new DateOnly(x.Later.Year, x.Later.Month, 1).ToString("MMMM yyyy", System.Globalization.CultureInfo.InvariantCulture))).ToList();
 
     public async Task<BillDetail> GetBillAsync(Guid billId, CancellationToken token)
     {
-        var bill = await db.Bills.AsNoTracking().Include(x => x.Lines).Include(x => x.BillingPeriod).FirstOrDefaultAsync(x => x.Id == billId, token) ?? throw new NotFoundException("The bill");
+        var bill = await db.Bills.AsNoTracking().Include(x => x.Lines).Include(x => x.CoveredMonths).ThenInclude(m => m.BillingPeriod).Include(x => x.BillingPeriod).AsSplitQuery().FirstOrDefaultAsync(x => x.Id == billId, token) ?? throw new NotFoundException("The bill");
         return (await ToDetailsAsync([bill], token)).Single();
     }
 
     public async Task<IReadOnlyList<BillDetail>> GetRunBillDetailsAsync(Guid runId, CancellationToken token)
     {
         if (!await db.BillRuns.AnyAsync(r => r.Id == runId, token)) throw new NotFoundException("The bill run");
-        var bills = await db.Bills.AsNoTracking().Include(x => x.Lines).Include(x => x.BillingPeriod).Where(b => b.BillRunId == runId)
+        var bills = await db.Bills.AsNoTracking().Include(x => x.Lines).Include(x => x.CoveredMonths).ThenInclude(m => m.BillingPeriod).Include(x => x.BillingPeriod).AsSplitQuery().Where(b => b.BillRunId == runId)
             .OrderBy(b => b.BarangayName).ThenBy(b => b.ZoneName).ThenBy(b => b.RouteName).ThenBy(b => b.Consumer.Sequence).ThenBy(b => b.AccountNo).ToListAsync(token);
         return await ToDetailsAsync(bills, token);
     }
@@ -561,10 +622,11 @@ public sealed class BillRunService(IUnitOfWorkService uow, INumberSeriesService 
             b.BarangayName, b.ZoneName, b.RouteName, b.MeterNo, b.PreviousReading, b.CurrentReading, b.Consumption, b.ReadOn, b.RateSetName,
             b.BillDate, b.DueDate, b.PenaltyDate, b.DisconnectionDate, b.CurrentCharges, b.PreviousBalance, b.TotalDue, WarningList(b.Warnings),
             b.Lines.OrderBy(l => l.SortOrder).Select(l => new BillLineDto(l.Kind, l.Description, l.Quantity, l.Rate, l.Amount)).ToList(),
-            new DateOnly(b.BillingPeriod.Year, b.BillingPeriod.Month, 1), new DateOnly(b.BillingPeriod.Year, b.BillingPeriod.Month, 1).AddMonths(1).AddDays(-1), previous);
+            b.CoveredMonths.Select(m => m.BillingPeriod).Append(b.BillingPeriod).Min(p => new DateOnly(p.Year, p.Month, 1)), new DateOnly(b.BillingPeriod.Year, b.BillingPeriod.Month, 1).AddMonths(1).AddDays(-1), previous,
+            b.CoveredMonths.OrderBy(m => m.BillingPeriod.Year).ThenBy(m => m.BillingPeriod.Month).Select(m => new CoveredMonth(m.BillingPeriod.Name, m.Usage, m.ReadingId is not null)).ToList());
 
     private static BillListItem ToListItem(Bill b) => new(b.Id, b.BillNumber, b.ConsumerId, b.AccountNo, b.ConsumerName, b.ZoneName, b.RouteName,
-        b.PreviousReading, b.CurrentReading, b.Consumption, b.CurrentCharges, b.PreviousBalance, b.TotalDue, b.BillState.ToString(), WarningList(b.Warnings));
+        b.PreviousReading, b.CurrentReading, b.Consumption, b.CurrentCharges, b.PreviousBalance, BillTotal.ToPay(b.TotalDue), b.BillState.ToString(), WarningList(b.Warnings), BillTotal.AdvanceLeft(b.TotalDue));
 
     private static IReadOnlyList<string> WarningList(string? warnings) => warnings?.Split(',', StringSplitOptions.RemoveEmptyEntries) ?? [];
 

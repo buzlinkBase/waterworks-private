@@ -34,6 +34,7 @@ public sealed class ReportService(IUnitOfWorkService uow, TimeProvider clock) : 
         new("bill-summary", "Bill summary", "Bills, consumption and amounts by zone for a month.", true, false),
         new("collections", "Collections", "Payments received by day and channel.", false, true),
         new("adjustments", "Credit and debit memos", "Memos requested in the dates, by type and status.", false, true),
+        new("early-payments", "Early payment incentives", "What was taken off posted bills for earlier bills paid early, by bill date.", false, true),
         new("disconnected", "Disconnected consumers", "Who is cut off now, since when, and what they owe.", false, false),
         new("consumer-ledger", "Consumer ledger", "One consumer's bills month by month, with what was paid on each and what is left.", false, true, true),
         new("ledger", "Ledger", "Every line in one consumer's ledger (bills, payments, penalties, memos, reversals) with the running balance.", false, true, true),
@@ -50,6 +51,7 @@ public sealed class ReportService(IUnitOfWorkService uow, TimeProvider clock) : 
         "bill-summary" => await BillSummaryAsync(q, token),
         "collections" => await CollectionsAsync(q, token),
         "adjustments" => await AdjustmentsAsync(q, token),
+        "early-payments" => await EarlyPaymentsAsync(q, token),
         "disconnected" => await DisconnectedAsync(token),
         "consumer-ledger" => await ConsumerLedgerAsync(q, token),
         "ledger" => await LedgerAsync(q, token),
@@ -144,10 +146,10 @@ public sealed class ReportService(IUnitOfWorkService uow, TimeProvider clock) : 
             .Select(b => new { b.BarangayName, b.ZoneName, b.BillState, b.Consumption, b.CurrentCharges, b.TotalDue }).ToListAsync(token);
         var rows = bills.GroupBy(b => (b.BarangayName, b.ZoneName)).OrderBy(g => g.Key.BarangayName).ThenBy(g => g.Key.ZoneName).Select(g =>
             (IReadOnlyList<object?>)[g.Key.BarangayName, g.Key.ZoneName, g.Count(), g.Count(b => b.BillState == BillStatus.Draft), g.Count(b => b.BillState != BillStatus.Draft),
-                g.Sum(b => b.Consumption), g.Sum(b => b.CurrentCharges), g.Sum(b => b.TotalDue)]).ToList();
-        IReadOnlyList<object?> totals = ["", "Total", Sum(rows, 2), Sum(rows, 3), Sum(rows, 4), Sum(rows, 5), Sum(rows, 6), Sum(rows, 7)];
+                g.Sum(b => b.Consumption), g.Sum(b => b.CurrentCharges), g.Sum(b => BillTotal.ToPay(b.TotalDue)), g.Sum(b => BillTotal.AdvanceLeft(b.TotalDue))]).ToList();
+        IReadOnlyList<object?> totals = ["", "Total", Sum(rows, 2), Sum(rows, 3), Sum(rows, 4), Sum(rows, 5), Sum(rows, 6), Sum(rows, 7), Sum(rows, 8)];
         return new ReportResult("bill-summary", "Bill summary", period.Name,
-            ["Barangay", "Zone", "Bills", "Drafts", "Posted", "Consumption (m³)", "Charges", "Total due"], rows, totals);
+            ["Barangay", "Zone", "Bills", "Drafts", "Posted", "Consumption (m³)", "Charges", "Total due", "Advance left"], rows, totals);
     }
 
     // ── Collections ────────────────────────────────────────────────────────────────────────────────
@@ -215,13 +217,13 @@ public sealed class ReportService(IUnitOfWorkService uow, TimeProvider clock) : 
             var payments = paid.Where(p => ids.Contains(p.LedgerEntryId)).ToList();
             decimal Of(BillLineKind kind) => b.Lines.Where(l => l.Kind == kind).Sum(l => l.Amount);
             return (IReadOnlyList<object?>)[b.BillingPeriod.Name, b.BillNumber ?? "", b.MeterNo ?? "", b.CurrentReading, b.Consumption, Of(BillLineKind.Water), Of(BillLineKind.Surcharge),
-                -Of(BillLineKind.Discount), Of(BillLineKind.Penalty), b.CurrentCharges, b.PreviousBalance, b.TotalDue, b.DueDate,
+                -Of(BillLineKind.Discount) - Of(BillLineKind.EarlyPayment), Of(BillLineKind.Penalty), b.CurrentCharges, b.PreviousBalance, BillTotal.ToPay(b.TotalDue), BillTotal.AdvanceLeft(b.TotalDue), b.DueDate,
                 payments.Count == 0 ? null : payments.Max(p => p.TransactionDate), payments.Sum(p => p.Amount),
                 string.Join(", ", payments.Select(p => p.ReceiptNumber).Distinct()), ids.Sum(x => open.GetValueOrDefault(x))];
         }).ToList();
-        IReadOnlyList<object?> totals = ["Total", "", "", null, Sum(rows, 4), Sum(rows, 5), Sum(rows, 6), Sum(rows, 7), Sum(rows, 8), Sum(rows, 9), null, null, null, null, Sum(rows, 14), "", Sum(rows, 16)];
+        IReadOnlyList<object?> totals = ["Total", "", "", null, Sum(rows, 4), Sum(rows, 5), Sum(rows, 6), Sum(rows, 7), Sum(rows, 8), Sum(rows, 9), null, null, null, null, null, Sum(rows, 15), "", Sum(rows, 17)];
         return new ReportResult("consumer-ledger", "Consumer ledger", $"{consumer.AccountNo} · {consumer.Name} · {from:yyyy-MM-dd} to {to:yyyy-MM-dd} · owes {due.Balance:N2} in all",
-            ["Period", "Bill no.", "Meter no.", "Present reading", "Consumption (m³)", "Water charge", "Surcharges", "Discounts", "Penalty", "Current charges", "Previous balance", "Total due", "Due date", "Date paid", "Amount paid", "OR no.", "Balance left"],
+            ["Period", "Bill no.", "Meter no.", "Present reading", "Consumption (m³)", "Water charge", "Surcharges", "Discounts and incentives", "Penalty", "Current charges", "Previous balance", "Total due", "Advance left", "Due date", "Date paid", "Amount paid", "OR no.", "Balance left"],
             rows, totals);
     }
 
@@ -275,6 +277,20 @@ public sealed class ReportService(IUnitOfWorkService uow, TimeProvider clock) : 
             ["Date", "Receipt no.", "Account no.", "Consumer", "Channel", "Reference", "Amount", "Advance", "Status"], rows, totals);
     }
 
+    // ── Early payment incentives ───────────────────────────────────────────────────────────────────
+
+    private async Task<ReportResult> EarlyPaymentsAsync(ReportQuery q, CancellationToken token)
+    {
+        var (from, to) = Dates(q);
+        var lines = await db.BillLines.AsNoTracking()
+            .Where(l => l.Kind == BillLineKind.EarlyPayment && l.Bill.BillState != BillStatus.Draft && l.Bill.BillDate >= from && l.Bill.BillDate <= to)
+            .OrderBy(l => l.Bill.BillDate).ThenBy(l => l.Bill.BillNumber).ThenBy(l => l.SortOrder)
+            .Select(l => new { l.Bill.BillDate, l.Bill.BillNumber, l.Bill.AccountNo, l.Bill.ConsumerName, l.Bill.Classification, l.Description, l.Amount }).ToListAsync(token);
+        var rows = lines.Select(l => (IReadOnlyList<object?>)[l.BillDate, l.BillNumber ?? "", l.AccountNo, l.ConsumerName, l.Classification, l.Description, -l.Amount]).ToList();
+        return new ReportResult("early-payments", "Early payment incentives", $"{from:yyyy-MM-dd} to {to:yyyy-MM-dd} · posted and released bills",
+            ["Bill date", "Taken off bill", "Account no.", "Consumer", "Classification", "Incentive", "Amount"], rows, ["Total", "", "", "", "", "", -lines.Sum(l => l.Amount)]);
+    }
+
     // ── Revenue by classification ──────────────────────────────────────────────────────────────────
 
     private async Task<ReportResult> RevenueByClassAsync(ReportQuery q, CancellationToken token)
@@ -285,12 +301,12 @@ public sealed class ReportService(IUnitOfWorkService uow, TimeProvider clock) : 
         var rows = bills.GroupBy(b => b.Classification).OrderBy(g => g.Key).Select(g =>
         {
             decimal Of(BillLineKind k) => g.Sum(b => b.Lines.Where(l => l.Kind == k).Sum(l => l.Amount));
-            return (IReadOnlyList<object?>)[g.Key, g.Count(), g.Sum(b => b.Consumption), Of(BillLineKind.Water), Of(BillLineKind.Surcharge), -Of(BillLineKind.Discount), Of(BillLineKind.Penalty),
-                g.Sum(b => b.CurrentCharges), g.Sum(b => b.TotalDue)];
+            return (IReadOnlyList<object?>)[g.Key, g.Count(), g.Sum(b => b.Consumption), Of(BillLineKind.Water), Of(BillLineKind.Surcharge), -Of(BillLineKind.Discount) - Of(BillLineKind.EarlyPayment), Of(BillLineKind.Penalty),
+                g.Sum(b => b.CurrentCharges), g.Sum(b => BillTotal.ToPay(b.TotalDue)), g.Sum(b => BillTotal.AdvanceLeft(b.TotalDue))];
         }).ToList();
-        IReadOnlyList<object?> totals = ["Total", Sum(rows, 1), Sum(rows, 2), Sum(rows, 3), Sum(rows, 4), Sum(rows, 5), Sum(rows, 6), Sum(rows, 7), Sum(rows, 8)];
+        IReadOnlyList<object?> totals = ["Total", Sum(rows, 1), Sum(rows, 2), Sum(rows, 3), Sum(rows, 4), Sum(rows, 5), Sum(rows, 6), Sum(rows, 7), Sum(rows, 8), Sum(rows, 9)];
         return new ReportResult("revenue-by-class", "Revenue by classification", $"{period.Name} · posted and released bills",
-            ["Classification", "Bills", "Consumption (m³)", "Water charge", "Surcharges", "Discounts", "Penalty", "Current charges", "Total due"], rows, totals);
+            ["Classification", "Bills", "Consumption (m³)", "Water charge", "Surcharges", "Discounts and incentives", "Penalty", "Current charges", "Total due", "Advance left"], rows, totals);
     }
 
     // ── Highest water use / zero consumption ───────────────────────────────────────────────────────

@@ -6,22 +6,49 @@ export const BILLING_ARTICLES: HelpArticle[] = [
     title: "Consumers and meters",
     audience: "billing",
     chapter: "Consumers",
-    summary: "Find a consumer, see their meter and ledger, and change their details.",
+    summary: "Find a consumer, see their meter and ledger, change their details, and link the accounts of one owner.",
     permission: "waterworks:Consumer:View",
     paths: ["/consumers", "/meters"],
     sections: [
       {
         heading: "Working with consumers",
         steps: [
-          { text: "Search by name or account number, or filter by barangay, zone and route.", link: { label: "Consumers", to: "/consumers" } },
+          { text: "Search by name, account number, address or meter number, or filter by barangay, zone and route.", link: { label: "Consumers", to: "/consumers" } },
           { text: "Open a consumer to see the meter history, the ledger and their balance." },
           { text: "A meter is put on a consumer from the consumer's page. The Meters page shows the stock and where each meter is.", link: { label: "Meters", to: "/meters" } },
+          { text: "To remove or replace a meter, press Take off on the consumer's page and enter its reading. The usage since the last bill is charged at once. Then put the new meter on: it starts from its own reading." },
           { text: "A meter taken off a consumer in working condition is back in stock at once, ready for the next consumer. A faulty one is kept aside until you mark it good." },
         ],
         tips: [
+          "If a meter can't be read, or a faulty one shows a wrong reading, tick The meter could not be read and say why. The usage is charged up to the last reading on file.",
+          "The usage charged when a meter is taken off is priced like a bill, so the minimum charge can apply there and again on the month's bill. If that isn't fair to the consumer, correct it with a credit memo.",
+          "Once a meter is taken off, the last bill made from it can't be removed. Correct it with a credit or debit memo.",
           "A consumer can be exempted from penalties, or billed a flat rate instead of by reading, on their own page.",
           "The name, address, phone and email are also on the Admin app's Consumers list. Change them in either place. Your other One Punch apps don't receive consumers.",
           "Press Ctrl+K and type a name or account number to jump straight to a consumer.",
+        ],
+      },
+      {
+        heading: "Close an account",
+        steps: [
+          { text: "Open the consumer, press Close account, and enter the reason and the meter's final reading." },
+          { text: "Check the amounts. The usage since the last bill is charged, the deposit pays what is owed, and the rest of it is given back." },
+          { text: "If the deposit doesn't cover the last usage, press Take off on the meter first. The charge is then on the account, so the cashier can collect it. Close the account after that." },
+        ],
+        tips: ["If the meter can't be read, tick that and say why. The usage is charged up to the last reading on file."],
+      },
+      {
+        heading: "One owner, several connections",
+        body: ["Each connection is an account of its own, with its own number, meter, rate and bill. Link the accounts to see them together."],
+        steps: [
+          { text: "Already have both accounts? Open one, press Link an account under Connections and choose the other.", link: { label: "Consumers", to: "/consumers" } },
+          { text: "For a connection still to be installed, press Add another connection, then Apply for a new connection. It goes through inspection, approval and fees. The new account is linked when the application is approved." },
+          { text: "For a connection already in service, such as one from your old records, choose Register an existing connection instead. The account is active as soon as you save it, with no approval or fees. The name and contact details are copied. Enter the address of that connection." },
+        ],
+        tips: [
+          "Total balance adds up the linked accounts. A payment or advance on one account never pays another.",
+          "To tell apart accounts under one name, use the account number, the meter number or the address of the connection.",
+          "Unlink takes one account out. Its bills and balance don't change.",
         ],
       },
     ],
@@ -39,7 +66,8 @@ export const BILLING_ARTICLES: HelpArticle[] = [
       {
         heading: "An application",
         steps: [
-          { text: "Press New application. Enter the applicant's name, the address of the connection, contact details, the classification, the meter size and the route where it will be read." },
+          { text: "Press New application. If the applicant already has an account, choose it under Existing consumer: their name and contact details are copied." },
+          { text: "Enter the applicant's name, the address of the connection, contact details, the classification, the meter size and the route where it will be read." },
           { text: "Inspect it, then approve it (this may go through an approval workflow). The account is created and the fees are charged. An application can also be rejected or cancelled." },
           { text: "The consumer pays the fees at the cashier. Install meter appears only after that.", link: { label: "Cashier counter", to: "/cashiering/counter" } },
           { text: "Use Install meter: pick a meter in stock and enter its reading. Then use Activate." },
@@ -58,7 +86,55 @@ export const BILLING_ARTICLES: HelpArticle[] = [
         ],
       },
     ],
-    related: ["cashiering", "adjustments"],
+    related: ["cashiering", "adjustments", "transfers"],
+  },
+  {
+    id: "transfers",
+    title: "Moving a connection to another place",
+    audience: "billing",
+    chapter: "Consumers",
+    summary: "Move a consumer's connection to a new address, or elsewhere on the same property.",
+    purpose: ["The account stays the same: its number, bills, balance and deposit go along. Only the address, route and, if you change it, the meter are new."],
+    permission: "waterworks:Service Application:View",
+    paths: ["/transfers"],
+    sections: [
+      {
+        heading: "Move a connection",
+        steps: [
+          { text: "Press Move a connection, or open the consumer and press it there. Choose the consumer and where it goes, and give the reason.", link: { label: "Transfers", to: "/transfers" } },
+          { text: "Tick the documents received. You can add the rest later with Documents." },
+          { text: "Inspect the new place. Add materials or permits as charges." },
+          { text: "Someone else approves it. The fee and the added charges go on the account." },
+          { text: "The consumer pays what they owe and the charges.", link: { label: "Cashier counter", to: "/cashiering/counter" } },
+          { text: "Once the crew has moved it, use Record the move. The account now has the new address and is read last on its new route." },
+        ],
+        tips: [
+          "Your location may skip the inspection or approval, or ask for less to be paid first. Transfer rules shows what applies.",
+          "The new address and route apply only once the move is recorded. A bill already made keeps the old address.",
+          "A new owner is not a transfer. Close the old account and take a new connection.",
+        ],
+      },
+      {
+        heading: "The meter and the last usage",
+        body: ["The same meter moves: the next bill covers the whole month, unless your location charges the old place's usage on the day of the move."],
+        steps: [
+          { text: "Another meter is fitted: choose Another meter and enter the old one's reading. The usage since the last bill is charged at once, and the new meter starts from its own reading." },
+          { text: "The old meter can't be read: tick that, and say why. The usage is charged up to the last reading on file." },
+        ],
+        tips: ["Usage charged at the move is priced like a bill, so the minimum charge can apply there and again on the month's bill. If that isn't fair to the consumer, correct it with a credit memo."],
+      },
+      {
+        heading: "The consumer still owes",
+        steps: [
+          { text: "When you take the request, tick Ask to move it with this unpaid and say why. It then always needs approval, and the approver sees the amount and the reason." },
+        ],
+      },
+      {
+        heading: "Cancel a transfer",
+        body: ["Use Cancel the transfer before the move is recorded. Its charges are taken back. If one is already paid, reverse that payment first."],
+      },
+    ],
+    related: ["consumers", "new-connections", "cashiering", "setup-settings"],
   },
   {
     id: "discount-enrollments",
@@ -136,6 +212,21 @@ export const BILLING_ARTICLES: HelpArticle[] = [
         warning: "If a reading or rate changed after the proof list was made, posting stops and asks you to generate the bills again.",
       },
       {
+        heading: "When a consumer was skipped",
+        body: ["Someone left out of a month is caught up on their next bill by itself, unless your location switched this off. The bill lists the earlier months, and the proof list marks it Earlier months."],
+        steps: [
+          { text: "Best: fix the cause shown under Not billed, then make that month's bills again. If the month is locked, reopen it first." },
+          { text: "Or leave it. If the meter was read, the next bill charges that month by its own reading. If it was not read, the next reading holds the water of both months, and it is shared evenly between them." },
+        ],
+        tips: [
+          "Not read in November, and 25 m³ more in December: 12 m³ is charged for November and 13 m³ for December. Priced together, all 25 m³ could fall in a higher rate.",
+          "Each month is priced at the rate in force on the new bill's date, and carries its own minimum charge.",
+          "Monthly add-ons such as a garbage fee, and fixed discounts, count once on the bill. Add a debit or credit memo if the skipped month needs its own.",
+          "A month already on a posted later bill can't be billed again. Remove that bill first if you want them separate.",
+          "Choose how it works in Settings, under Unbilled months.",
+        ],
+      },
+      {
         heading: "Bill a month again",
         steps: [
           { text: "Open the bill run and press Remove run. Its bills are cancelled in each consumer's ledger, with your reason.", link: { label: "Bill runs", to: "/billing/runs" } },
@@ -154,7 +245,16 @@ export const BILLING_ARTICLES: HelpArticle[] = [
       },
       {
         heading: "What a bill contains",
-        body: ["The water charge, discounts, penalties on overdue earlier bills, surcharges, and the previous balance. Penalties and surcharges are charges of this bill; the previous balance is shown but is not a charge of this bill."],
+        body: ["The water charge, discounts, penalties on overdue earlier bills, surcharges, incentives for earlier bills paid early, and the previous balance. Penalties and surcharges are charges of this bill; the previous balance is shown but is not a charge of this bill."],
+      },
+      {
+        heading: "A consumer who paid in advance",
+        body: ["The advance is taken off the next bill by itself. It is read again when you post, so a payment received after the drafts were made also counts. Whatever the bill doesn't use waits for the one after."],
+        tips: [
+          "The statement shows the advance before the bill, the part applied to it and what is left. If the advance covers everything, the total amount due is zero.",
+          "In the bill lists, the proof list and the reports, Total due is what is to be paid and Advance left is what stays for the next bills. One consumer's advance never lowers the total the others owe.",
+          "A payment received after posting isn't on that bill's statement. It shows on the next one.",
+        ],
       },
     ],
     related: ["adjustments", "setup-charges"],
@@ -193,7 +293,15 @@ export const BILLING_ARTICLES: HelpArticle[] = [
         steps: [
           { text: "Press Record a dispute, find the bill by its number, the account number or the consumer's name, choose it and write what is contested.", link: { label: "Bill disputes", to: "/disputes" } },
           { text: "While it is open, the bill's penalty and disconnection can be held. Choose which in Settings, under Setup." },
-          { text: "Resolve it, with an adjustment if the bill was wrong, or withdraw it." },
+          { text: "Press the bill number to see its readings, charges and dates." },
+          { text: "Press Resolve and choose the outcome. If the bill is correct, or the consumer withdrew it, write a note and the dispute closes." },
+          { text: "If it was billed too much or too little, enter the correct charges. The difference goes for approval as a credit or debit memo: charges of 177.00 that should be 120.00 make a credit memo of 57.00." },
+          { text: "The dispute stays open while the memo waits, and closes by itself once it is approved. If the memo is rejected or cancelled, resolve the dispute again.", link: { label: "Adjustments", to: "/adjustments" } },
+        ],
+        tips: [
+          "Correct charges means this bill's own charges. Dispute a previous balance on the bill it came from.",
+          "A memo corrects what is owed, not the meter reading. If the reading was wrong, check the next one before billing.",
+          "Only one memo on a bill can wait at a time when you resolve a dispute.",
         ],
       },
     ],
@@ -258,8 +366,35 @@ export const BILLING_ARTICLES: HelpArticle[] = [
         tips: ["Paid before the cut? Cancel the order. The service stays on.", "An open bill dispute can hold disconnection, if your rules say so.", "The notice period, no-cut days, smallest amount and reconnection fee are in Settings, under Setup."],
       },
       {
-        heading: "Disconnect for another reason",
-        body: ["Open the consumer's page. In the Service card press Disconnect and choose the consumer's request or a violation. It needs approval too, but no overdue bill or notice."],
+        heading: "When a consumer promises to pay",
+        body: ["Record the day and they are not listed for disconnection until it has passed."],
+        steps: [
+          { text: "Under For disconnection press the calendar icon beside the consumer. Or open the consumer's page and press Promise to pay in the Service card.", link: { label: "For disconnection", to: "/disconnections/due" } },
+          { text: "Enter the day and the amount. How far ahead the day can be is set in Settings: 30 days unless you change it.", link: { label: "Disconnection settings", to: "/settings/disconnection" } },
+          { text: "Follow it in the Promised to pay tab. It becomes Kept once the payments recorded reach the amount, and Not kept when the day passes without them." },
+        ],
+        tips: [
+          "The day after, a consumer whose bill is still unpaid is back on the list by themselves, marked when the promise was not kept.",
+          "To change a promise, cancel it and record a new one.",
+          "If a work order is already in progress, cancel or reject it first.",
+          "Penalties still apply. A violation or the consumer's own request can still be disconnected.",
+        ],
+      },
+      {
+        heading: "When a consumer asks to be disconnected",
+        body: ["Moving out, repairs, a house left empty or any other reason. No overdue bill or notice is needed."],
+        steps: [
+          { text: "Under Disconnection orders press New application and choose the consumer. Or open the consumer's page and press Disconnect in the Service card.", link: { label: "Disconnection orders", to: "/disconnections" } },
+          { text: "Choose why, and enter who applied. If they want the service until a certain day, enter it: it can't be cut before then." },
+          { text: "Submit it. The application opens in a new tab: print it and have the applicant sign." },
+          { text: "Someone else approves it. The crew then cuts the service and takes the last reading, as with any order." },
+        ],
+        tips: [
+          "Anything still owed stays on the account, and the last usage is added to it.",
+          "To come back, the consumer pays what is owed and the reconnection fee, if you charge one. If they leave for good, close the account from the consumer's page.",
+          "To print the application again, press the printer icon on the order. For a form to complete by hand, press Print blank application under Disconnection orders.",
+          "For a violation, such as a tampered meter, choose Violation and say what it is.",
+        ],
       },
       {
         heading: "The last usage",
@@ -292,8 +427,57 @@ export const BILLING_ARTICLES: HelpArticle[] = [
     sections: [
       {
         heading: "Find a report",
-        steps: [{ text: "Open Reports and pick one: readings, bills, collections, memos or disconnections for the month.", link: { label: "Reports", to: "/reports" } }],
+        steps: [{ text: "Open Reports and pick one: readings, bills, collections, memos, early payment incentives or disconnections for the month.", link: { label: "Reports", to: "/reports" } }],
       },
     ],
+    related: ["analytics"],
+  },
+  {
+    id: "analytics",
+    title: "Read the analytics",
+    audience: "billing",
+    chapter: "Follow-up",
+    summary: "Charts of billing, collections, debts, water, service, corrections and approvals, and the records behind each figure.",
+    permission: "waterworks:Water Reports:View",
+    paths: ["/analytics"],
+    sections: [
+      {
+        heading: "What each page shows",
+        steps: [
+          { text: "Billing: what the bills charged, who was charged, how much is still unpaid, and why consumers were not billed.", link: { label: "Billing", to: "/analytics/billing" } },
+          { text: "Collections: what was paid and by which channel, how much of the billing it covers, and which bills are paid on time.", link: { label: "Collections", to: "/analytics/collections" } },
+          { text: "Receivables: who owes today and for how long, and what was owed at each month's end.", link: { label: "Receivables", to: "/analytics/receivables" } },
+          { text: "Water and readings: water billed, meters read and not read, and readings that needed a second look.", link: { label: "Water and readings", to: "/analytics/water" } },
+          { text: "Service: applications, new connections, disconnections and reconnections.", link: { label: "Service", to: "/analytics/service" } },
+          { text: "Corrections: discounts, memos and bill disputes.", link: { label: "Corrections", to: "/analytics/corrections" } },
+          { text: "Approvals: what was asked for, how it was decided, and how long it took.", link: { label: "Approvals", to: "/analytics/approvals" } },
+        ],
+      },
+      {
+        heading: "See what a figure is made of",
+        steps: [
+          { text: "Click a headline figure, a bar, or a point on a line. A list opens with its records and their total." },
+          { text: "Click a record to open the consumer's page. Go back in the browser to return to the list." },
+          { text: "Click Table on a chart to read the exact amounts. They can be clicked too." },
+        ],
+      },
+      {
+        heading: "Choose the period and who is counted",
+        body: [
+          "Dates start at the last 12 months, and at most 24 months are shown. Filter by zone or classification to see only those consumers.",
+          "The change under a figure compares it with the same number of months just before. A month still going on is compared with the same days of the earlier month.",
+          "Export to Excel saves the figures of the page with the dates and filters you chose.",
+        ],
+      },
+      {
+        heading: "How it counts",
+        tips: [
+          "Payments and credits go to the oldest charge first, so a payment may settle an earlier bill and leave the newest one unpaid.",
+          "Memos show in the month they were approved, not the month of the bill they correct.",
+          "A consumer who moved to another zone or classification counts in the one they are in now, also for earlier months.",
+        ],
+      },
+    ],
+    related: ["reports"],
   },
 ];

@@ -23,6 +23,10 @@ public class DisputesController(IDisputeService disputes) : ControllerBase
     [HttpPost("{id:guid}/close"), RequirePermission("waterworks:Dispute:Resolve")]
     public async Task<ActionResult<DisputeDto>> Close(Guid id, CloseDisputeRequest request, CancellationToken token) => Ok(await disputes.CloseAsync(id, request, token));
 
+    /// <summary>Ask for the memo that corrects the bill. Also needs Adjustment:Request, checked by the service.</summary>
+    [HttpPost("{id:guid}/correct"), RequirePermission("waterworks:Dispute:Resolve")]
+    public async Task<ActionResult<DisputeDto>> Correct(Guid id, CorrectDisputeRequest request, CancellationToken token) => Ok(await disputes.CorrectAsync(id, request, token));
+
     [HttpGet("rules"), RequirePermission("waterworks:Location Settings:View")]
     public async Task<ActionResult<DisputeRulesDto>> Rules(CancellationToken token) => Ok(await disputes.GetRulesAsync(token));
 

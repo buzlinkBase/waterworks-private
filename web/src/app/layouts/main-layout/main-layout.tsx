@@ -211,7 +211,7 @@ export function MainLayout() {
     >
       <ProductGate current="waterworks">
         <Outlet />
-        <NextStep />
+        {migrating && <NextStep />}
       </ProductGate>
       {currentPath && pageLabels.has(currentPath) && (
         <AfterPageName>

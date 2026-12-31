@@ -59,6 +59,11 @@ public class ServiceApplication : BaseEntity
     public string? Address { get; set; }
     public string? ContactNo { get; set; }
     public string? Email { get; set; }
+
+    /// <summary>An account the applicant already has. The account made at approval is linked to it as another connection of the same owner.</summary>
+    public Guid? ExistingConsumerId { get; set; }
+    public virtual Consumer? ExistingConsumer { get; set; }
+
     public Guid ClassificationId { get; set; }
     public virtual Classification Classification { get; set; } = null!;
     public Guid RouteId { get; set; }

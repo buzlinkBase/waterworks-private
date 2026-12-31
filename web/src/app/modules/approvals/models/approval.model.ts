@@ -1,13 +1,14 @@
-export type ApprovalType = "Memo" | "Discount" | "Connection" | "Disconnection";
+export type ApprovalType = "Memo" | "Discount" | "Connection" | "Disconnection" | "Transfer";
 
 export const APPROVAL_TYPES: { value: ApprovalType; label: string; hasAmount: boolean; permission: string }[] = [
   { value: "Memo", label: "Credit and debit memos", hasAmount: true, permission: "waterworks:Adjustment:Approve" },
   { value: "Discount", label: "Discounts", hasAmount: false, permission: "waterworks:Discount:Approve" },
   { value: "Connection", label: "New connections", hasAmount: true, permission: "waterworks:Service Application:Approve" },
   { value: "Disconnection", label: "Disconnections", hasAmount: true, permission: "waterworks:Disconnection:Approve" },
+  { value: "Transfer", label: "Connection transfers", hasAmount: true, permission: "waterworks:Service Application:Approve" },
 ];
 
-export const APPROVE_PERMISSIONS = APPROVAL_TYPES.map((t) => t.permission);
+export const APPROVE_PERMISSIONS = [...new Set(APPROVAL_TYPES.map((t) => t.permission))];
 
 /** Where a waiting request stands, for the person looking at it. */
 export interface ApprovalInfo {
@@ -17,7 +18,7 @@ export interface ApprovalInfo {
 export interface ApprovalRules { ownerAdminOverride: boolean; reminderHours: number }
 
 export interface ApprovalItem {
-  type: "Adjustment" | "Discount" | "Connection" | "Disconnection"; id: string; title: string; detail: string; amount: number | null; requestedBy: string; requestedAt: string;
+  type: "Adjustment" | "Discount" | "Connection" | "Disconnection" | "Transfer"; id: string; title: string; detail: string; amount: number | null; requestedBy: string; requestedAt: string;
   waitingHours: number; overdue: boolean; step: string; path: string; waitingFor: string[]; canDecide: boolean; isOverride: boolean;
 }
 export interface ApprovalInbox { count: number; overdue: number; items: ApprovalItem[] }

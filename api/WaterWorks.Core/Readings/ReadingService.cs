@@ -116,6 +116,7 @@ public sealed class ReadingService(IUnitOfWorkService uow, ICurrentUser user, Ti
         var existing = await db.Readings.FirstOrDefaultAsync(r => r.ConsumerId == consumer.Id && r.BillingPeriodId == period.Id, token);
         if (await db.Bills.AnyAsync(b => b.ConsumerId == consumer.Id && b.BillingPeriodId == period.Id && b.BillState != BillStatus.Draft, token))
             throw new RuleException("A bill for this period is already posted, so its reading can't change.");
+        if (await CaughtUpAsync(consumer.Id, period.Id, token) is { } later) throw new RuleException($"This month is already on the bill of {later}, so its reading can't change.");
         if (existing?.ReadingState == ReadingStatus.Approved) throw new RuleException("This reading is already approved. Reject it first to change it.");
 
         var unreadReason = Text.Optional(entry.UnreadReason, "Reason", 100);
@@ -227,6 +228,7 @@ public sealed class ReadingService(IUnitOfWorkService uow, ICurrentUser user, Ti
             if (!readings.TryGetValue(id, out var reading)) { outcomes.Add(new ReviewOutcome(id, false, "This reading was not found.")); continue; }
             if (reading.BillingPeriod.IsLocked) { outcomes.Add(new ReviewOutcome(id, false, $"{reading.BillingPeriod.Name} is locked.")); continue; }
             if (await db.Bills.AnyAsync(b => b.ReadingId == id && b.BillState != BillStatus.Draft, token)) { outcomes.Add(new ReviewOutcome(id, false, "A posted bill used this reading, so it can't change.")); continue; }
+            if (await CaughtUpAsync(reading.ConsumerId, reading.BillingPeriodId, token) is { } later) { outcomes.Add(new ReviewOutcome(id, false, $"This month is already on the bill of {later}, so its reading can't change.")); continue; }
             var error = apply(reading);
             if (error is null)
             {
@@ -238,6 +240,11 @@ public sealed class ReadingService(IUnitOfWorkService uow, ICurrentUser user, Ti
         await uow.CommitChangesAsync("", token);
         return outcomes;
     }
+
+    /// <summary>The later month whose posted bill already charged this one, or null.</summary>
+    private async Task<string?> CaughtUpAsync(Guid consumerId, Guid periodId, CancellationToken token) =>
+        (await db.BillCoveredMonths.AsNoTracking().Where(m => m.ConsumerId == consumerId && m.BillingPeriodId == periodId && m.Bill.BillState != BillStatus.Draft)
+            .Select(m => m.Bill.BillingPeriod).FirstOrDefaultAsync(token))?.Name;
 
     // ── Helpers ────────────────────────────────────────────────────────────────────────────────────
 

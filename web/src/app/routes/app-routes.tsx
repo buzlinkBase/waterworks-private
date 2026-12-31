@@ -8,6 +8,8 @@ import {
   redirect,
 } from "@tanstack/react-router";
 import { authStorage } from "@onepunch/core/auth/auth-storage";
+import { AREAS, REPORTS_VIEW } from "@/app/modules/analytics/constants/areas.const";
+import type { AnalyticsArea } from "@/app/modules/analytics/models/analytics.model";
 import { APPROVE_PERMISSIONS } from "@/app/modules/approvals/models/approval.model";
 import { findImportKind } from "@/app/modules/import/constants/import-kinds";
 import { mayImport } from "@/app/modules/import/utils/may-import";
@@ -36,7 +38,7 @@ const ChargesPage = lazy(() => import("@/app/modules/charges/pages/charges"));
 const HelpCenterPage = lazy(() => import("@/app/modules/help/pages/help-center"));
 const ApprovalWorkflowEditPage = lazy(() => import("@/app/modules/approvals/pages/approval-workflow-edit"));
 const DashboardPage = lazy(() => import("@/app/modules/dashboard/pages/dashboard"));
-const AnalyticsPage = lazy(() => import("@/app/modules/analytics/pages/analytics"));
+const AnalyticsPage = lazy(() => import("@/app/modules/analytics/pages/analytics-page"));
 const ReportsPage = lazy(() => import("@/app/modules/reports/reports"));
 const DisputesPage = lazy(() => import("@/app/modules/disputes/disputes"));
 const AgingPage = lazy(() => import("@/app/modules/aging/aging"));
@@ -45,6 +47,7 @@ const ApprovalInboxPage = lazy(() => import("@/app/modules/approvals/pages/appro
 const ApprovalWorkflowsPage = lazy(() => import("@/app/modules/approvals/pages/approval-workflows"));
 const ApprovalDelegationsPage = lazy(() => import("@/app/modules/approvals/pages/approval-delegations"));
 const ApplicationsPage = lazy(() => import("@/app/modules/applications/pages/applications"));
+const TransfersPage = lazy(() => import("@/app/modules/transfers/pages/transfers"));
 const ForDisconnectionPage = lazy(() => import("@/app/modules/disconnections/pages/for-disconnection"));
 const DepositsPage = lazy(() => import("@/app/modules/deposits/deposits"));
 const DisconnectionsPage = lazy(() => import("@/app/modules/disconnections/pages/disconnections"));
@@ -180,7 +183,15 @@ const penaltiesRoute = redirectTo("penalties", "penalties");
 const surchargesRoute = redirectTo("surcharges", "surcharges");
 const reportsRoute = page("reports", ReportsPage, "waterworks:Water Reports:View");
 const dashboardRoute = page("dashboard", DashboardPage, "waterworks:Water Reports:View");
-const analyticsRoute = page("analytics", AnalyticsPage, "waterworks:Water Reports:View");
+const analyticsRoutes = (Object.keys(AREAS) as AnalyticsArea[]).map((area) => page(`analytics/${area}`, () => <AnalyticsPage key={area} area={area} />, REPORTS_VIEW));
+// The one page they all used to be.
+const analyticsOldRoute = createRoute({
+  getParentRoute: () => layoutRoute,
+  path: "analytics",
+  beforeLoad: () => {
+    throw redirect({ to: "/analytics/billing" as "/home" });
+  },
+});
 const disputesRoute = page("disputes", DisputesPage, "waterworks:Dispute:View");
 const agingRoute = page("aging", AgingPage, "waterworks:Ledger:View");
 const adjustmentsRoute = page("adjustments", AdjustmentsPage, "waterworks:Adjustment:View");
@@ -190,6 +201,7 @@ const approvalWorkflowNewRoute = page("approvals/workflows/new", ApprovalWorkflo
 const approvalWorkflowEditRoute = page("approvals/workflows/$id", ApprovalWorkflowEditPage, "waterworks:Location Settings:View");
 const approvalDelegationsRoute = page("approvals/delegations", ApprovalDelegationsPage, [...APPROVE_PERMISSIONS, "waterworks:Location Settings:View"]);
 const applicationsRoute = page("applications", ApplicationsPage, "waterworks:Service Application:View");
+const transfersRoute = page("transfers", TransfersPage, "waterworks:Service Application:View");
 const forDisconnectionRoute = page("disconnections/due", ForDisconnectionPage, "waterworks:Disconnection:Request");
 const depositsRoute = page("deposits", DepositsPage, "waterworks:Ledger:View");
 const disconnectionsRoute = page("disconnections", DisconnectionsPage, "waterworks:Disconnection:View");
@@ -249,7 +261,7 @@ const routeTree = rootRoute.addChildren([
     metersRoute, importOldRoute, importRoute,
     ratesRoute, rateNewRoute, rateDetailRoute, periodsRoute, periodDetailRoute, readingEntryRoute, readingReviewRoute,
     billingCycleRoute, billRunsRoute, billRunRoute, billLayoutRoute,
-    disconnectionsRoute, forDisconnectionRoute, depositsRoute, applicationsRoute, approvalInboxRoute, approvalWorkflowsRoute, approvalWorkflowNewRoute, approvalWorkflowEditRoute, approvalDelegationsRoute, adjustmentsRoute, disputesRoute, agingRoute, surchargesRoute, reportsRoute, dashboardRoute, analyticsRoute, discountsRoute, penaltiesRoute, chargesRoute, chargesTabRoute, masterDataTabRoute, helpRoute, helpArticleRoute, counterRoute, paymentsRoute, sessionsRoute, collectionsRoute,
+    disconnectionsRoute, forDisconnectionRoute, depositsRoute, applicationsRoute, transfersRoute, approvalInboxRoute, approvalWorkflowsRoute, approvalWorkflowNewRoute, approvalWorkflowEditRoute, approvalDelegationsRoute, adjustmentsRoute, disputesRoute, agingRoute, surchargesRoute, reportsRoute, dashboardRoute, ...analyticsRoutes, analyticsOldRoute, discountsRoute, penaltiesRoute, chargesRoute, chargesTabRoute, masterDataTabRoute, helpRoute, helpArticleRoute, counterRoute, paymentsRoute, sessionsRoute, collectionsRoute,
   ]),
 ]);
 

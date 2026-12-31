@@ -47,7 +47,9 @@ public sealed class Location : IAsyncDisposable
     public AdjustmentService Adjustments { get; }
     public ApprovalService Approvals { get; }
     public DisconnectionService Disconnections { get; }
+    public PaymentPromiseService Promises { get; }
     public ApplicationService Applications { get; }
+    public WaterWorks.Core.Transfers.TransferService Transfers { get; }
     public AccountClosureService Closures { get; }
     public ConsumerActivityService Activity { get; }
     public FakeUser User { get; } = new();
@@ -85,6 +87,8 @@ public sealed class Location : IAsyncDisposable
         Adjustments = new AdjustmentService(Uow, Numbers, User, Time, Engine, Receivables);
         Approvals = new ApprovalService(Uow, Engine, User, Time);
         Disconnections = new DisconnectionService(Uow, Numbers, User, Time, Engine);
+        Promises = new PaymentPromiseService(Uow, User, Time);
+        Transfers = new WaterWorks.Core.Transfers.TransferService(Uow, Numbers, Receivables, User, Time, Engine);
         Closures = new AccountClosureService(Uow, User, Time);
         Activity = new ConsumerActivityService(Uow);
         Applications = new ApplicationService(Uow, Numbers, Consumers, Meters, Receivables, User, Time, Engine, Adjustments);
@@ -118,6 +122,7 @@ public sealed class Location : IAsyncDisposable
     public sealed class Clock(DateTimeOffset now) : TimeProvider
     {
         public override DateTimeOffset GetUtcNow() => now;
+        public void Advance(TimeSpan by) => now += by;
     }
 
     /// <param name="vat">Keep the VAT a new location starts with. Off by default, so other tests check their own charges alone.</param>

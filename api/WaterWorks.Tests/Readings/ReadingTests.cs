@@ -220,6 +220,9 @@ public class ReadingTests
         await using var _ = s.L;
         await CaptureOneAsync(s.L, s.Nov.Id, Read(s.Ana.Id, 140m));
         var assignment = (await s.L.Consumers.GetAsync(s.Ana.Id, false, default)).Meters.Single();
+        // Taking it off charges its last usage, so there must be a rate.
+        await s.L.Rates.SaveAsync(null, new WaterWorks.Core.Rates.RateSetRequest("2026", RateMethod.WholeUsageBracket, RateScope.Location, null, new DateOnly(2026, 1, 1), null, true,
+            [new WaterWorks.Core.Rates.RateTierRequest((await s.L.ResidentialAsync()).Id, null, null, 18m, 0m)]), default);
         await s.L.Meters.UnassignAsync(assignment.AssignmentId, new UnassignMeterRequest(new DateOnly(2026, 11, 20), 145m, true), default);
         var fresh = await s.L.Meters.SaveAsync(null, new MeterRequest("M-2", null, "1/2", null), default);
         await s.L.Meters.AssignAsync(s.Ana.Id, new AssignMeterRequest(fresh.Id, new DateOnly(2026, 11, 20), 0m), default);
@@ -333,7 +336,7 @@ public class ReadingTests
         var s = await SetUpAsync();
         await using var _ = s.L;
         var id = (await CaptureOneAsync(s.L, s.Dec.Id, Read(s.Ana.Id, 110m))).ReadingId!.Value;
-        await s.L.Periods.SetLockedAsync(s.Dec.Id, true, default);
+        await s.L.Periods.SetLockedAsync(s.Dec.Id, true, default, "Test");
 
         (await s.L.Readings.ApproveAsync([id], default)).Single().Error.Should().Contain("is locked");
     }

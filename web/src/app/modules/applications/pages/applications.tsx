@@ -3,7 +3,7 @@ import { Alert, Card, Input, Select, Steps, Table, Tag } from "antd";
 import { Button } from "@onepunch/ui/components/button/button";
 import { PermissionGate } from "@onepunch/ui/components/permission-gate/permission-gate";
 import { DollarOutlined } from "@ant-design/icons";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { PageHeader } from "@/shared/components/page-header";
 import { useCurrency } from "@/shared/hooks/use-currency";
 import { formatDate, formatMoney } from "@/shared/utils/format";
@@ -54,7 +54,14 @@ const STEP: Partial<Record<ApplicationStatus, number>> = { Applied: 0, Inspected
 
 export default function Applications() {
   const navigate = useNavigate();
-  const [applying, setApplying] = useState(false);
+  // "Apply for a new connection" on a consumer's page: the application opens with that consumer chosen.
+  const { existingConsumer } = useSearch({ strict: false }) as { existingConsumer?: string };
+  const [applying, setApplying] = useState(!!existingConsumer);
+  const close = () => {
+    setApplying(false);
+    // The next application, or a reload, starts blank.
+    if (existingConsumer) void navigate({ to: "/applications", search: {}, replace: true } as never);
+  };
   return (
     <>
       <PageHeader title="New connections" subtitle="Apply, inspect, approve, pay the fees, install the meter, activate. Approval creates the account and charges the fees. The consumer pays them at the cashier before the meter is installed, or they are waived with approval."
@@ -65,7 +72,7 @@ export default function Applications() {
           </>
         } />
       <List />
-      <ApplyModal open={applying} onClose={() => setApplying(false)} />
+      <ApplyModal open={applying} existingConsumerId={existingConsumer} onClose={close} />
     </>
   );
 }
@@ -92,6 +99,12 @@ function List() {
             <div className="flex flex-col gap-3">
               {STEP[a.status] !== undefined && (
                 <Steps size="small" current={STEP[a.status]} items={[{ title: "Applied" }, { title: "Inspected" }, { title: "Approved" }, { title: "Meter installed" }, { title: "Active" }]} />
+              )}
+              {a.existingConsumerId && (
+                <div>
+                  Another connection of account <Link to="/consumers/$id" params={{ id: a.existingConsumerId }}>{a.existingAccountNo}</Link>
+                  {a.consumerId ? "." : ". The new account is linked to it on approval."}
+                </div>
               )}
               {a.decisionReason && <div>Reason: {a.decisionReason}</div>}
               {a.inspectionNotes && <div>Inspection ({formatDate(a.inspectedOn)}, {a.inspectedBy}): {a.inspectionNotes}</div>}

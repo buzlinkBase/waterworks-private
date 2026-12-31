@@ -15,6 +15,16 @@ export interface PenaltyRequest {
 }
 export interface Penalty extends PenaltyRequest { id: string; classificationName: string | null }
 
+/** What an incentive rewards: paid some days before the due date, or some months before it. */
+export type EarlyPaymentTiming = "BeforeDueDate" | "MonthsAhead";
+export interface EarlyPaymentRequest {
+  name: string; isEnabled: boolean; timing: EarlyPaymentTiming; /** Days or months before the due date, by timing. */ lead: number;
+  method: PenaltyMethod; value: number; maxAmount: number | null; classificationId: string | null;
+  /** The first bill date that can earn it; needed to save. */
+  effectiveFrom: string | null; effectiveTo: string | null;
+}
+export interface EarlyPayment extends EarlyPaymentRequest { id: string; classificationName: string | null }
+
 export interface SurchargeRequest {
   name: string; method: SurchargeMethod; amount: number; minAmount: number | null; maxAmount: number | null; classificationId: string | null;
   effectiveFrom: string | null; effectiveTo: string | null; sortOrder: number; isActive: boolean; base: ChargeBase;

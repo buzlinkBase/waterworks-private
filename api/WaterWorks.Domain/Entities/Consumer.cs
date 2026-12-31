@@ -56,5 +56,11 @@ public class Consumer : BaseEntity, ISharedRecord
     /// <summary>A consumer without a meter pays this fixed amount every month instead of a metered water charge. Null: metered.</summary>
     public decimal? FlatRateAmount { get; set; }
 
+    /// <summary>
+    /// The same on every account of one owner: a consumer is one connection, so an owner with two has two consumers.
+    /// Null: not linked to another account. It only groups them; each keeps its own bills, ledger and meter.
+    /// </summary>
+    public Guid? OwnerGroupId { get; set; }
+
     public virtual ICollection<MeterAssignment> MeterAssignments { get; set; } = [];
 }

@@ -30,10 +30,14 @@ public sealed record FinalCharge(MeterAssignment? Meter, bool NeedsReading, deci
 
         var readings = await db.Readings.Where(x => x.MeterAssignmentId == meter.Id && x.CurrentReading != null
                 && (x.ReadingState == ReadingStatus.Entered || x.ReadingState == ReadingStatus.Approved))
-            .Select(x => new { Reading = x, x.BillingPeriod.IsLocked, Billed = db.Bills.Any(b => b.ReadingId == x.Id && b.BillState != BillStatus.Draft) }).ToListAsync(token);
-        // A month that was locked without a bill was settled that way on purpose, so it is not charged now.
-        var covered = readings.Where(x => !x.Billed && !x.IsLocked).Select(x => x.Reading).ToList();
-        var from = readings.Where(x => x.Billed || x.IsLocked).Select(x => x.Reading.CurrentReading!.Value)
+            .Select(x => new
+            {
+                Reading = x, LeftUnbilled = x.BillingPeriod.IsLocked && !x.BillingPeriod.CarryUnbilled,
+                Billed = db.Bills.Any(b => b.ReadingId == x.Id && b.BillState != BillStatus.Draft) || db.BillCoveredMonths.Any(m => m.ReadingId == x.Id && m.Bill.BillState != BillStatus.Draft),
+            }).ToListAsync(token);
+        // A month that was locked without a bill was settled that way on purpose, so it is not charged now, unless its water was to go on the next bill.
+        var covered = readings.Where(x => !x.Billed && !x.LeftUnbilled).Select(x => x.Reading).ToList();
+        var from = readings.Where(x => x.Billed || x.LeftUnbilled).Select(x => x.Reading.CurrentReading!.Value)
             .Append(await CutReadings.LatestAsync(db, meter.Id, token) ?? 0m).Append(meter.InitialReading).Max();
         var last = covered.Select(x => x.CurrentReading!.Value).Append(from).Max();
         if (reading is not { } now) return new FinalCharge(meter, true, from, last, covered, 0m, null);
@@ -50,6 +54,19 @@ public sealed record FinalCharge(MeterAssignment? Meter, bool NeedsReading, deci
         var vat = (await SurchargeBook.LoadAsync(db, token)).VatOnly().For(consumer, on);
         var discounts = (await DiscountBook.LoadAsync(db, [consumer.Id], token)).For(consumer.Id, on);
         return new FinalCharge(meter, true, from, last, covered, usage, BillCalculator.Compute(new BillInput(usage, rate.Method, rate.Tiers, 0m, discounts, Surcharges: vat)));
+    }
+
+    /// <summary>The readings this charge takes the place of are settled, and the draft bills made from them are removed. The caller saves.</summary>
+    public async Task TakeBackCoveredAsync(WaterWorksContext db, Guid consumerId, string why, Guid? by, DateTime at, CancellationToken token)
+    {
+        foreach (var reading in Covered)
+        {
+            reading.ReadingState = ReadingStatus.Rejected;
+            reading.RejectionReason = why;
+            reading.ReviewedBy = by; reading.ReviewedAt = at;
+        }
+        var drafts = await db.Bills.Include(b => b.Lines).Where(b => b.ConsumerId == consumerId && b.BillState == BillStatus.Draft && b.ReadingId != null).ToListAsync(token);
+        foreach (var draft in drafts) { db.BillLines.RemoveRange(draft.Lines); db.Bills.Remove(draft); }
     }
 
     /// <summary>How the amount was worked out, kept with the order.</summary>

@@ -247,7 +247,7 @@ public class BillRunTests
         await unknown.Should().ThrowAsync<RuleException>().WithMessage("*was not found*");
         await wholeWithId.Should().ThrowAsync<RuleException>();
 
-        await s.L.Periods.SetLockedAsync(s.Dec.Id, true, default);
+        await s.L.Periods.SetLockedAsync(s.Dec.Id, true, default, "Test");
         var locked = () => s.L.BillRuns.GenerateAsync(s.Whole, default);
         await locked.Should().ThrowAsync<RuleException>().WithMessage("*is locked*");
     }
@@ -293,6 +293,37 @@ public class BillRunTests
         (bill.PreviousBalance, bill.CurrentCharges, bill.TotalDue).Should().Be((60m, 378m, 438m));
         bill.Lines.Select(l => l.Kind).Should().Equal(BillLineKind.Water, BillLineKind.PreviousBalance);
         (await s.L.Consumers.GetAsync(s.Ana.Id, true, default)).Balance.Should().Be(438m, "the ledger gained only this bill's 378.00");
+    }
+
+    [Fact]
+    public async Task AnAdvancePaidAfterTheDrafts_IsAppliedAtPosting_AndTheRestGoesToTheNextBill()
+    {
+        var s = await SetUpAsync();
+        await using var _ = s.L;
+        var run = await s.L.BillRuns.GenerateAsync(s.Whole, default);
+        s.L.Db.LedgerEntries.Add(new LedgerEntry { ConsumerId = s.Ana.Id, EntryDate = new DateOnly(2026, 12, 2), Kind = LedgerEntryKind.Payment, Description = "Payment", Credit = 1000m });
+        await s.L.Db.SaveChangesAsync();
+        await s.L.BillRuns.PostAsync(run.Id, default);
+
+        var bill = await s.L.BillRuns.GetBillAsync((await s.L.BillRuns.GetBillsAsync(run.Id, new BillQuery(Search: "Ana"), default)).Items.Single().Id, default);
+        (bill.AdvanceBefore, bill.AdvanceApplied, bill.AdvanceLeft, bill.AmountToPay).Should().Be((1000m, 378m, 622m, 0m));
+        bill.Lines.Last().Should().Match<BillLineDto>(l => l.Kind == BillLineKind.PreviousBalance && l.Amount == -1000m && l.Description == "Advance payment or credit");
+        (await s.L.Receivables.GetDueAsync(s.Ana.Id, default)).AdvanceCredit.Should().Be(622m, "that is what the next bill starts from");
+
+        // Ana's advance has its own figure and never lowers what Ben owes.
+        var row = (await s.L.BillRuns.GetBillsAsync(run.Id, new BillQuery(Search: "Ana"), default)).Items.Single();
+        (row.TotalDue, row.AdvanceLeft).Should().Be((0m, 622m));
+        var summary = await s.L.BillRuns.GetRunAsync(run.Id, default);
+        (summary.TotalDue, summary.AdvanceLeft).Should().Be((150m, 622m));
+        var reports = new WaterWorks.Core.Reports.ReportService(s.L.Uow, s.L.Time);
+        foreach (var (key, due) in new[] { ("bill-summary", 150m), ("revenue-by-class", 150m), ("consumer-ledger", 0m) })
+        {
+            var report = await reports.RunAsync(key, new WaterWorks.Core.Reports.ReportQuery(PeriodId: s.Dec.Id, ConsumerId: s.Ana.Id), default);
+            var columns = report.Columns.ToList();
+            decimal Total(string name) => report.Rows.Sum(r => Convert.ToDecimal(r[columns.IndexOf(name)]));
+            (Total("Total due"), Total("Advance left")).Should().Be((due, 622m), key);
+            report.Totals!.Count.Should().Be(columns.Count, key);
+        }
     }
 
     [Fact]

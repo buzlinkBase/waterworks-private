@@ -34,7 +34,7 @@ public class BillCalculatorTests
     {
         var bill = Bill(21m, previous: -50m);
 
-        bill.Lines.Last().Description.Should().Be("Credit from previous balance");
+        bill.Lines.Last().Description.Should().Be("Advance payment or credit");
         (bill.CurrentCharges, bill.TotalDue).Should().Be((378m, 328m));
     }
 

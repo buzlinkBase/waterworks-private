@@ -1,6 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { billingApi } from "../services/billing.api";
-import type { BillQuery, BillSettings, GenerateRequest } from "../models/billing.model";
+import type { BillQuery, BillSettings, CatchUpRules, GenerateRequest } from "../models/billing.model";
 
 export const BILLING_QUERY_KEY = ["waterworks", "billing"] as const;
 
@@ -31,6 +31,9 @@ export const usePost = () => useBillingMutation((runId: string) => billingApi.po
 export const useRelease = () => useBillingMutation((runId: string) => billingApi.release(runId));
 export const useRemoveRun = () => useBillingMutation(({ runId, reason }: { runId: string; reason: string | null }) => billingApi.remove(runId, reason));
 export const useRemoveBill = () => useBillingMutation(({ billId, reason }: { billId: string; reason: string | null }) => billingApi.removeBill(billId, reason));
+
+export const useCatchUpRules = () => useQuery({ queryKey: [...BILLING_QUERY_KEY, "catch-up-rules"], queryFn: billingApi.catchUpRules });
+export const useSaveCatchUpRules = () => useBillingMutation((body: CatchUpRules) => billingApi.saveCatchUpRules(body));
 
 export const useBillSettings = () => useQuery({ queryKey: [...BILLING_QUERY_KEY, "settings"], queryFn: billingApi.settings });
 export const useSaveBillSettings = () => useBillingMutation((body: BillSettings) => billingApi.saveSettings(body));

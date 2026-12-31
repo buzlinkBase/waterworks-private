@@ -1,17 +1,21 @@
 import { useState } from "react";
 import { Alert, Card, Col, Descriptions, Row, Spin, Statistic, Table, Tag, Typography } from "antd";
-import { DisconnectOutlined, DownloadOutlined, EditOutlined, PlusOutlined, StopOutlined } from "@ant-design/icons";
+import { DisconnectOutlined, DownloadOutlined, EditOutlined, EnvironmentOutlined, PlusOutlined, StopOutlined } from "@ant-design/icons";
 import { useNavigate, useParams } from "@tanstack/react-router";
 import { Button } from "@onepunch/ui/components/button/button";
 import { PermissionGate } from "@onepunch/ui/components/permission-gate/permission-gate";
+import { useHasPermission } from "@onepunch/core/hooks/use-has-permission";
 import { IconAction } from "@onepunch/ui/components/icon-action/icon-action";
 import { ServiceCard } from "@/app/modules/disconnections/components/service-card";
+import { ConnectionsCard } from "../components/connections-card";
 import { ConsumerChargesCard } from "../components/consumer-charges-card";
 import { PageHeader } from "@/shared/components/page-header";
 import { useCurrency } from "@/shared/hooks/use-currency";
 import { formatDate, formatMoney, formatReading } from "@/shared/utils/format";
 import { openFile } from "@/shared/utils/open-file";
 import { exportApi } from "@/app/modules/exports/export.api";
+import { STATUS_LABEL as TRANSFER_STATUS } from "@/app/modules/transfers/constants/label.const";
+import type { TransferStatus } from "@/app/modules/transfers/models/transfer.model";
 import { STATE_COLOR } from "../constants/label.const";
 import { useClosure, useConsumer, useConsumerActivity } from "../hooks/use-consumer-queries";
 import type { LedgerLine, MeterHistoryItem } from "../models/consumer.model";
@@ -29,6 +33,8 @@ export default function ConsumerDetail() {
   const [removing, setRemoving] = useState<MeterHistoryItem | null>(null);
   const [balancing, setBalancing] = useState(false);
   const [closing, setClosing] = useState(false);
+  const canOpenTransfers = useHasPermission("waterworks:Service Application:View");
+  const canMove = useHasPermission("waterworks:Service Application:Create") && canOpenTransfers;
   const { data: activity } = useConsumerActivity(id);
   const { data: closure } = useClosure(id, consumer?.state === "Closed");
 
@@ -48,6 +54,9 @@ export default function ConsumerDetail() {
             <PermissionGate permission="waterworks:Ledger:Export">
               <Button icon={<DownloadOutlined />} onClick={() => void openFile(exportApi.ledger(consumer.id), { download: `ledger-${consumer.accountNo}.xlsx` })}>Export ledger</Button>
             </PermissionGate>
+            {(consumer.state === "Active" || consumer.state === "Disconnected") && canMove && (
+              <Button icon={<EnvironmentOutlined />} onClick={() => void navigate({ to: "/transfers", search: { consumer: consumer.id } } as never)}>Move the connection</Button>
+            )}
             {(consumer.state === "Active" || consumer.state === "Disconnected") && (
               <PermissionGate permission="waterworks:Consumer:Close">
                 <Button danger icon={<StopOutlined />} onClick={() => setClosing(true)}>Close account</Button>
@@ -101,6 +110,8 @@ export default function ConsumerDetail() {
           </Col>
         )}
 
+        <Col xs={24}><ConnectionsCard consumer={consumer} /></Col>
+
         <Col xs={24}>
           <Card
             title="Meter"
@@ -113,7 +124,7 @@ export default function ConsumerDetail() {
             }
           >
             <Table<MeterHistoryItem>
-              rowKey="assignmentId" size="small" pagination={false} dataSource={consumer.meters}
+              rowKey="assignmentId" size="small" pagination={false} scroll={{ x: "max-content" }} dataSource={consumer.meters}
               locale={{ emptyText: "No meter yet." }}
               columns={[
                 { title: "Meter no.", dataIndex: "meterNo" },
@@ -122,7 +133,8 @@ export default function ConsumerDetail() {
                 { title: "Installed", dataIndex: "fromDate", render: formatDate },
                 { title: "Starting reading", dataIndex: "initialReading", align: "right", render: formatReading },
                 { title: "Removed", dataIndex: "toDate", render: (v: string | null) => (v ? formatDate(v) : <Tag color="green">On this consumer</Tag>) },
-                { title: "Final reading", dataIndex: "finalReading", align: "right", render: formatReading },
+                { title: "Final reading", dataIndex: "finalReading", align: "right", render: (v: number | null, row) => (row.unreadableReason ? <>{formatReading(v)}<br /><span className="text-gray-500">Not read: {row.unreadableReason}</span></> : formatReading(v)) },
+                { title: "Last charge", dataIndex: "lastCharge", align: "right", render: (v: number | null) => (v ? formatMoney(v, currency) : "—") },
                 {
                   title: "", key: "remove", width: 56,
                   render: (_, row) => row.toDate === null && (
@@ -137,7 +149,7 @@ export default function ConsumerDetail() {
         </Col>
 
         <PermissionGate permission="waterworks:Disconnection:View">
-          <Col xs={24}><ServiceCard consumerId={consumer.id} consumerName={consumer.name} state={consumer.state} /></Col>
+          <Col xs={24}><ServiceCard consumerId={consumer.id} consumerName={consumer.name} state={consumer.state} balance={consumer.balance} /></Col>
         </PermissionGate>
 
         <Col xs={24}><ConsumerChargesCard consumerId={consumer.id} /></Col>
@@ -155,7 +167,7 @@ export default function ConsumerDetail() {
               }
             >
               <Table<LedgerLine>
-                rowKey="id" size="small" pagination={{ pageSize: 20, hideOnSinglePage: true }} dataSource={consumer.ledger}
+                rowKey="id" size="small" pagination={{ pageSize: 20, hideOnSinglePage: true }} scroll={{ x: "max-content" }} dataSource={consumer.ledger}
                 locale={{ emptyText: "Nothing in the ledger yet. Bills and payments will appear here." }}
                 columns={[
                   { title: "Date", dataIndex: "entryDate", width: 130, render: formatDate },
@@ -204,13 +216,17 @@ export default function ConsumerDetail() {
             </Card>
           </Col>
         )}
-        {((activity?.applications?.length ?? 0) > 0 || (activity?.orders?.length ?? 0) > 0) && (
+        {((activity?.applications?.length ?? 0) > 0 || (activity?.orders?.length ?? 0) > 0 || (activity?.transfers?.length ?? 0) > 0) && (
           <Col xs={24} lg={12}>
             <Card title="Applications and work orders">
               <Table size="small" rowKey="id" pagination={false}
                 dataSource={[
                   ...(activity?.applications ?? []).map((a) => ({ id: a.id, number: a.applicationNumber, type: "Application", status: a.status, createdAt: a.createdAt })),
                   ...(activity?.orders ?? []).map((o) => ({ id: o.id, number: o.orderNumber, type: "Disconnection", status: o.status, createdAt: o.createdAt })),
+                  ...(activity?.transfers ?? []).map((t) => ({
+                    id: t.id, number: t.transferNumber, type: t.movedOn && t.fromAddress !== t.toAddress ? `Transfer from ${t.fromAddress ?? "no address"}` : "Transfer",
+                    status: TRANSFER_STATUS[t.status as TransferStatus] ?? t.status, createdAt: t.movedOn ?? t.createdAt,
+                  })),
                 ]}
                 columns={[
                   { title: "No.", dataIndex: "number" },

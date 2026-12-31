@@ -32,4 +32,5 @@ public static class NumberSeriesCodes
     public const string DebitMemo = "debit-memo";
     public const string ServiceApplication = "service-application";
     public const string WorkOrder = "work-order";
+    public const string Transfer = "transfer";
 }
