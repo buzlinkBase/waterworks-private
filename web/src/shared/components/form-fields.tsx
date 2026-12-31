@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { DatePicker, Form, Input, InputNumber, Select, Switch, type SelectProps } from "antd";
+import { Checkbox, DatePicker, Form, Input, InputNumber, Select, Switch, type SelectProps } from "antd";
 import dayjs from "dayjs";
 import { useController, type Control, type FieldValues, type Path } from "react-hook-form";
 import { WithAdd } from "./with-add";
@@ -7,7 +7,7 @@ import { WithAdd } from "./with-add";
 interface BaseProps<T extends FieldValues> {
   control: Control<T>;
   name: Path<T>;
-  label: string;
+  label?: string;
   required?: boolean;
   hint?: ReactNode;
 }
@@ -27,7 +27,8 @@ function Field<T extends FieldValues>({
       label={label}
       required={required}
       validateStatus={fieldState.error ? "error" : undefined}
-      help={fieldState.error?.message ?? hint}
+      help={fieldState.error?.message}
+      extra={hint}
     >
       {children(field)}
     </Form.Item>
@@ -68,13 +69,16 @@ export function TextAreaField<T extends FieldValues>(props: BaseProps<T> & { row
 }
 
 export function NumberField<T extends FieldValues>(
-  props: BaseProps<T> & { min?: number; max?: number; precision?: number; step?: number; prefix?: string },
+  props: BaseProps<T> & { min?: number; max?: number; precision?: number; step?: number; prefix?: string; placeholder?: string;
+    /** False for a value nobody steps through, such as a coordinate: no arrows, and the arrow keys leave it alone. */
+    stepper?: boolean;
+  },
 ) {
   return (
     <Field {...props}>
       {(f) => (
         <InputNumber
-          className="w-full"
+          className="w-full!"
           value={(f.value as number | null | undefined) ?? null}
           onChange={(v) => f.onChange(v)}
           onBlur={f.onBlur}
@@ -83,6 +87,9 @@ export function NumberField<T extends FieldValues>(
           precision={props.precision}
           step={props.step}
           prefix={props.prefix}
+          placeholder={props.placeholder}
+          controls={props.stepper ?? true}
+          keyboard={props.stepper ?? true}
         />
       )}
     </Field>
@@ -103,7 +110,7 @@ export function SelectField<T extends FieldValues>(
           <Select
             showSearch
             optionFilterProp="label"
-            value={(f.value as string | null | undefined) ?? undefined}
+            value={(f.value as string | null | undefined) || undefined}
             onChange={(v) => f.onChange(v ?? null)}
             options={props.options}
             onSearch={props.onSearch}
@@ -128,6 +135,19 @@ export function SwitchField<T extends FieldValues>(props: BaseProps<T> & { check
           checkedChildren={props.checkedLabel ?? "Active"}
           unCheckedChildren={props.uncheckedLabel ?? "Inactive"}
         />
+      )}
+    </Field>
+  );
+}
+
+/** A yes/no that reads as a sentence: "Exempt from VAT". */
+export function CheckboxField<T extends FieldValues>({ text, ...props }: Omit<BaseProps<T>, "label"> & { text: string }) {
+  return (
+    <Field {...props}>
+      {(f) => (
+        <Checkbox checked={Boolean(f.value)} onChange={(e) => f.onChange(e.target.checked)} onBlur={f.onBlur}>
+          {text}
+        </Checkbox>
       )}
     </Field>
   );

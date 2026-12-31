@@ -1,13 +1,17 @@
-import { useMemo, useState } from "react";
-import { Alert, Button, Card, Col, Divider, Form, Row, Select, Spin, Typography } from "antd";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Alert, Form, Select, Spin } from "antd";
+import { EnvironmentOutlined } from "@ant-design/icons";
 import { useNavigate, useParams } from "@tanstack/react-router";
+import { Button } from "@onepunch/ui/components/button/button";
 import { PermissionGate } from "@onepunch/ui/components/permission-gate/permission-gate";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useForm } from "react-hook-form";
+import { useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
 import { PageHeader } from "@/shared/components/page-header";
-import { DateField, NumberField, SelectField, SwitchField, TextAreaField, TextField } from "@/shared/components/form-fields";
+import { CheckboxField, DateField, NumberField, SelectField, TextAreaField, TextField } from "@/shared/components/form-fields";
+import { FormSection } from "@/shared/components/form-section";
 import { WithAdd } from "@/shared/components/with-add";
+import { useCurrency } from "@/shared/hooks/use-currency";
 import { AddClassification, AddMeterBrand } from "@/app/modules/master-data/components/add-config";
 import { AddBarangay, AddRoute, AddZone } from "@/app/modules/structure/components/add-config";
 import { useClassifications, useMeterBrands } from "@/app/modules/master-data/hooks/use-master-data-queries";
@@ -41,6 +45,8 @@ const schema = z.object({
   balance: z.number().nullable().optional(),
   balanceDate: z.string().nullable().optional(),
 }).superRefine((v, ctx) => {
+  if (v.latitude != null && v.longitude == null) ctx.addIssue({ code: "custom", path: ["longitude"], message: "Enter the longitude too" });
+  if (v.longitude != null && v.latitude == null) ctx.addIssue({ code: "custom", path: ["latitude"], message: "Enter the latitude too" });
   if (!v.meterNo?.trim() && (v.lastReading != null || v.brandId || v.meterSize?.trim()))
     ctx.addIssue({ code: "custom", path: ["meterNo"], message: "Enter the meter number" });
   if (v.balance && !v.balanceDate) ctx.addIssue({ code: "custom", path: ["balanceDate"], message: "Choose the date" });
@@ -68,6 +74,7 @@ export default function ConsumerForm() {
 
 function ConsumerFormBody({ consumer }: { consumer: ConsumerDetail | undefined }) {
   const navigate = useNavigate();
+  const currency = useCurrency();
   const save = useSaveConsumer(consumer?.id);
   const { data: classifications } = useClassifications();
   const { data: barangays } = useBarangays();
@@ -80,6 +87,16 @@ function ConsumerFormBody({ consumer }: { consumer: ConsumerDetail | undefined }
     resolver: zodResolver(schema),
     defaultValues: consumer ? valuesOf(consumer) : BLANK,
   });
+
+  const [latitude, longitude] = useWatch({ control, name: ["latitude", "longitude"] });
+  const { submitCount } = formState;
+  const tried = submitCount > 0;
+
+  // Save stays in view at the foot, so what stopped it can be off screen: bring the first error up.
+  const sections = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (submitCount > 0) sections.current?.querySelector(".ant-form-item-has-error")?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [submitCount]);
 
   const classificationOptions = useMemo(
     () => (classifications ?? []).filter((c) => c.isActive || c.id === consumer?.classificationId).map((c) => ({ value: c.id, label: c.name })),
@@ -131,28 +148,32 @@ function ConsumerFormBody({ consumer }: { consumer: ConsumerDetail | undefined }
       {noStructure && (
         <Alert type="warning" showIcon className="mb-4" message="Add a barangay, zone and route under Structure first: every consumer belongs to a route." />
       )}
-      <Card>
-        <Form layout="vertical" onFinish={() => void submit()}>
-          <Row gutter={16}>
-            <Col xs={24} md={8}>
-              <TextField control={control} name="accountNo" label="Account number" maxLength={32}
-                hint={consumer ? undefined : "Leave blank to number it automatically."} />
-            </Col>
-            <Col xs={24} md={16}>
+      <Form layout="vertical" onFinish={() => void submit()}>
+        <div ref={sections} className="flex flex-col gap-4">
+          <FormSection title="Consumer" description="Who the account is for. The classification sets the rate they pay.">
+            <div className="sm:col-span-4">
               <TextField control={control} name="name" label="Name" required maxLength={200} />
-            </Col>
-            <Col xs={24} md={8}>
+            </div>
+            <div className="sm:col-span-2">
+              <TextField control={control} name="accountNo" label="Account number" maxLength={32}
+                placeholder={consumer ? undefined : "Automatic"} hint={consumer ? undefined : "Leave blank to number it automatically."} />
+            </div>
+            <div className="sm:col-span-3">
               <SelectField control={control} name="classificationId" label="Classification" required options={classificationOptions} placeholder="Choose"
                 renderAdd={(choose) => <AddClassification onCreated={choose} />} />
-            </Col>
-            <Col xs={24} md={16}>
-              <TextField control={control} name="address" label="Address" maxLength={300} />
-            </Col>
-          </Row>
+            </div>
+          </FormSection>
 
-          <Row gutter={16}>
-            <Col xs={24} md={6}>
-              <Form.Item label="Barangay" required>
+          <FormSection title="Contact" description="How to reach them, and who receives the bill.">
+            <div className="sm:col-span-3"><TextField control={control} name="contactNo" label="Contact number" maxLength={50} /></div>
+            <div className="sm:col-span-3"><TextField control={control} name="email" label="Email" maxLength={200} /></div>
+            <div className="sm:col-span-6"><TextField control={control} name="careOf" label="Care of" maxLength={200} hint="Only if someone else receives the bill for them." /></div>
+          </FormSection>
+
+          <FormSection title="Location and route" description="Where the water is served, and when the meter reader gets there.">
+            <div className="sm:col-span-6"><TextField control={control} name="address" label="Address" maxLength={300} /></div>
+            <div className="sm:col-span-3">
+              <Form.Item label="Barangay" required validateStatus={tried && !barangayId ? "error" : undefined} help={tried && !barangayId ? "Choose the barangay" : undefined}>
                 <WithAdd add={<AddBarangay onCreated={pickBarangay} />}>
                   <Select
                     showSearch optionFilterProp="label" placeholder="Choose" value={barangayId}
@@ -161,73 +182,81 @@ function ConsumerFormBody({ consumer }: { consumer: ConsumerDetail | undefined }
                   />
                 </WithAdd>
               </Form.Item>
-            </Col>
-            <Col xs={24} md={6}>
-              <Form.Item label="Zone" required>
+            </div>
+            <div className="sm:col-span-3">
+              <Form.Item label="Zone" required validateStatus={tried && !zoneId ? "error" : undefined} help={tried && !zoneId ? "Choose the zone" : undefined}>
                 <WithAdd add={<AddZone barangayId={barangayId} onCreated={(id, parent) => { setBarangayId(parent); pickZone(id); }} />}>
                   <Select
-                    showSearch optionFilterProp="label" placeholder="Choose" value={zoneId} disabled={!barangayId}
+                    showSearch optionFilterProp="label" placeholder={barangayId ? "Choose" : "Choose a barangay first"} value={zoneId} disabled={!barangayId}
                     options={(zones ?? []).filter((z) => z.isActive || z.id === consumer?.zoneId).map((z) => ({ value: z.id, label: z.name }))}
                     onChange={pickZone}
                   />
                 </WithAdd>
               </Form.Item>
-            </Col>
-            <Col xs={24} md={8}>
-              <SelectField control={control} name="routeId" label="Route" required options={routeOptions} placeholder="Choose" disabled={!zoneId}
+            </div>
+            <div className="sm:col-span-3">
+              <SelectField control={control} name="routeId" label="Route" required options={routeOptions} placeholder={zoneId ? "Choose" : "Choose a zone first"} disabled={!zoneId}
                 renderAdd={(choose) => <AddRoute zoneId={zoneId} onCreated={(id, parent) => { setZoneId(parent); choose(id); }} />} />
-            </Col>
-            <Col xs={24} md={4}>
-              <NumberField control={control} name="sequence" label="Reading order" min={0} precision={0}
-                hint="Blank: last on the route." />
-            </Col>
-          </Row>
+            </div>
+            <div className="sm:col-span-3">
+              <NumberField control={control} name="sequence" label="Reading order" min={0} precision={0} placeholder="Last"
+                hint="Their place on the route. Leave blank to put them last." />
+            </div>
+            <div className="sm:col-span-3"><NumberField control={control} name="latitude" label="Latitude" min={-90} max={90} precision={6} stepper={false} placeholder="10.315700" /></div>
+            <div className="sm:col-span-3"><NumberField control={control} name="longitude" label="Longitude" min={-180} max={180} precision={6} stepper={false} placeholder="123.885400" /></div>
+            {latitude != null && longitude != null && (
+              <div className="-mt-3 sm:col-span-6">
+                <Button type="link" className="px-0!" icon={<EnvironmentOutlined />} target="_blank" rel="noreferrer"
+                  href={`https://www.google.com/maps/search/?api=1&query=${latitude},${longitude}`}>
+                  Check on Google Maps
+                </Button>
+              </div>
+            )}
+          </FormSection>
 
-          <Row gutter={16}>
-            <Col xs={24} md={8}><TextField control={control} name="contactNo" label="Contact number" maxLength={50} /></Col>
-            <Col xs={24} md={8}><TextField control={control} name="email" label="Email" maxLength={200} /></Col>
-            <Col xs={24} md={8}><TextField control={control} name="careOf" label="Care of" maxLength={200} hint="Someone who receives the bill for them." /></Col>
-            <Col xs={24} md={6}><NumberField control={control} name="latitude" label="Latitude" min={-90} max={90} precision={6} step={0.0001} /></Col>
-            <Col xs={24} md={6}><NumberField control={control} name="longitude" label="Longitude" min={-180} max={180} precision={6} step={0.0001} /></Col>
-            <Col xs={24} md={12}><SwitchField control={control} name="penaltyExempt" label="Late-payment penalty" checkedLabel="Exempt" uncheckedLabel="Charged" hint="Exempt consumers are never charged a penalty." /></Col>
-            <Col xs={24} md={12}><SwitchField control={control} name="vatExempt" label="VAT" checkedLabel="Exempt" uncheckedLabel="Charged" hint="Every consumer is charged VAT unless exempt." /></Col>
-            <Col xs={24} md={12}><NumberField control={control} name="flatRateAmount" label="Flat rate per month" min={0} precision={2} step={10} hint="For a consumer without a meter. Leave empty for a metered consumer: they are billed from readings." /></Col>
-            <Col xs={24} md={12}><TextAreaField control={control} name="notes" label="Notes" rows={2} maxLength={1000} /></Col>
-          </Row>
+          <FormSection title="Billing" description="Only for consumers billed differently from the rest.">
+            <div className="sm:col-span-3">
+              <NumberField control={control} name="flatRateAmount" label="Flat rate per month" min={0} precision={2} step={10} prefix={currency} placeholder="None"
+                hint="For a consumer without a meter. Leave blank to bill from readings." />
+            </div>
+            <div className="sm:col-span-6"><CheckboxField control={control} name="vatExempt" text="Exempt from VAT" /></div>
+            <div className="-mt-5 sm:col-span-6"><CheckboxField control={control} name="penaltyExempt" text="Exempt from late-payment penalties" /></div>
+          </FormSection>
 
           {!consumer && (
             <>
               <PermissionGate permission="waterworks:Meter:Edit">
-                <Divider titlePlacement="start">Meter and last reading</Divider>
-                <Typography.Paragraph type="secondary">For a consumer you already serve. Leave empty if they have no meter yet.</Typography.Paragraph>
-                <Row gutter={16}>
-                  <Col xs={24} md={6}><TextField control={control} name="meterNo" label="Meter number" maxLength={50} /></Col>
-                  <Col xs={24} md={6}>
+                <FormSection title="Meter and last reading" description="For a consumer you already serve. Leave empty if they have no meter yet.">
+                  <div className="sm:col-span-2"><TextField control={control} name="meterNo" label="Meter number" maxLength={50} /></div>
+                  <div className="sm:col-span-2">
                     <SelectField control={control} name="brandId" label="Meter brand" allowClear placeholder="Choose"
                       options={(brands ?? []).filter((b) => b.isActive).map((b) => ({ value: b.id, label: b.name }))}
                       renderAdd={(choose) => <AddMeterBrand onCreated={choose} />} />
-                  </Col>
-                  <Col xs={24} md={4}><TextField control={control} name="meterSize" label="Meter size" maxLength={16} /></Col>
-                  <Col xs={24} md={4}><NumberField control={control} name="lastReading" label="Last reading" min={0} precision={3} /></Col>
-                  <Col xs={24} md={4}><DateField control={control} name="lastReadingDate" label="Last reading date" hint="Blank: today." /></Col>
-                </Row>
+                  </div>
+                  <div className="sm:col-span-2"><TextField control={control} name="meterSize" label="Meter size" maxLength={16} /></div>
+                  <div className="sm:col-span-3"><NumberField control={control} name="lastReading" label="Last reading" min={0} precision={3} /></div>
+                  <div className="sm:col-span-3"><DateField control={control} name="lastReadingDate" label="Last reading date" hint="Blank: today." /></div>
+                </FormSection>
               </PermissionGate>
               <PermissionGate permission="waterworks:Data Import:Run">
-                <Divider titlePlacement="start">Opening balance</Divider>
-                <Row gutter={16}>
-                  <Col xs={24} md={6}><NumberField control={control} name="balance" label="Unpaid balance" precision={2} step={10} hint="Negative for an advance. No penalty is added to it." /></Col>
-                  <Col xs={24} md={6}><DateField control={control} name="balanceDate" label="Balance as of" /></Col>
-                </Row>
+                <FormSection title="Opening balance" description="What they already owed before their first bill here.">
+                  <div className="sm:col-span-3"><NumberField control={control} name="balance" label="Unpaid balance" precision={2} step={10} prefix={currency} hint="Negative for an advance. No penalty is added to it." /></div>
+                  <div className="sm:col-span-3"><DateField control={control} name="balanceDate" label="Balance as of" /></div>
+                </FormSection>
               </PermissionGate>
             </>
           )}
 
-          <div className="flex gap-2">
-            <Button type="primary" htmlType="submit" loading={save.isPending || formState.isSubmitting}>Save</Button>
-            <Button onClick={() => navigate({ to: consumer ? "/consumers/$id" : "/consumers", params: consumer ? { id: consumer.id } : undefined } as never)}>Cancel</Button>
-          </div>
-        </Form>
-      </Card>
+          <FormSection title="Notes" description="Anything staff should know about this account.">
+            <div className="sm:col-span-6"><TextAreaField control={control} name="notes" label="Notes" rows={3} maxLength={1000} /></div>
+          </FormSection>
+        </div>
+
+        <div className="sticky bottom-0 z-10 -mx-1 mt-4 flex justify-end gap-2 border-t border-(--ant-color-border-secondary) bg-(--ant-color-bg-container) px-1 py-3">
+          <Button onClick={() => navigate({ to: consumer ? "/consumers/$id" : "/consumers", params: consumer ? { id: consumer.id } : undefined } as never)}>Cancel</Button>
+          <Button type="primary" htmlType="submit" loading={save.isPending || formState.isSubmitting}>{consumer ? "Save changes" : "Add consumer"}</Button>
+        </div>
+      </Form>
     </>
   );
 }

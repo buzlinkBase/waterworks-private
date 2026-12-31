@@ -94,7 +94,7 @@ export const SETUP_ARTICLES: HelpArticle[] = [
       },
       {
         heading: "E-VAT",
-        body: ["Every location starts with E-VAT, 12% of the water charge after discounts, on the bill of every consumer. Seniors and PWD pay it too, on their discounted charge.", "Change the rate, or turn it off if the location is VAT exempt, on the E-VAT tab. To leave one consumer out, edit that consumer and set VAT to Exempt: the bill then shows E-VAT (exempt) at 0.00."],
+        body: ["Every location starts with E-VAT, 12% of the water charge after discounts, on the bill of every consumer. Seniors and PWD pay it too, on their discounted charge.", "Change the rate, or turn it off if the location is VAT exempt, on the E-VAT tab. To leave one consumer out, edit that consumer and tick Exempt from VAT under Billing: the bill then shows E-VAT (exempt) at 0.00."],
       },
       {
         heading: "Adding one",
@@ -114,7 +114,7 @@ export const SETUP_ARTICLES: HelpArticle[] = [
         body: ["The Connection fees tab is the fee schedule: it lists what new connections pay: the connection fee, the meter, a deposit. Each line is a fee chosen from your list, its amount, and optionally a classification it is limited to."],
         steps: [
           { text: "Choose the fee, then enter its amount. Its name appears on the application and the consumer's bill." },
-          { text: "A fee that isn't in the list is added with the + beside it, or under Master data, with its code, name and whether it is a deposit: held for the consumer rather than kept as income.", link: { label: "Fee types", to: "/master-data/fee-types" } },
+          { text: "A fee that isn't in the list is added with Add a fee type at the top of the list, or under Master data, with its code, name and whether it is a deposit: held for the consumer rather than kept as income.", link: { label: "Fee types", to: "/master-data/fee-types" } },
           { text: "The same fee can have a different amount for each classification: add one line for each." },
           { text: "Turn a fee off to stop charging it to new applications without losing it." },
         ],
@@ -198,7 +198,7 @@ export const SETUP_ARTICLES: HelpArticle[] = [
           { text: "Consumer details adds the consumers. Choose the barangay first in the file, then the zone and route.", link: { label: "Consumer details", to: "/import/consumers" } },
           { text: "Meters and last readings already lists everyone still without a meter. The last reading is where their first reading here starts from.", link: { label: "Meters and last readings", to: "/import/consumer-meters" } },
           { text: "Unpaid balances lists everyone without a balance yet. Leave the row blank for those who owe nothing.", link: { label: "Unpaid balances", to: "/import/consumer-balances" } },
-          { text: "For one consumer at a time, use New consumer and fill in Beginning entry.", link: { label: "New consumer", to: "/consumers/new" } },
+          { text: "For one consumer at a time, use New consumer and fill in Meter and last reading, and Opening balance.", link: { label: "New consumer", to: "/consumers/new" } },
         ],
         tips: [
           "Enter one total balance per consumer, with penalties already included: none are added to it. A negative amount is an advance.",

@@ -26,7 +26,7 @@ export function RequestModal({ open, onClose }: { open: boolean; onClose: () => 
       okButtonProps={{ disabled: !consumerId || !(amount && amount > 0) || !reason.trim() || tooMuch, loading: request.isPending }}
       onOk={async () => { await request.mutateAsync({ consumerId: consumerId!, billId, kind, category, amount: amount!, reason: reason.trim() }); onClose(); }}>
       <Form layout="vertical">
-        <Form.Item label="Consumer"><ConsumerSelect value={consumerId} onChange={(v) => { setConsumerId(v); setBillId(null); }} /></Form.Item>
+        <Form.Item label="Consumer"><ConsumerSelect addable value={consumerId} onChange={(v) => { setConsumerId(v); setBillId(null); }} /></Form.Item>
         <Form.Item label="Kind" extra={kind === "Credit" ? "The consumer will owe less." : "The consumer will owe more."}>
           <Radio.Group optionType="button" value={kind} onChange={(e) => setKind(e.target.value)} options={[{ value: "Credit", label: "Credit memo" }, { value: "Debit", label: "Debit memo" }]} />
         </Form.Item>

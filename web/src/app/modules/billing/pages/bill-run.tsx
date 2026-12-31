@@ -57,7 +57,7 @@ export default function BillRun() {
               </Button>
             </PermissionGate>
             <PermissionGate permission="waterworks:Bill:Print">
-              <Button icon={<PrinterOutlined />} disabled={bills_ === 0} onClick={() => void openFile(billingApi.url(`runs/${run.id}/bills/pdf`))}>Print bills</Button>
+              <Button icon={<PrinterOutlined />} disabled={bills_ === 0} onClick={() => void openFile(billingApi.url(`runs/${run.id}/bills/pdf`))}>Print SOAs</Button>
             </PermissionGate>
             <PermissionGate permission="waterworks:Bill Run:Export">
               <Button icon={<FileExcelOutlined />} onClick={() => void openFile(billingApi.url(`runs/${run.id}/proof/xlsx`), { download: `proof-list-${run.periodName.replace(" ", "-")}.xlsx` })}>Proof list (Excel)</Button>

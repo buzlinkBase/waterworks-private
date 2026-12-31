@@ -12,7 +12,7 @@ const classificationSchema = z.object({
 });
 type ClassificationForm = z.infer<typeof classificationSchema>;
 
-/** "+" beside a classification select: add one here, then it is chosen. */
+/** The add action of a classification select: add one here, then it is chosen. */
 export function AddClassification({ onCreated, disabled }: { onCreated?: (id: string) => void; disabled?: boolean }) {
   const { data } = useClassifications();
   const save = useSaveClassification();
@@ -46,7 +46,7 @@ const feeTypeSchema = z.object({
 type FeeTypeForm = z.infer<typeof feeTypeSchema>;
 const BLANK_FEE_TYPE: FeeTypeForm = { code: "", name: "", isDeposit: false };
 
-/** "+" beside a fee select. */
+/** The add action of a fee select. */
 export function AddFeeType({ onCreated, disabled }: { onCreated?: (id: string) => void; disabled?: boolean }) {
   const { data } = useFeeTypes();
   const save = useSaveFeeType();
@@ -79,7 +79,7 @@ const brandSchema = z.object({
 type BrandForm = z.infer<typeof brandSchema>;
 const BLANK_BRAND: BrandForm = { code: "", name: "" };
 
-/** "+" beside a meter brand select. */
+/** The add action of a meter brand select. */
 export function AddMeterBrand({ onCreated, disabled }: { onCreated?: (id: string) => void; disabled?: boolean }) {
   const save = useSaveMeterBrand();
   return (

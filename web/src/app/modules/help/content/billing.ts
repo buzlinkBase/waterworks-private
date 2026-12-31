@@ -73,7 +73,7 @@ export const BILLING_ARTICLES: HelpArticle[] = [
       {
         heading: "Enrol a consumer",
         steps: [
-          { text: "Press New application. Choose the consumer and the discount." },
+          { text: "Press New application. Choose the consumer and the discount. A consumer not registered yet is added with Add new consumer at the top of the list: save it in the new tab, then come back and pick it." },
           { text: "Enter the ID number from the Senior citizen or PWD ID. Some discounts require it. One ID can back only one active enrollment of a discount." },
           { text: "If the discount is for another person in the household, write their name under Discount is for." },
           { text: "Tick the documents shown. All required documents must be on file before approval." },

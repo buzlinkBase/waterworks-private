@@ -127,7 +127,7 @@ function RateFormBody({ rateSet }: { rateSet: RateSetDetail | undefined }) {
                 <Col xs={24} md={16}>
                   {scope === "Consumer" ? (
                     <Form.Item label="Consumer" required>
-                      <ConsumerSelect value={scopeId} initialLabel={rateSet?.scopeName}
+                      <ConsumerSelect addable value={scopeId} initialLabel={rateSet?.scopeName}
                         onChange={(id) => setValue("scopeId", id, { shouldValidate: true, shouldDirty: true })} />
                     </Form.Item>
                   ) : scope !== "Location" ? (

@@ -4,6 +4,7 @@ import { Alert } from "antd";
 import { EditModal } from "@/shared/components/edit-modal";
 import { DateField, NumberField, SelectField } from "@/shared/components/form-fields";
 import { useFreeMeters } from "@/app/modules/meters/hooks/use-meter-queries";
+import { AddMeter } from "@/app/modules/meters/components/add-meter";
 import { useAssignMeter } from "../hooks/use-consumer-queries";
 
 const schema = z.object({
@@ -38,7 +39,8 @@ export function AssignMeterModal({ open, consumerId, onClose }: Props) {
             <Alert type="info" showIcon className="mb-3" message="No free meter. Add the meter under Meters first." />
           )}
           <SelectField control={control} name="meterId" label="Meter" required placeholder="Search a meter number"
-            options={free.options} onSearch={free.onSearch} />
+            options={free.options} onSearch={free.onSearch}
+            renderAdd={(choose) => <AddMeter onCreated={choose} />} />
           <DateField control={control} name="fromDate" label="Installed on" required />
           <NumberField control={control} name="initialReading" label="Reading when installed" required min={0} precision={3} />
         </>

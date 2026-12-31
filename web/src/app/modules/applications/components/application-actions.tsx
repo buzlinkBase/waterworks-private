@@ -6,6 +6,8 @@ import { IconAction } from "@onepunch/ui/components/icon-action/icon-action";
 import { RowActions } from "@/shared/components/row-actions";
 import { PermissionGate } from "@onepunch/ui/components/permission-gate/permission-gate";
 import { DecisionButtons, declineWord } from "@/app/modules/approvals/components/decision-buttons";
+import { AddMeter } from "@/app/modules/meters/components/add-meter";
+import { WithAdd } from "@/shared/components/with-add";
 import { useFreeMeters } from "@/app/modules/meters/hooks/use-meter-queries";
 import { useCurrency } from "@/shared/hooks/use-currency";
 import { formatMoney } from "@/shared/utils/format";
@@ -127,8 +129,10 @@ function InstallModal({ application: a, open, onClose }: ModalProps) {
       onOk={async () => { await install.mutateAsync({ id: a.id, body: { meterId: meterId!, installedOn: on?.format("YYYY-MM-DD") ?? null, initialReading: reading ?? 0 } }); onClose(); }}>
       <Form layout="vertical">
         <Form.Item label="Meter from stock" extra={a.requestedMeterSize ? `Requested size: ${a.requestedMeterSize}` : undefined}>
-          <Select showSearch optionFilterProp="label" value={meterId ?? undefined} onChange={setMeterId} options={free.options} onSearch={free.onSearch}
-            loading={free.isLoading} notFoundContent="No free meter found. Add it under Meters first." />
+          <WithAdd add={<AddMeter onCreated={setMeterId} />}>
+            <Select showSearch optionFilterProp="label" value={meterId ?? undefined} onChange={setMeterId} options={free.options} onSearch={free.onSearch}
+              loading={free.isLoading} notFoundContent="No free meter found. Add one first." />
+          </WithAdd>
         </Form.Item>
         <div className="grid gap-3 sm:grid-cols-2">
           <Form.Item label="Reading when installed"><InputNumber className="w-full" min={0} precision={3} value={reading} onChange={setReading} /></Form.Item>

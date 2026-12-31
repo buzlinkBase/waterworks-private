@@ -23,7 +23,7 @@ export function EnrollModal({ open, onClose }: { open: boolean; onClose: () => v
       okButtonProps={{ disabled: !consumerId || !typeId || (!!type?.requiresIdNumber && !idNumber.trim()), loading: enroll.isPending }}
       onOk={async () => { await enroll.mutateAsync({ consumerId: consumerId!, discountTypeId: typeId!, documentsReceived: received, notes: notes.trim() || null, idNumber: idNumber.trim() || null, beneficiaryName: beneficiary.trim() || null }); onClose(); }}>
       <Form layout="vertical">
-        <Form.Item label="Consumer"><ConsumerSelect value={consumerId} onChange={setConsumerId} /></Form.Item>
+        <Form.Item label="Consumer"><ConsumerSelect addable value={consumerId} onChange={setConsumerId} /></Form.Item>
         <Form.Item label="Discount">
           <WithAdd add={<AddDiscountType />}>
             <Select value={typeId ?? undefined} onChange={(v) => { setTypeId(v); setReceived([]); }}

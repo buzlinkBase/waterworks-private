@@ -14,7 +14,7 @@ const barangaySchema = z.object({ code, name });
 type BarangayForm = z.infer<typeof barangaySchema>;
 const BLANK_BARANGAY: BarangayForm = { code: "", name: "" };
 
-/** "+" beside a barangay select. */
+/** The add action of a barangay select. */
 export function AddBarangay({ onCreated }: { onCreated?: (id: string) => void }) {
   const save = useSaveBarangay();
   return (
@@ -40,7 +40,7 @@ export function AddBarangay({ onCreated }: { onCreated?: (id: string) => void })
 const zoneSchema = z.object({ barangayId: z.string({ error: "Choose the barangay" }).min(1, "Choose the barangay"), code, name });
 type ZoneForm = z.infer<typeof zoneSchema>;
 
-/** "+" beside a zone select. Starts on the barangay already chosen. */
+/** The add action of a zone select. Starts on the barangay already chosen. */
 export function AddZone({ barangayId, onCreated }: { barangayId?: string; onCreated?: (id: string, barangayId: string) => void }) {
   const { data: barangays } = useBarangays();
   const save = useSaveZone();
@@ -57,7 +57,8 @@ export function AddZone({ barangayId, onCreated }: { barangayId?: string; onCrea
           }}>
           {(control) => (
             <>
-              <SelectField control={control} name="barangayId" label="Barangay" required options={options} placeholder="Choose the barangay" />
+              <SelectField control={control} name="barangayId" label="Barangay" required options={options} placeholder="Choose the barangay"
+                renderAdd={(choose) => <AddBarangay onCreated={choose} />} />
               <TextField control={control} name="code" label="Code" required maxLength={16} />
               <TextField control={control} name="name" label="Name" required maxLength={100} />
             </>
@@ -70,7 +71,7 @@ export function AddZone({ barangayId, onCreated }: { barangayId?: string; onCrea
 const routeSchema = z.object({ zoneId: z.string({ error: "Choose the zone" }).min(1, "Choose the zone"), code, name });
 type RouteForm = z.infer<typeof routeSchema>;
 
-/** "+" beside a route select. Starts on the zone already chosen. */
+/** The add action of a route select. Starts on the zone already chosen. */
 export function AddRoute({ zoneId, onCreated }: { zoneId?: string; onCreated?: (id: string, zoneId: string) => void }) {
   const { data: zones } = useZones();
   const save = useSaveRoute();
@@ -87,7 +88,8 @@ export function AddRoute({ zoneId, onCreated }: { zoneId?: string; onCreated?: (
           }}>
           {(control) => (
             <>
-              <SelectField control={control} name="zoneId" label="Zone" required options={options} placeholder="Choose the zone" />
+              <SelectField control={control} name="zoneId" label="Zone" required options={options} placeholder="Choose the zone"
+                renderAdd={(choose) => <AddZone onCreated={choose} />} />
               <TextField control={control} name="code" label="Code" required maxLength={16} />
               <TextField control={control} name="name" label="Name" required maxLength={100} />
             </>
