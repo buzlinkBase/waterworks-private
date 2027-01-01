@@ -5,7 +5,7 @@
   </PropertyGroup>
   <ItemGroup>
     <!-- Same versions as hrms-api, so the shared libraries and this API agree. -->
-    <PackageVersion Include="BuzlinkRepository" Version="1.4.0-preview.1" />
+    <PackageVersion Include="BuzlinkRepository" Version="1.5.0" />
     <PackageVersion Include="MassTransit.RabbitMQ" Version="8.2.5" />
     <PackageVersion Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="9.0.2" />
     <!-- The token libraries must all be the same version (as in hrms-api and TenantStore): a mix breaks every token with IDX14102. -->
