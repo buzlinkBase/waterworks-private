@@ -18,7 +18,8 @@ public sealed record CloseSessionRequest(decimal CountedCash, string? Notes);
 
 public sealed record ConsumerHit(Guid Id, string AccountNo, string Name, string? Address, string State, string? MeterNo, decimal Balance);
 
-public sealed record OpenItemDto(Guid LedgerEntryId, DateOnly Date, string Description, string? Reference, decimal Charged, decimal Open);
+/// <summary>An unpaid item. BillId is the bill it came from (its charge or its penalties); null for anything else, such as an opening balance.</summary>
+public sealed record OpenItemDto(Guid LedgerEntryId, DateOnly Date, string Description, string? Reference, decimal Charged, decimal Open, Guid? BillId);
 
 /// <summary>What a consumer owes at the counter: unpaid items oldest first, credit held in advance, and the balance.</summary>
 public sealed record DueDto(Guid ConsumerId, string AccountNo, string Name, string? Address, string State, decimal Balance, decimal AdvanceCredit, IReadOnlyList<OpenItemDto> OpenItems);

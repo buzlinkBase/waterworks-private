@@ -47,6 +47,7 @@ public class ServiceApplicationConfig : IEntityTypeConfiguration<ServiceApplicat
         b.Property(x => x.ApplicationState).HasConversion<string>().HasMaxLength(16);
         b.HasOne(x => x.Classification).WithMany().HasForeignKey(x => x.ClassificationId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne(x => x.Route).WithMany().HasForeignKey(x => x.RouteId).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne(x => x.ExistingConsumer).WithMany().HasForeignKey(x => x.ExistingConsumerId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne(x => x.Consumer).WithMany().HasForeignKey(x => x.ConsumerId).OnDelete(DeleteBehavior.Restrict);
         b.HasIndex(x => new { x.TenantId, x.ApplicationNumber }).IsUnique();
         b.HasIndex(x => new { x.TenantId, x.ApplicationState });

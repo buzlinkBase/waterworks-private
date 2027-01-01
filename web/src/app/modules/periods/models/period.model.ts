@@ -7,7 +7,13 @@ export interface Schedule {
 
 export interface ZoneScheduleRow { zoneId: string; zoneName: string; barangayName: string; schedule: Schedule | null }
 export interface PeriodDetail { id: string; year: number; month: number; name: string; isLocked: boolean; zones: ZoneScheduleRow[];
-  lockedAt: string | null; lockedBy: string | null; unlockedAt: string | null; unlockedBy: string | null; unlockReason: string | null; draftBills: number }
+  lockedAt: string | null; lockedBy: string | null; unlockedAt: string | null; unlockedBy: string | null; unlockReason: string | null; draftBills: number;
+  unbilledCount: number; unbilledReason: string | null; carryUnbilled: boolean }
+
+/** A consumer with no bill for the month. `kind` is one of the bill run's reasons, or NotMade. `usage` is what this month's reading shows. */
+export interface UnbilledConsumer { consumerId: string; accountNo: string; consumerName: string; routeName: string; kind: string; message: string; usage: number | null }
+export interface UnbilledResult { consumers: UnbilledConsumer[]; canCarry: boolean }
+export interface LockRequest { reason: string | null; carryUnbilled: boolean }
 
 export interface ScheduleRequest {
   zoneId: string; readerName: string | null;

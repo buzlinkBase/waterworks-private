@@ -35,6 +35,7 @@ export default function BillRunList() {
             { title: "Not billed", dataIndex: "exceptions", align: "right", render: (v: number) => (v > 0 ? <Tag color="red">{v}</Tag> : "—") },
             { title: "Charges", dataIndex: "totalCharges", align: "right", render: (v: number) => formatMoney(v, currency) },
             { title: "Total due", dataIndex: "totalDue", align: "right", render: (v: number) => formatMoney(v, currency) },
+            { title: "Advance left", dataIndex: "advanceLeft", align: "right", render: (v: number) => (v > 0 ? formatMoney(v, currency) : "—") },
             { title: "Made", dataIndex: "generatedAt", render: (v: string) => new Date(v).toLocaleString() },
           ]}
         />

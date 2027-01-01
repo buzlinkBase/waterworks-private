@@ -1,64 +1,63 @@
-import { useMemo } from "react";
-import { Alert, Descriptions, Spin } from "antd";
-import { z } from "zod";
-import { EditModal } from "@/shared/components/edit-modal";
-import { DateField, NumberField, SwitchField, TextAreaField } from "@/shared/components/form-fields";
+import { useState } from "react";
+import { Alert, DatePicker, Descriptions, Form, Input, Modal, Spin } from "antd";
+import dayjs from "dayjs";
+import { errorText } from "@/app/modules/charges/components/step-modal";
 import { useCurrency } from "@/shared/hooks/use-currency";
+import { useSettled } from "@/shared/hooks/use-settled";
 import { formatMoney } from "@/shared/utils/format";
 import { useCloseAccount, useClosurePreview } from "../hooks/use-consumer-queries";
-
-const schema = z.object({
-  reason: z.string().trim().min(1, "Say why the account is closing").max(300, "At most 300 characters"),
-  closedOn: z.string({ error: "Choose the date" }).min(1, "Choose the date"),
-  finalReading: z.number().min(0, "Can't be negative").nullable().optional(),
-  defective: z.boolean(),
-});
-type Form = z.infer<typeof schema>;
+import { useLastReading } from "../hooks/use-last-reading";
+import { LastReadingFields, LastUsageCharge } from "./last-usage";
 
 interface Props { open: boolean; consumerId: string; onClose: () => void }
 
-/** Closing an account: what is owed, the deposit applied to it, what is refunded, and the meter taken out. */
+/** Closing an account: the last usage is charged, the deposit pays what is owed, the rest is given back, and the meter comes off. */
 export function CloseAccountModal({ open, consumerId, onClose }: Props) {
   const currency = useCurrency();
   const close = useCloseAccount();
-  const { data: preview, isLoading } = useClosurePreview(consumerId, open);
-  const today = useMemo(() => new Date().toISOString().slice(0, 10), []);
-  const initial = useMemo<Form>(() => ({ reason: "", closedOn: today, finalReading: null, defective: false }), [today]);
+  const [reason, setReason] = useState("");
+  const [on, setOn] = useState<dayjs.Dayjs | null>(null);
+  const last = useLastReading();
   const money = (v: number) => formatMoney(v, currency);
 
+  const day = on?.format("YYYY-MM-DD") ?? null;
+  // What is known without a reading stays on screen while a new one is being priced or was refused.
+  const facts = useClosurePreview(consumerId, day, null, open);
+  const meter = facts.data?.meter;
+  const wanted = last.toPrice(meter);
+  const asked = useSettled(wanted);
+  const priced = useClosurePreview(consumerId, day, asked, open);
+  const problem = errorText(priced.error) ?? errorText(facts.error);
+  const settling = asked !== wanted || priced.isFetching;
+  const preview = priced.data ?? facts.data;
+  const charged = !!meter?.needsReading && wanted !== null && !problem && !settling ? priced.data?.meter : null;
+
   return (
-    <EditModal<Form>
-      open={open} title="Close this account" schema={schema} initial={initial}
-      saving={close.isPending} okText="Close the account" okDisabled={!preview?.canClose} onClose={onClose}
-      onSave={async (values) => {
-        await close.mutateAsync({ id: consumerId, body: { reason: values.reason, closedOn: values.closedOn, finalReading: values.finalReading ?? null, defective: values.defective } });
+    <Modal open={open} title="Close this account" okText="Close the account" onCancel={onClose} destroyOnHidden maskClosable={false}
+      afterClose={() => { setReason(""); setOn(null); last.reset(); }}
+      okButtonProps={{ danger: true, disabled: !preview?.canClose || !!problem || settling || !reason.trim() || (!!meter && !last.isComplete(meter)), loading: close.isPending }}
+      onOk={async () => {
+        await close.mutateAsync({ id: consumerId, body: { reason: reason.trim(), closedOn: day, ...last.body(meter) } });
         onClose();
-      }}
-    >
-      {(control) => (
-        <>
-          {isLoading && <Spin />}
-          {preview && (
-            <>
-              {preview.blocker && <Alert className="mb-3" type="warning" showIcon message={preview.blocker} />}
-              <Descriptions className="mb-3" size="small" column={1} bordered>
-                <Descriptions.Item label="Balance">{money(preview.balance)}</Descriptions.Item>
-                <Descriptions.Item label="Deposit held">{money(preview.depositHeld)}</Descriptions.Item>
-                <Descriptions.Item label="Deposit applied to the balance">{money(preview.depositApplied)}</Descriptions.Item>
-                <Descriptions.Item label="Deposit to give back">{money(preview.depositRefund)}</Descriptions.Item>
-              </Descriptions>
-            </>
-          )}
-          <TextAreaField control={control} name="reason" label="Reason" required rows={2} maxLength={300} />
-          <DateField control={control} name="closedOn" label="Closing date" required />
-          {preview?.hasMeter && (
-            <>
-              <NumberField control={control} name="finalReading" label="Final meter reading" precision={3} hint="Leave empty if the meter can't be read." />
-              <SwitchField control={control} name="defective" label="The meter is defective" />
-            </>
-          )}
-        </>
+      }}>
+      {facts.isLoading && <Spin />}
+      <Form layout="vertical">
+        <Form.Item label="Reason" required><Input.TextArea rows={2} maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} /></Form.Item>
+        <Form.Item label="Closing date" extra="Today if empty."><DatePicker className="w-full" value={on} onChange={setOn} disabledDate={(d) => d.isAfter(dayjs(), "day")} /></Form.Item>
+        {meter && <LastReadingFields value={last.value} onChange={last.change} meter={meter} />}
+      </Form>
+      {problem && <Alert className="mb-3" type="error" showIcon message={problem} />}
+      {charged && <div className="mb-3"><LastUsageCharge charge={charged} /></div>}
+      {!problem && preview?.blocker && <Alert className="mb-3" type="warning" showIcon message={preview.blocker} />}
+      {preview && (
+        <Descriptions size="small" column={1} bordered>
+          <Descriptions.Item label="Balance">{money(preview.balance)}</Descriptions.Item>
+          {charged && <Descriptions.Item label="Last usage">{money(charged.amount)}</Descriptions.Item>}
+          <Descriptions.Item label="Deposit held">{money(preview.depositHeld)}</Descriptions.Item>
+          <Descriptions.Item label="Deposit applied">{money(preview.depositApplied)}</Descriptions.Item>
+          <Descriptions.Item label="Deposit to give back">{money(preview.depositRefund)}</Descriptions.Item>
+        </Descriptions>
       )}
-    </EditModal>
+    </Modal>
   );
 }

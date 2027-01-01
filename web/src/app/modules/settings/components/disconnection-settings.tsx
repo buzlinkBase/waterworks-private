@@ -25,6 +25,9 @@ export function DisconnectionSettings() {
             <Form.Item label="Notice period (days)" tooltip="Days after the disconnection date before service may be cut. The disconnection date is set per zone in the billing period.">
               <InputNumber className="w-full!" min={0} max={60} precision={0} value={rules.noticeDays} onChange={(v) => setDraft({ ...rules, noticeDays: v ?? 0 })} />
             </Form.Item>
+            <Form.Item label="Longest promise to pay (days)" tooltip="How many days ahead a consumer can promise to pay, from 1 to 90. They are not listed for disconnection until the day promised has passed.">
+              <InputNumber className="w-full!" min={1} max={90} precision={0} value={rules.promiseDays} onChange={(v) => setDraft({ ...rules, promiseDays: v ?? 30 })} />
+            </Form.Item>
             <Form.Item label="No-disconnect days" tooltip="Days of the week or dates when nobody is cut, separated by commas.">
               <Input placeholder="Sat, Sun, 2026-12-25" value={rules.noDisconnectDays ?? ""} onChange={(e) => setDraft({ ...rules, noDisconnectDays: e.target.value || null })} />
             </Form.Item>

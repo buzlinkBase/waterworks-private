@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Alert, Checkbox, DatePicker, Form, Input, InputNumber, Modal, Radio, Typography } from "antd";
-import { ApiOutlined, CloseCircleOutlined, CloseOutlined, DisconnectOutlined, EyeOutlined, UndoOutlined } from "@ant-design/icons";
+import { ApiOutlined, CloseCircleOutlined, CloseOutlined, DisconnectOutlined, EyeOutlined, PrinterOutlined, UndoOutlined } from "@ant-design/icons";
 import dayjs from "dayjs";
 import { IconAction } from "@onepunch/ui/components/icon-action/icon-action";
 import { RowActions } from "@/shared/components/row-actions";
@@ -8,9 +8,12 @@ import { PermissionGate } from "@onepunch/ui/components/permission-gate/permissi
 import { DecisionButtons, declineWord } from "@/app/modules/approvals/components/decision-buttons";
 import { errorText } from "@/app/modules/charges/components/step-modal";
 import { useCurrency } from "@/shared/hooks/use-currency";
+import { useSettled } from "@/shared/hooks/use-settled";
 import { formatMoney, formatReading } from "@/shared/utils/format";
 import { useApproveOrder, useCancelOrder, useDisconnect, useFinalCharge, useReconnect, useRecordVisit, useRejectOrder, useRequestReconnection, useUndoReconnection } from "../hooks/use-disconnection-queries";
 import type { Order, VisitResult } from "../models/disconnection.model";
+import { openFile } from "@/shared/utils/open-file";
+import { disconnectionApi } from "../services/disconnection.api";
 import { VISIT_LABEL } from "../utils/order-steps";
 
 type Mode = "reject" | "visit" | "disconnect" | "reconnect" | null;
@@ -33,6 +36,7 @@ export function OrderActions({ order: o }: { order: Order }) {
   return (
     <>
       <RowActions>
+        {o.reasonKind === "ConsumerRequest" && <IconAction title="Print the application" icon={<PrinterOutlined />} onClick={() => void openFile(disconnectionApi.applicationPdf(o.id))} />}
         {o.status === "Pending" && <PermissionGate permission="waterworks:Disconnection:Approve"><DecisionButtons approval={o.approval} loading={approve.isPending} onApprove={(note) => approve.mutate({ id: o.id, note })} onReject={() => setMode("reject")} /></PermissionGate>}
         {o.status === "Approved" && <PermissionGate permission="waterworks:Disconnection:Approve"><IconAction title="Reject" icon={<CloseOutlined />} danger write onClick={() => setMode("reject")} /></PermissionGate>}
         {(o.status === "Pending" || o.status === "Approved") && (o.isMine || paid) && <PermissionGate permission="waterworks:Disconnection:Request"><IconAction title="Cancel the order" icon={<CloseCircleOutlined />} write onClick={() => cancel.mutate(o.id)} /></PermissionGate>}
@@ -81,13 +85,6 @@ function VisitModal({ order: o, open, onClose }: ModalProps) {
       </Form>
     </Modal>
   );
-}
-
-/** What the reading would charge, asked a moment after the typing stops. */
-function useSettled<T>(value: T, wait = 350): T {
-  const [settled, setSettled] = useState(value);
-  useEffect(() => { const t = setTimeout(() => setSettled(value), wait); return () => clearTimeout(t); }, [value, wait]);
-  return settled;
 }
 
 function DisconnectModal({ order: o, open, onClose }: ModalProps) {

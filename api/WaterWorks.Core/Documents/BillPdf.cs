@@ -47,7 +47,7 @@ public static class BillPdf
         var surcharges = bill.Lines.Where(l => l.Kind == BillLineKind.Surcharge).ToList();
         var consumerCharges = bill.Lines.Where(l => l.Kind == BillLineKind.ConsumerCharge).ToList();
         var penalties = bill.Lines.Where(l => l.Kind == BillLineKind.Penalty).ToList();
-        var discounts = bill.Lines.Where(l => l.Kind == BillLineKind.Discount).ToList();
+        var discounts = bill.Lines.Where(l => l.Kind is BillLineKind.Discount or BillLineKind.EarlyPayment).ToList();
 
         page.Content().Column(column =>
         {
@@ -99,6 +99,9 @@ public static class BillPdf
             column.Item().Element(e => Band(e, $"CURRENT BILL DETAILS: {bill.PeriodName.ToUpperInvariant()}"));
             column.Item().Element(e => DetailTable(e, "BILL AMOUNT", bill.BillDate, bill.DueDate, bill.PeriodFrom, bill.PeriodTo,
                 Reading(bill.PreviousReading), Reading(bill.CurrentReading), Reading(bill.Consumption), Amount(water)));
+            // Months that were never billed before are named, with their water, so the consumer sees why this bill is larger.
+            if (bill.CoveredMonths is { Count: > 0 } earlier)
+                column.Item().Text($"* Includes earlier months that were not billed: {string.Join(", ", earlier.Select(m => m.Usage > 0 ? $"{m.Name} ({Reading(m.Usage)} m³)" : m.Name))}.").FontSize(8);
             column.Item().Table(table =>
             {
                 table.ColumnsDefinition(c => { c.RelativeColumn(5.4f); c.RelativeColumn(3.5f); c.RelativeColumn(1.5f); });
@@ -121,18 +124,24 @@ public static class BillPdf
             var previous = bill.Previous;
             column.Item().Element(e => DetailTable(e, "UNPAID BILL AMOUNT", previous?.BillDate, previous?.DueDate, previous?.PeriodFrom, previous?.PeriodTo,
                 previous is null ? string.Empty : Reading(previous.PreviousReading), previous is null ? string.Empty : Reading(previous.CurrentReading),
-                previous is null ? string.Empty : Reading(previous.Consumption), Amount(bill.PreviousBalance)));
+                previous is null ? string.Empty : Reading(previous.Consumption), Amount(bill.UnpaidBefore)));
             column.Item().Table(table =>
             {
                 table.ColumnsDefinition(c => { c.RelativeColumn(5.4f); c.RelativeColumn(3.5f); c.RelativeColumn(1.5f); });
                 table.Cell().Border(0.5f).PaddingLeft(3).Text("NOTE:").Bold();
-                table.Cell().Border(0.5f).PaddingHorizontal(3).Text(bill.PreviousBalance < 0 ? "CREDIT ON ACCOUNT" : "TOTAL UNPAID AMOUNT").Bold();
-                table.Cell().Border(0.5f).PaddingHorizontal(3).AlignRight().Text(Amount(bill.PreviousBalance)).Bold();
+                table.Cell().Border(0.5f).PaddingHorizontal(3).Text("TOTAL UNPAID AMOUNT").Bold();
+                table.Cell().Border(0.5f).PaddingHorizontal(3).AlignRight().Text(Amount(bill.UnpaidBefore)).Bold();
             });
+            if (bill.AdvanceBefore > 0) column.Item().Element(e => AdvanceTable(e, bill));
             column.Item().Row(row =>
             {
                 row.RelativeItem(5.4f).Column(c =>
                 {
+                    if (bill.AmountToPay == 0)
+                    {
+                        c.Item().Text(bill.AdvanceBefore > 0 ? "* Your advance payment or credit covers this bill. There is nothing to pay." : "* There is nothing to pay on this bill.").FontSize(8);
+                        return;
+                    }
                     c.Item().Text($"* To avoid disconnection of your water service, please settle your account on or before {Day(bill.DueDate)}.").FontSize(8);
                     c.Item().Text("* If payment has been made after the due date, please disregard the unpaid amount indicated.").FontSize(8);
                 });
@@ -143,7 +152,7 @@ public static class BillPdf
                     c.Item().Row(total =>
                     {
                         total.RelativeItem().Text("TOTAL AMOUNT DUE").Bold().FontSize(11);
-                        total.AutoItem().Text(Money(bill.TotalDue)).Bold().FontSize(12).Underline();
+                        total.AutoItem().Text(Money(bill.AmountToPay)).Bold().FontSize(12).Underline();
                     });
                 });
             });
@@ -172,13 +181,35 @@ public static class BillPdf
                 });
             }
 
+            if (bill.AmountToPay == 0 && string.IsNullOrWhiteSpace(options.Footer)) return;
             column.Item().Border(0.5f).Padding(3).Column(c =>
             {
-                c.Item().Text($"A penalty is charged on what is unpaid after {Day(bill.PenaltyDate)}, and service may be disconnected on {Day(bill.DisconnectionDate)}.").FontSize(8);
+                if (bill.AmountToPay > 0) c.Item().Text($"A penalty is charged on what is unpaid after {Day(bill.PenaltyDate)}, and service may be disconnected on {Day(bill.DisconnectionDate)}.").FontSize(8);
                 if (!string.IsNullOrWhiteSpace(options.Footer)) c.Item().AlignCenter().Text(options.Footer).Bold();
             });
         });
     }
+
+    /// <summary>The money held in advance: how much there was, how much this bill used, and what is left for the next ones.</summary>
+    private static void AdvanceTable(IContainer container, BillDetail bill) =>
+        container.Column(column =>
+        {
+            column.Spacing(6);
+            column.Item().Element(e => Band(e, "ADVANCE PAYMENT / CREDIT"));
+            column.Item().Table(table =>
+            {
+                table.ColumnsDefinition(c => { c.RelativeColumn(5.4f); c.RelativeColumn(3.5f); c.RelativeColumn(1.5f); });
+                void Line(string label, decimal value)
+                {
+                    table.Cell().Text(string.Empty);
+                    table.Cell().Border(0.5f).PaddingHorizontal(3).PaddingVertical(1).Text(label).Bold();
+                    table.Cell().Border(0.5f).PaddingHorizontal(3).PaddingVertical(1).AlignRight().Text(Amount(value)).Bold();
+                }
+                Line("ADVANCE BEFORE THIS BILL", bill.AdvanceBefore);
+                Line("LESS: APPLIED TO THIS BILL", bill.AdvanceApplied);
+                Line("ADVANCE LEFT FOR NEXT BILLS", bill.AdvanceLeft);
+            });
+        });
 
     private static void Band(IContainer container, string title) =>
         container.Background(Colors.Black).AlignCenter().PaddingVertical(1).Text(title).FontColor(Colors.White).Bold().FontSize(9);

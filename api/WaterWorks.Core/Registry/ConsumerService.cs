@@ -13,6 +13,12 @@ public interface IConsumerService
     Task<ConsumerDetail> CreateAsync(ConsumerRequest request, CancellationToken token);
     Task<ConsumerDetail> UpdateAsync(Guid id, ConsumerRequest request, CancellationToken token);
     Task<ConsumerDetail> AddOpeningBalanceAsync(Guid id, OpeningBalanceRequest request, CancellationToken token);
+
+    /// <summary>Marks two accounts as connections of one owner. Accounts already linked to either join them.</summary>
+    Task<ConsumerDetail> LinkConnectionAsync(Guid id, Guid otherId, CancellationToken token);
+
+    /// <summary>Takes this account out of its owner's connections; the others stay linked.</summary>
+    Task<ConsumerDetail> UnlinkConnectionAsync(Guid id, CancellationToken token);
 }
 
 public sealed class ConsumerService(IUnitOfWorkService uow, INumberSeriesService numbers, TimeProvider clock) : IConsumerService
@@ -69,7 +75,7 @@ public sealed class ConsumerService(IUnitOfWorkService uow, INumberSeriesService
         var meters = await db.MeterAssignments.AsNoTracking().Where(a => a.ConsumerId == id)
             .OrderByDescending(a => a.FromDate)
             .Select(a => new MeterHistoryItem(a.Id, a.MeterId, a.Meter.MeterNo, a.Meter.Brand == null ? null : a.Meter.Brand.Name, a.Meter.Size,
-                a.FromDate, a.ToDate, a.InitialReading, a.FinalReading)).ToListAsync(token);
+                a.FromDate, a.ToDate, a.InitialReading, a.FinalReading, a.LastCharge, a.UnreadableReason)).ToListAsync(token);
 
         decimal? balance = null;
         IReadOnlyList<LedgerLine>? ledger = null;
@@ -84,13 +90,60 @@ public sealed class ConsumerService(IUnitOfWorkService uow, INumberSeriesService
         var route = c.Route; var zone = route.Zone;
         return new ConsumerDetail(c.Id, c.AccountNo, c.Name, c.Address, c.ContactNo, c.Email, c.CareOf,
             c.ClassificationId, c.Classification.Name, zone.BarangayId, zone.Barangay.Name, zone.Id, zone.Name, route.Id, route.Name,
-            c.Sequence, c.ConsumerState.ToString(), c.Latitude, c.Longitude, c.Notes, meters, balance, ledger, c.PenaltyExempt, c.FlatRateAmount, c.VatExempt);
+            c.Sequence, c.ConsumerState.ToString(), c.Latitude, c.Longitude, c.Notes, meters, balance, ledger, c.PenaltyExempt, c.FlatRateAmount, c.VatExempt,
+            await ConnectionsAsync(c, includeLedger, token));
+    }
+
+    private async Task<IReadOnlyList<ConnectionItem>> ConnectionsAsync(Consumer consumer, bool includeBalance, CancellationToken token)
+    {
+        if (consumer.OwnerGroupId is not { } group) return [];
+        var rows = await db.Consumers.AsNoTracking().Where(c => c.OwnerGroupId == group && c.Id != consumer.Id).OrderBy(c => c.AccountNo)
+            .Select(c => new
+            {
+                c.Id, c.AccountNo, c.Name, c.Address, Classification = c.Classification.Name, c.ConsumerState,
+                MeterNo = c.MeterAssignments.Where(a => a.ToDate == null).Select(a => a.Meter.MeterNo).FirstOrDefault(),
+            }).ToListAsync(token);
+        var balances = includeBalance ? await BalancesAsync(rows.Select(r => r.Id).ToList(), token) : null;
+        return rows.Select(r => new ConnectionItem(r.Id, r.AccountNo, r.Name, r.Address, r.Classification, r.ConsumerState.ToString(), r.MeterNo,
+            balances is null ? null : balances.GetValueOrDefault(r.Id))).ToList();
+    }
+
+    public async Task<ConsumerDetail> LinkConnectionAsync(Guid id, Guid otherId, CancellationToken token)
+    {
+        if (id == otherId) throw new RuleException("Choose another account to link.");
+        var consumer = await db.Consumers.FirstOrDefaultAsync(x => x.Id == id, token) ?? throw new NotFoundException("The consumer");
+        await JoinAsync(consumer, otherId, token);
+        await uow.CommitChangesAsync("", token);
+        return await GetAsync(id, includeLedger: true, token);
+    }
+
+    public async Task<ConsumerDetail> UnlinkConnectionAsync(Guid id, CancellationToken token)
+    {
+        var consumer = await db.Consumers.FirstOrDefaultAsync(x => x.Id == id, token) ?? throw new NotFoundException("The consumer");
+        if (consumer.OwnerGroupId is not { } group) throw new RuleException("This account is not linked to another one.");
+        var others = await db.Consumers.Where(c => c.OwnerGroupId == group && c.Id != id).ToListAsync(token);
+        consumer.OwnerGroupId = null;
+        if (others.Count == 1) others[0].OwnerGroupId = null; // a group of one links nothing
+        await uow.CommitChangesAsync("", token);
+        return await GetAsync(id, includeLedger: true, token);
+    }
+
+    private async Task JoinAsync(Consumer consumer, Guid otherId, CancellationToken token)
+    {
+        var other = await db.Consumers.FirstOrDefaultAsync(x => x.Id == otherId, token) ?? throw new RuleException("Choose the account to link from the list.");
+        if (consumer.OwnerGroupId is { } same && same == other.OwnerGroupId) throw new RuleException($"Account {other.AccountNo} is already linked to this one.");
+        var group = consumer.OwnerGroupId ?? other.OwnerGroupId ?? Guid.CreateVersion7();
+        if (other.OwnerGroupId is { } joining && joining != group)
+            foreach (var member in await db.Consumers.Where(c => c.OwnerGroupId == joining).ToListAsync(token)) member.OwnerGroupId = group;
+        consumer.OwnerGroupId = group;
+        other.OwnerGroupId = group;
     }
 
     public async Task<ConsumerDetail> CreateAsync(ConsumerRequest request, CancellationToken token)
     {
         var consumer = new Consumer();
         await ApplyAsync(consumer, request, isNew: true, token);
+        if (request.ConnectionOfId is { } ownerAccount) await JoinAsync(consumer, ownerAccount, token);
         db.Consumers.Add(consumer);
         if (request.Opening is { } opening) await AddBeginningAsync(consumer, opening, token);
         await SaveAsync(token); // one save: the consumer with its beginning entry, or nothing

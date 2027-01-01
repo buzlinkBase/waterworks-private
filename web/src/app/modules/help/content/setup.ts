@@ -39,7 +39,7 @@ export const SETUP_ARTICLES: HelpArticle[] = [
           { text: "Check the classifications. Residential, Commercial and Government are there to start; rename or add your own." },
           { text: "Add the meter brands you use." },
           { text: "Check the payment apps. GCash, Maya, Bayad and M Lhuillier are there to start; add any other where consumers pay you as a biller." },
-          { text: "Check the fee types: what a new connection can be charged for, or a deposit held for it. Their amounts are set in Charges, on the Connection fees tab.", link: { label: "Connection fees", to: "/charges/connection-fees" } },
+          { text: "Check the fee types: what a new connection can be charged for, or a deposit held for it. Their amounts are set in Charges, in the Connection fees section.", link: { label: "Connection fees", to: "/charges/connection-fees" } },
         ],
         tips: ["A row that is no longer used is made inactive, never deleted, so old records keep their meaning."],
       },
@@ -93,8 +93,26 @@ export const SETUP_ARTICLES: HelpArticle[] = [
         ],
       },
       {
+        heading: "Early payment incentives",
+        steps: [
+          { text: "In the Early payment section, press New incentive. Choose what to reward: paying before the due date, or paying months ahead.", link: { label: "Early payment", to: "/charges/early-payment" } },
+          { text: "Set how early, then a percentage of the water charge or a fixed amount, and the most one bill can earn." },
+          { text: "Set the first bill date it is for. Bills dated earlier earn nothing." },
+        ],
+        body: [
+          "The incentive comes off the consumer's next bill, on its own line. The cashier and payment partners collect the full amount of the bill that was paid. With 2%, a bill with a 378.00 water charge paid early takes 7.56 off the next one.",
+          "Months ahead is checked for each bill. With 1 month, a consumer who pays in advance on January 10 earns it on every bill that payment covers in full and that is due on or after February 10.",
+        ],
+        tips: [
+          "The bill has to be paid in full, together with anything older. A bill settled only by a credit memo earns nothing.",
+          "Each bill earns one incentive: the one that gives the most.",
+          "If the payment is reversed before the next bill is posted, the incentive is not given. After posting, correct it with a debit memo.",
+          "Reports, Early payment incentives lists what was given.",
+        ],
+      },
+      {
         heading: "E-VAT",
-        body: ["Every location starts with E-VAT, 12% of the water charge after discounts, on the bill of every consumer. Seniors and PWD pay it too, on their discounted charge.", "Change the rate, or turn it off if the location is VAT exempt, on the E-VAT tab. To leave one consumer out, edit that consumer and tick Exempt from VAT under Billing: the bill then shows E-VAT (exempt) at 0.00."],
+        body: ["Every location starts with E-VAT, 12% of the water charge after discounts, on the bill of every consumer. Seniors and PWD pay it too, on their discounted charge.", "Change the rate, or turn it off if the location is VAT exempt, in the E-VAT section. To leave one consumer out, edit that consumer and tick Exempt from VAT under Billing: the bill then shows E-VAT (exempt) at 0.00."],
       },
       {
         heading: "Adding one",
@@ -111,7 +129,7 @@ export const SETUP_ARTICLES: HelpArticle[] = [
       },
       {
         heading: "Connection fees",
-        body: ["The Connection fees tab is the fee schedule: it lists what new connections pay: the connection fee, the meter, a deposit. Each line is a fee chosen from your list, its amount, and optionally a classification it is limited to."],
+        body: ["The Connection fees section is the fee schedule: it lists what new connections pay: the connection fee, the meter, a deposit. Each line is a fee chosen from your list, its amount, and optionally a classification it is limited to."],
         steps: [
           { text: "Choose the fee, then enter its amount. Its name appears on the application and the consumer's bill." },
           { text: "A fee that isn't in the list is added with Add a fee type at the top of the list, or under Master data, with its code, name and whether it is a deposit: held for the consumer rather than kept as income.", link: { label: "Fee types", to: "/master-data/fee-types" } },
@@ -121,7 +139,7 @@ export const SETUP_ARTICLES: HelpArticle[] = [
       },
       {
         heading: "Presets and your words",
-        body: ["The Presets tab is your own list of starting points. Change, remove or add your own, or keep any charge as a preset from its More menu. The amounts in the starters are examples: check them against the law or ordinance that applies to you. Your words renames the three categories (for example Penalty to Late fee)."],
+        body: ["The Presets section is your own list of starting points. Change, remove or add your own, or keep any charge as a preset from its More menu. The amounts in the starters are examples: check them against the law or ordinance that applies to you. Your words renames the three categories (for example Penalty to Late fee)."],
       },
       {
         heading: "When it takes effect",
@@ -146,7 +164,19 @@ export const SETUP_ARTICLES: HelpArticle[] = [
           { text: "Add the period for the month.", link: { label: "Billing periods", to: "/periods" } },
           { text: "Open it and set each zone's dates, and who reads it." },
         ],
-        tips: ["A period is locked once its bills are posted. Reopening a locked month needs a reason, which is kept on the record."],
+      },
+      {
+        heading: "Lock the month",
+        steps: [
+          { text: "Post every bill, then open the period and press Lock the month.", link: { label: "Billing periods", to: "/periods" } },
+          { text: "If some consumers have no bill, they are listed with the reason. Fix them and bill them first if you can." },
+          { text: "To lock anyway, write why and choose what happens to water that was already read: add it to the next bill, or don't charge it." },
+        ],
+        tips: [
+          "Don't charge it covers only water that was read that month. If the meter was not read, the next reading still includes that water.",
+          "Months locked before this choice existed count as not charged.",
+          "Reopening a locked month needs a reason, which is kept on the record.",
+        ],
       },
     ],
     related: ["readings"],
@@ -238,7 +268,7 @@ export const SETUP_ARTICLES: HelpArticle[] = [
     title: "Settings",
     audience: "setup",
     chapter: "Setup",
-    summary: "What the bill says, and the rules for disputes, aging, disconnection and approvals.",
+    summary: "What the bill says, and the rules for unbilled months, disputes, aging, disconnection, transfers and approvals.",
     permission: "waterworks:Location Settings:View",
     paths: ["/settings"],
     sections: [
@@ -247,15 +277,17 @@ export const SETUP_ARTICLES: HelpArticle[] = [
         steps: [
           { text: "Open Settings with the gear at the top right, or under Setup. Choose a section on the left, change it and press Save.", link: { label: "Settings", to: "/settings" } },
           { text: "Bill layout: the lines printed under the name, under the customer's details and at the foot of the bill.", link: { label: "Bill layout", to: "/settings/bill-layout" } },
+          { text: "Unbilled months: whether a skipped month goes on the next bill, and how it is priced.", link: { label: "Unbilled months", to: "/settings/unbilled" } },
           { text: "Bill disputes: whether an open dispute holds the bill's late-payment penalty and the consumer's disconnection.", link: { label: "Bill disputes", to: "/settings/disputes" } },
           { text: "Aging: the day groups of the Aging page.", link: { label: "Aging", to: "/settings/aging" } },
-          { text: "Disconnection: the smallest overdue amount, the notice period, the days nobody is cut and the reconnection fee.", link: { label: "Disconnection", to: "/settings/disconnection" } },
+          { text: "Disconnection: the smallest overdue amount, the notice period, the longest promise to pay, the days nobody is cut and the reconnection fee.", link: { label: "Disconnection", to: "/settings/disconnection" } },
+          { text: "Transfers: which steps a move goes through, what is paid first, the fees, the last usage and the documents to ask for.", link: { label: "Transfers", to: "/settings/transfers" } },
           { text: "Approvals: whether Owners and Admins may decide any step, and when a request is overdue.", link: { label: "Approvals", to: "/settings/approvals" } },
         ],
         tips: ["The company's name, logo and contact details are set in Admin."],
       },
     ],
-    related: ["setup-bill-layout", "disputes", "follow-up", "disconnection", "setup-approval-workflows"],
+    related: ["setup-bill-layout", "disputes", "follow-up", "disconnection", "transfers", "setup-approval-workflows"],
   },
   {
     id: "setup-approval-workflows",
@@ -263,14 +295,14 @@ export const SETUP_ARTICLES: HelpArticle[] = [
     audience: "setup",
     chapter: "Setup",
     summary: "Who approves what, step by step.",
-    purpose: ["Without a workflow, one person with the approve permission decides a request. A workflow adds steps, named approvers, reminders and escalation for credit and debit memos, discounts, new connections and disconnections."],
+    purpose: ["Without a workflow, one person with the approve permission decides a request. A workflow adds steps, named approvers, reminders and escalation for credit and debit memos, discounts, new connections, disconnections and connection transfers."],
     permission: "waterworks:Location Settings:View",
     paths: ["/approvals/workflows"],
     sections: [
       {
         heading: "Make a workflow",
         steps: [
-          { text: "Press New workflow (it opens on its own page) and choose what it is for. For memos and connections you can set the amount it applies from; the highest matching workflow wins." },
+          { text: "Press New workflow (it opens on its own page) and choose what it is for. For memos, connections and transfers you can set the amount it applies from; the highest matching workflow wins." },
           { text: "Add steps. Each step names its approvers (a permission, roles or people) and how many approvals it needs." },
           { text: "Fold or open steps, and reorder them with the arrows. A request goes through the steps in order." },
           { text: "Optionally set reminders and an escalation person under Reminders and escalation." },

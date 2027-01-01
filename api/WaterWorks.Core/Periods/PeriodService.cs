@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using WaterWorks.Core.Billing;
 using WaterWorks.Core.Common;
 using WaterWorks.Core.Readings;
 using WaterWorks.Domain.Entities;
@@ -17,7 +18,11 @@ public interface IPeriodService
     Task<CopyForwardResult> CopyForwardAsync(Guid periodId, CancellationToken token);
 
     /// <summary>Locking needs every bill of the month posted; reopening needs a <paramref name="reason"/>, which is kept.</summary>
-    Task<PeriodDetail> SetLockedAsync(Guid periodId, bool locked, CancellationToken token, string? reason = null);
+    /// <param name="reason">Reopening needs one, and so does locking while consumers have no bill.</param>
+    Task<PeriodDetail> SetLockedAsync(Guid periodId, bool locked, CancellationToken token, string? reason = null, bool carryUnbilled = true);
+
+    /// <summary>Who has no bill for the month, and why.</summary>
+    Task<UnbilledResult> GetUnbilledAsync(Guid periodId, CancellationToken token);
 }
 
 public sealed class PeriodService(IUnitOfWorkService uow, TimeProvider clock, ICurrentUser? user = null) : IPeriodService
@@ -43,7 +48,8 @@ public sealed class PeriodService(IUnitOfWorkService uow, TimeProvider clock, IC
         var rows = zones.Select(z => new ZoneScheduleRow(z.Id, z.Name, z.Barangay.Name, schedules.TryGetValue(z.Id, out var s) ? ToDto(s) : null)).ToList();
         var drafts = await db.Bills.AsNoTracking().CountAsync(b => b.BillingPeriodId == id && b.BillState == BillStatus.Draft, token);
         return new PeriodDetail(period.Id, period.Year, period.Month, period.Name, period.IsLocked, rows,
-            period.LockedAt, period.LockedBy, period.UnlockedAt, period.UnlockedBy, period.UnlockReason, drafts);
+            period.LockedAt, period.LockedBy, period.UnlockedAt, period.UnlockedBy, period.UnlockReason, drafts,
+            period.UnbilledCount, period.UnbilledReason, period.CarryUnbilled);
     }
 
     public async Task<PeriodDetail> CreateAsync(int year, int month, CancellationToken token)
@@ -112,7 +118,13 @@ public sealed class PeriodService(IUnitOfWorkService uow, TimeProvider clock, IC
         return new CopyForwardResult(created, need);
     }
 
-    public async Task<PeriodDetail> SetLockedAsync(Guid periodId, bool locked, CancellationToken token, string? reason = null)
+    public async Task<UnbilledResult> GetUnbilledAsync(Guid periodId, CancellationToken token)
+    {
+        var period = await db.BillingPeriods.AsNoTracking().FirstOrDefaultAsync(p => p.Id == periodId, token) ?? throw new NotFoundException("The billing period");
+        return new UnbilledResult(await UnbilledConsumers.FindAsync(db, period, token), (await CatchUpRules.ReadAsync(db, token)).Enabled);
+    }
+
+    public async Task<PeriodDetail> SetLockedAsync(Guid periodId, bool locked, CancellationToken token, string? reason = null, bool carryUnbilled = true)
     {
         var period = await db.BillingPeriods.FirstOrDefaultAsync(p => p.Id == periodId, token) ?? throw new NotFoundException("The billing period");
         if (period.IsLocked != locked)
@@ -123,6 +135,11 @@ public sealed class PeriodService(IUnitOfWorkService uow, TimeProvider clock, IC
                 var drafts = await db.Bills.CountAsync(b => b.BillingPeriodId == periodId && b.BillState == BillStatus.Draft, token);
                 if (drafts > 0)
                     throw new RuleException($"{period.Name} still has {drafts} draft bill{(drafts == 1 ? "" : "s")}. Post them, or make the bills again and post, before locking the month.");
+                var unbilled = await GetUnbilledAsync(periodId, token);
+                period.UnbilledCount = unbilled.Consumers.Count;
+                period.UnbilledReason = unbilled.Consumers.Count == 0 ? null
+                    : Text.Required(reason, $"A reason for locking {period.Name} while {unbilled.Consumers.Count} consumer{(unbilled.Consumers.Count == 1 ? " has" : "s have")} no bill", 500);
+                period.CarryUnbilled = unbilled.CanCarry && unbilled.Consumers.Count > 0 && carryUnbilled;
                 period.IsLocked = true; period.LockedAt = now; period.LockedBy = user?.Name ?? "Unknown";
             }
             else

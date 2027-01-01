@@ -17,6 +17,14 @@ public class BillingPeriod : BaseEntity
     public string? UnlockedBy { get; set; }
     public string? UnlockReason { get; set; }
 
+    /// <summary>How many consumers had no bill when it was locked, why it was locked all the same, and whether their water goes on the next bill.</summary>
+    public int UnbilledCount { get; set; }
+    public string? UnbilledReason { get; set; }
+    public bool CarryUnbilled { get; set; }
+
+    /// <summary>Locked without its water going on a later bill: a reading of this month that has no bill is settled.</summary>
+    public bool LeftUnbilled => IsLocked && !CarryUnbilled;
+
     public virtual ICollection<ReadingSchedule> Schedules { get; set; } = [];
 
     public string Name => new DateOnly(Year, Month, 1).ToString("MMMM yyyy", System.Globalization.CultureInfo.InvariantCulture);

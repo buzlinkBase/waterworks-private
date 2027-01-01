@@ -68,6 +68,10 @@ public class DisconnectionOrder : BaseEntity
     public int OverdueBills { get; set; }
     public string? Notes { get; set; }
 
+    /// <summary>A consumer's request: who applied (the consumer, or someone for them), and the day they want the service cut. It isn't cut before that.</summary>
+    public string? AppliedBy { get; set; }
+    public DateOnly? WantedOn { get; set; }
+
     public Guid RequestedByUserId { get; set; }
     public string RequestedBy { get; set; } = string.Empty;
 

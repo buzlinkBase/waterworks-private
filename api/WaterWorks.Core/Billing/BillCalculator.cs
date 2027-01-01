@@ -3,7 +3,11 @@ using WaterWorks.Domain.Entities;
 namespace WaterWorks.Core.Billing;
 
 public sealed record BillInput(decimal Consumption, RateMethod Method, IReadOnlyList<TariffTier> Tiers, decimal PreviousBalance, IReadOnlyList<DiscountInput>? Discounts = null, IReadOnlyList<PenaltyInput>? Penalties = null,
-    decimal? FlatAmount = null, IReadOnlyList<SurchargeInput>? Surcharges = null, IReadOnlyList<ConsumerChargeInput>? ConsumerCharges = null);
+    decimal? FlatAmount = null, IReadOnlyList<SurchargeInput>? Surcharges = null, IReadOnlyList<ConsumerChargeInput>? ConsumerCharges = null,
+    IReadOnlyList<EarlyPaymentInput>? EarlyPayments = null, IReadOnlyList<UsagePart>? Parts = null);
+
+/// <summary>One month's water on a bill that covers several, each priced on its own.</summary>
+public sealed record UsagePart(string Label, decimal Consumption);
 
 /// <summary>
 /// A surcharge as the bill needs it: a fixed amount, a percentage of the water charge (with an optional floor and ceiling), or an amount
@@ -38,14 +42,16 @@ public sealed class WaterChargeStep : IBillStep
 {
     public void Apply(BillContext context)
     {
-        if (context.Input.FlatAmount is { } flat)
-        {
-            context.Lines.Add(new ComputedLine(BillLineKind.Water, "Flat rate", 1, flat, flat));
-            return;
-        }
-        var result = TariffCalculator.Compute(context.Input.Method, context.Input.Tiers, context.Input.Consumption);
-        context.Lines.AddRange(result.Lines.Select(l => new ComputedLine(BillLineKind.Water, l.Description, l.Quantity, l.Rate, l.Amount)));
+        if (context.Input.Parts is { Count: > 1 } parts)
+            foreach (var part in parts)
+                context.Lines.AddRange(LinesOf(context.Input, part.Consumption).Select(l => l with { Description = $"{part.Label}: {l.Description}" }));
+        else context.Lines.AddRange(LinesOf(context.Input, context.Input.Consumption));
     }
+
+    private static IEnumerable<ComputedLine> LinesOf(BillInput input, decimal consumption) =>
+        input.FlatAmount is { } flat
+            ? [new ComputedLine(BillLineKind.Water, "Flat rate", 1, flat, flat)]
+            : TariffCalculator.Compute(input.Method, input.Tiers, consumption).Lines.Select(l => new ComputedLine(BillLineKind.Water, l.Description, l.Quantity, l.Rate, l.Amount));
 }
 
 /// <summary>
@@ -99,12 +105,15 @@ public sealed class ConsumerChargeStep : IBillStep
 /// <summary>What the consumer owed before this bill: shown on the bill, and part of the total due, but not a charge of this bill.</summary>
 public sealed class PreviousBalanceStep : IBillStep
 {
+    /// <summary>What the line is called: money owed from before, or money held in advance (an advance payment or a credit memo).</summary>
+    public static string Label(decimal previous) => previous > 0 ? "Previous balance" : "Advance payment or credit";
+
     public void Apply(BillContext context)
     {
         var previous = context.Input.PreviousBalance;
         if (previous == 0) return;
         context.Lines.Add(new ComputedLine(
-            BillLineKind.PreviousBalance, previous > 0 ? "Previous balance" : "Credit from previous balance", 1, previous, previous));
+            BillLineKind.PreviousBalance, Label(previous), 1, previous, previous));
     }
 }
 
@@ -114,7 +123,7 @@ public sealed class PreviousBalanceStep : IBillStep
 /// </summary>
 public static class BillCalculator
 {
-    public static readonly IReadOnlyList<IBillStep> DefaultSteps = [new WaterChargeStep(), new DiscountStep(), new PenaltyStep(), new SurchargeStep(), new ConsumerChargeStep(), new PreviousBalanceStep()];
+    public static readonly IReadOnlyList<IBillStep> DefaultSteps = [new WaterChargeStep(), new DiscountStep(), new PenaltyStep(), new SurchargeStep(), new ConsumerChargeStep(), new EarlyPaymentStep(), new PreviousBalanceStep()];
 
     public static BillComputation Compute(BillInput input, IReadOnlyList<IBillStep>? steps = null)
     {

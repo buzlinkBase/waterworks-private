@@ -18,6 +18,7 @@ import {
   DashboardOutlined,
   DollarOutlined,
   EditOutlined,
+  EnvironmentOutlined,
   FileSearchOutlined,
   SafetyCertificateOutlined,
   UnorderedListOutlined,
@@ -28,6 +29,7 @@ import {
   ScheduleOutlined,
   SettingOutlined,
 } from "@ant-design/icons";
+import { REPORTS_VIEW } from "@/app/modules/analytics/constants/areas.const";
 import { APPROVE_PERMISSIONS } from "@/app/modules/approvals/models/approval.model";
 import type { FeatureKey } from "@onepunch/core/constants/entitlement-keys.const";
 
@@ -82,6 +84,7 @@ export const WATERWORKS_NAV: NavGroup[] = [
         guide: { title: "Bring in your consumers", description: "Import them, then their last readings and unpaid balances, and look them over." } },
       { label: "Meters", path: "/meters", icon: createElement(DashboardOutlined), permission: ["waterworks:Meter:View"] },
       { label: "New connections", path: "/applications", icon: createElement(PhoneOutlined), permission: ["waterworks:Service Application:View"] },
+      { label: "Transfers", path: "/transfers", icon: createElement(EnvironmentOutlined), permission: ["waterworks:Service Application:View"] },
       { label: "Discount enrollments", path: "/discounts", icon: createElement(PercentageOutlined), permission: ["waterworks:Discount:View"] },
     ],
   },
@@ -130,8 +133,20 @@ export const WATERWORKS_NAV: NavGroup[] = [
     label: "Reports",
     icon: createElement(BarChartOutlined),
     items: [
-      { label: "Analytics", path: "/analytics", icon: createElement(LineChartOutlined), permission: ["waterworks:Water Reports:View"] },
       { label: "Reports", path: "/reports", icon: createElement(BarChartOutlined), permission: ["waterworks:Water Reports:View"] },
+    ],
+  },
+  {
+    label: "Analytics",
+    icon: createElement(LineChartOutlined),
+    items: [
+      { label: "Billing", path: "/analytics/billing", icon: createElement(ProfileOutlined), permission: [REPORTS_VIEW] },
+      { label: "Collections", path: "/analytics/collections", icon: createElement(WalletOutlined), permission: [REPORTS_VIEW] },
+      { label: "Receivables", path: "/analytics/receivables", icon: createElement(HourglassOutlined), permission: [REPORTS_VIEW] },
+      { label: "Water and readings", path: "/analytics/water", icon: createElement(DashboardOutlined), permission: [REPORTS_VIEW] },
+      { label: "Service", path: "/analytics/service", icon: createElement(PhoneOutlined), permission: [REPORTS_VIEW] },
+      { label: "Corrections", path: "/analytics/corrections", icon: createElement(PercentageOutlined), permission: [REPORTS_VIEW] },
+      { label: "Approvals", path: "/analytics/approvals", icon: createElement(AuditOutlined), permission: [REPORTS_VIEW] },
     ],
   },
   {
@@ -153,12 +168,12 @@ export const WATERWORKS_NAV: NavGroup[] = [
       { label: "Rates", path: "/rates", icon: createElement(DollarOutlined), permission: ["waterworks:Rates:View"],
         guide: { title: "Set the rates", description: "The tariff per classification, from the date it takes effect. Try it with a consumption before the first bill." } },
       { label: "Charges", path: "/charges", icon: createElement(PercentageOutlined), permission: ["waterworks:Rates:View", "waterworks:Location Settings:View", "waterworks:Discount:View", "waterworks:Service Application:Manage"],
-        guide: { title: "Set the charges (optional)", description: "Add-on charges, late-payment penalties, discount types and connection fees. Name them your way and try a bill before saving." } },
+        guide: { title: "Set the charges (optional)", description: "Add-on charges, late-payment penalties, early payment incentives, discount types and connection fees. Name them your way and try a bill before saving." } },
       { label: "Billing periods", path: "/periods", icon: createElement(CalendarOutlined), permission: ["waterworks:Billing Schedule:View"],
         guide: { title: "Plan the month", description: "Add the billing period and set the reading, bill, due and penalty dates of each zone." } },
       { label: "Approval workflows", path: "/approvals/workflows", icon: createElement(ToolOutlined), permission: ["waterworks:Location Settings:View"] },
       { label: "Settings", path: "/settings", icon: createElement(SettingOutlined), permission: ["waterworks:Location Settings:View"],
-        guide: { title: "Check the settings", description: "The lines printed on every bill, and the rules for disputes, aging, disconnection and approvals." } },
+        guide: { title: "Check the settings", description: "The lines printed on every bill, and the rules for disputes, aging, disconnection, transfers and approvals." } },
     ],
   },
 ];

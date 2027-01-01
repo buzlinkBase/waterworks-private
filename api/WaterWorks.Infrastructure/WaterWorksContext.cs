@@ -49,8 +49,10 @@ public class WaterWorksContext : DbContext, ICurrentTenantContext
     public DbSet<BillRun> BillRuns => Set<BillRun>();
     public DbSet<Bill> Bills => Set<Bill>();
     public DbSet<BillLine> BillLines => Set<BillLine>();
+    public DbSet<BillCoveredMonth> BillCoveredMonths => Set<BillCoveredMonth>();
     public DbSet<BillException> BillExceptions => Set<BillException>();
     public DbSet<DisconnectionOrder> DisconnectionOrders => Set<DisconnectionOrder>();
+    public DbSet<PaymentPromise> PaymentPromises => Set<PaymentPromise>();
     public DbSet<DisconnectionVisit> DisconnectionVisits => Set<DisconnectionVisit>();
     public DbSet<FeeType> FeeTypes => Set<FeeType>();
     public DbSet<ConnectionFee> ConnectionFees => Set<ConnectionFee>();
@@ -60,8 +62,11 @@ public class WaterWorksContext : DbContext, ICurrentTenantContext
     public DbSet<ChargePreset> ChargePresets => Set<ChargePreset>();
     public DbSet<ServiceApplication> ServiceApplications => Set<ServiceApplication>();
     public DbSet<ServiceApplicationFee> ServiceApplicationFees => Set<ServiceApplicationFee>();
+    public DbSet<ConnectionTransfer> ConnectionTransfers => Set<ConnectionTransfer>();
+    public DbSet<ConnectionTransferCharge> ConnectionTransferCharges => Set<ConnectionTransferCharge>();
     public DbSet<Adjustment> Adjustments => Set<Adjustment>();
     public DbSet<PenaltyRule> PenaltyRules => Set<PenaltyRule>();
+    public DbSet<EarlyPaymentRule> EarlyPaymentRules => Set<EarlyPaymentRule>();
     public DbSet<DiscountType> DiscountTypes => Set<DiscountType>();
     public DbSet<DiscountWaiver> DiscountWaivers => Set<DiscountWaiver>();
     public DbSet<ConsumerCharge> ConsumerCharges => Set<ConsumerCharge>();

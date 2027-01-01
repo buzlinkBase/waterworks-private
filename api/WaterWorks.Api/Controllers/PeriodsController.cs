@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Onepunch.Common.Web.Authorization;
 using WaterWorks.Core.Periods;
 
@@ -27,7 +28,12 @@ public class PeriodsController(IPeriodService periods) : ControllerBase
     public async Task<ActionResult<CopyForwardResult>> CopyForward(Guid id, CancellationToken token) => Ok(await periods.CopyForwardAsync(id, token));
 
     [HttpPost("{id:guid}/lock"), RequirePermission("waterworks:Billing Schedule:Lock")]
-    public async Task<ActionResult<PeriodDetail>> Lock(Guid id, CancellationToken token) => Ok(await periods.SetLockedAsync(id, true, token));
+    public async Task<ActionResult<PeriodDetail>> Lock(Guid id, [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] LockRequest? request, CancellationToken token) =>
+        Ok(await periods.SetLockedAsync(id, true, token, request?.Reason, request?.CarryUnbilled ?? true));
+
+    /// <summary>Who has no bill for the month, and why. Shown before it is locked.</summary>
+    [HttpGet("{id:guid}/unbilled"), RequirePermission("waterworks:Billing Schedule:View")]
+    public async Task<ActionResult<UnbilledResult>> Unbilled(Guid id, CancellationToken token) => Ok(await periods.GetUnbilledAsync(id, token));
 
     [HttpPost("{id:guid}/unlock"), RequirePermission("waterworks:Billing Schedule:Lock")]
     public async Task<ActionResult<PeriodDetail>> Unlock(Guid id, UnlockRequest request, CancellationToken token) => Ok(await periods.SetLockedAsync(id, false, token, request.Reason));

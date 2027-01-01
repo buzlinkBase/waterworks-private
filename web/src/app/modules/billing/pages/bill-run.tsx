@@ -65,7 +65,7 @@ export default function BillRun() {
             <PermissionGate permission="waterworks:Bill Run:Post">
               <Popconfirm
                 title={`Post ${run.drafts} bill${run.drafts === 1 ? "" : "s"}?`}
-                description={`This numbers them and adds ${formatMoney(run.totalCharges, currency)} to the consumers' ledgers. It can't be undone.${run.exceptions > 0 ? ` ${run.exceptions} consumer${run.exceptions === 1 ? "" : "s"} will not be billed.` : ""}`}
+                description={`This numbers them and adds ${formatMoney(run.totalCharges, currency)} to the consumers' ledgers. It can't be undone.${run.exceptions > 0 ? ` ${run.exceptions} consumer${run.exceptions === 1 ? "" : "s"} will not be billed. The Not billed tab says why.` : ""}`}
                 okText="Post the bills" onConfirm={async () => { const r = await post.mutateAsync(run.id); notification.success({ message: `${r.posted} bills posted.` }); }}
               >
                 <Button type="primary" disabled={run.drafts === 0} loading={post.isPending}>Post bills</Button>
@@ -88,7 +88,7 @@ export default function BillRun() {
       {run.drafts > 0 && (
         <Alert className="mb-4" type="info" showIcon
           message="This is the proof list: nothing is final yet."
-          description="Check the bills and the consumers who could not be billed. If a reading or a rate changes, make the bills again. Post when it is right." />
+          description="Check the bills and the consumers who could not be billed. If a reading, a rate or a payment changes, make the bills again. Post when it is right." />
       )}
 
       <Row gutter={[16, 16]} className="mb-4">
@@ -129,6 +129,7 @@ export default function BillRun() {
                       { title: "Charges", dataIndex: "currentCharges", align: "right", render: (v: number) => formatMoney(v, currency) },
                       { title: "Previous", dataIndex: "previousBalance", align: "right", render: (v: number) => (v === 0 ? "—" : formatMoney(v, currency)) },
                       { title: "Total due", dataIndex: "totalDue", align: "right", render: (v: number) => <strong>{formatMoney(v, currency)}</strong> },
+                      { title: "Advance left", dataIndex: "advanceLeft", align: "right", render: (v: number) => (v > 0 ? formatMoney(v, currency) : "—") },
                       { title: "Check", dataIndex: "warnings", render: (w: string[]) => w.map((x) => <Tag key={x} color={WARNING_COLOR[x]}>{x}</Tag>) },
                       { title: "Status", dataIndex: "state", width: 100, render: (v: BillState) => <Tag color={v === "Draft" ? "blue" : v === "Posted" ? "green" : "default"}>{v}</Tag> },
                       {
@@ -159,7 +160,7 @@ export default function BillRun() {
                       { title: "Account", dataIndex: "accountNo", width: 110 },
                       { title: "Consumer", dataIndex: "consumerName" },
                       { title: "Route", dataIndex: "routeName" },
-                      { title: "Problem", dataIndex: "kind", render: (v: string) => <Tag color="red">{EXCEPTION_LABEL[v] ?? v}</Tag> },
+                      { title: "Problem", dataIndex: "kind", render: (v: string, e) => <><Tag color={e.billedWith ? "default" : "red"}>{EXCEPTION_LABEL[v] ?? v}</Tag>{e.billedWith && <Tag color="green">Billed with {e.billedWith}</Tag>}</> },
                       { title: "Details", dataIndex: "message" },
                       {
                         title: "", key: "fix", width: 56,

@@ -126,6 +126,27 @@ public class ApplicationTests
     }
 
     [Fact]
+    public async Task AnApplicationOfAnExistingConsumer_LinksTheNewAccount_AtApproval()
+    {
+        var c = await SetUpAsync();
+        await using var _ = c.L;
+        var home = await c.L.AddConsumerAsync("Maria Santos", c.Route);
+        var app = await c.L.Applications.ApplyAsync(Apply(c) with { ExistingConsumerId = home.Id }, default);
+        (app.ExistingConsumerId, app.ExistingAccountNo).Should().Be((home.Id, home.AccountNo));
+        (await c.L.Consumers.GetAsync(home.Id, false, default)).Connections.Should().BeEmpty("nothing is linked before approval");
+
+        await c.L.Applications.InspectAsync(app.Id, new InspectRequest(true, "Fine", null, null, null), default);
+        Become(c.L, Manager, "manager@example.com");
+        var approved = await c.L.Applications.ApproveAsync(app.Id, default);
+
+        approved.ConsumerId.Should().NotBe(home.Id);
+        (await c.L.Consumers.GetAsync(home.Id, false, default)).Connections.Should().ContainSingle(x => x.Id == approved.ConsumerId && x.State == "Applicant");
+
+        var unknown = () => c.L.Applications.ApplyAsync(Apply(c) with { ExistingConsumerId = Guid.NewGuid() }, default);
+        await unknown.Should().ThrowAsync<RuleException>().WithMessage("Choose the existing consumer*");
+    }
+
+    [Fact]
     public async Task AnApplication_NeedsAName_AClassification_AndARoute()
     {
         var c = await SetUpAsync();

@@ -103,7 +103,10 @@ public class BillingApiTests : IClassFixture<ApiFactory>
         list.GetProperty("items")[0].GetProperty("period" + "Name").GetString().Should().Be("December 2026");
 
         // Locking the period stops further changes, and says so.
-        await Ok(m.PostAsync($"/api/v1/periods/{periodId}/lock", null));
+        (await m.PostAsync($"/api/v1/periods/{periodId}/lock", null)).StatusCode.Should().Be(HttpStatusCode.BadRequest, "someone has no bill yet");
+        (await Ok(m.GetAsync($"/api/v1/periods/{periodId}/unbilled"))).GetProperty("consumers").GetArrayLength().Should().Be(1);
+        await Ok(m.PostAsJsonAsync($"/api/v1/periods/{periodId}/lock", new { reason = "Billed on paper", carryUnbilled = false }));
+        (await Ok(m.PutAsJsonAsync("/api/v1/billing/catch-up-rules", new { enabled = true, pricing = "Together" }))).GetProperty("pricing").GetString().Should().Be("Together");
         var refused = await reader.PostAsJsonAsync("/api/v1/readings/capture", new { billingPeriodId = periodId, entries = new[] { new { consumerId = consumer.GetProperty("id"), currentReading = 130 } } });
         refused.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         (await DataOf(refused)).GetProperty("detail").GetString().Should().Contain("is locked");

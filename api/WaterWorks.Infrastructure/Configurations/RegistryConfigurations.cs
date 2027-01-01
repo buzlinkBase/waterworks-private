@@ -70,6 +70,7 @@ public class ConsumerConfig : IEntityTypeConfiguration<Consumer>
         b.HasIndex(x => new { x.TenantId, x.ZoneId });
         b.HasIndex(x => new { x.TenantId, x.BarangayId });
         b.HasIndex(x => new { x.TenantId, x.Name });
+        b.HasIndex(x => new { x.TenantId, x.OwnerGroupId });
     }
 }
 
@@ -92,6 +93,12 @@ public class MeterAssignmentConfig : IEntityTypeConfiguration<MeterAssignment>
     {
         b.Property(x => x.InitialReading).HasPrecision(12, 3);
         b.Property(x => x.FinalReading).HasPrecision(12, 3);
+        b.Property(x => x.UnreadableReason).HasMaxLength(200);
+        b.Property(x => x.LastUsage).HasPrecision(12, 3);
+        b.Property(x => x.LastCharge).HasPrecision(18, 2);
+        b.Property(x => x.LastChargeDetail).HasMaxLength(2000);
+        // Two people ending it at the same time must not both charge its last usage.
+        b.Property(x => x.ToDate).IsConcurrencyToken();
         b.HasOne(x => x.Consumer).WithMany(c => c.MeterAssignments).HasForeignKey(x => x.ConsumerId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne(x => x.Meter).WithMany().HasForeignKey(x => x.MeterId).OnDelete(DeleteBehavior.Restrict);
         b.HasIndex(x => new { x.TenantId, x.ConsumerId });

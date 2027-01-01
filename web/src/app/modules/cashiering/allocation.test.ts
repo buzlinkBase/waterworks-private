@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { previewAllocation } from "./allocation";
 import type { OpenItem } from "./models/cashiering.model";
 
-const item = (id: string, open: number): OpenItem => ({ ledgerEntryId: id, date: "2026-12-01", description: id, reference: null, charged: open, open });
+const item = (id: string, open: number): OpenItem => ({ ledgerEntryId: id, date: "2026-12-01", description: id, reference: null, charged: open, open, billId: null });
 
 describe("previewAllocation", () => {
   const items = [item("old", 100), item("new", 378)];

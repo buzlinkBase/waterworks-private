@@ -6,20 +6,25 @@ import { PageHeader } from "@/shared/components/page-header";
 import { AgingSettings } from "../components/aging-settings";
 import { ApprovalSettings } from "../components/approval-settings";
 import { BillLayoutSettings } from "../components/bill-layout-settings";
+import { CatchUpSettings } from "../components/catch-up-settings";
 import { DisconnectionSettings } from "../components/disconnection-settings";
 import { DisputeSettings } from "../components/dispute-settings";
+import { TransferSettings } from "../components/transfer-settings";
 import type { SettingsSection } from "../models/settings.model";
 
 const GROUPS: SectionNavGroup[] = [
-  { title: "Billing", items: [{ key: "bill-layout", label: "Bill layout" }, { key: "disputes", label: "Bill disputes" }] },
+  { title: "Billing", items: [{ key: "bill-layout", label: "Bill layout" }, { key: "unbilled", label: "Unbilled months" }, { key: "disputes", label: "Bill disputes" }] },
   { title: "Follow-up", items: [{ key: "aging", label: "Aging" }, { key: "disconnection", label: "Disconnection" }] },
+  { title: "Service", items: [{ key: "transfers", label: "Transfers" }] },
   { title: "Approvals", items: [{ key: "approvals", label: "Approvals" }] },
 ];
 const PANES: Record<SettingsSection, ReactNode> = {
   "bill-layout": <BillLayoutSettings />,
+  unbilled: <CatchUpSettings />,
   disputes: <DisputeSettings />,
   aging: <AgingSettings />,
   disconnection: <DisconnectionSettings />,
+  transfers: <TransferSettings />,
   approvals: <ApprovalSettings />,
 };
 

@@ -66,7 +66,7 @@ public class MeterTests
         await l.Meters.AssignAsync(consumer.Id, new AssignMeterRequest(meter.Id, Day, 100), default);
         var assignment = (await l.Consumers.GetAsync(consumer.Id, false, default)).Meters.Single();
 
-        await l.Meters.UnassignAsync(assignment.AssignmentId, new UnassignMeterRequest(Day.AddDays(30), 140, Defective: true), default);
+        await l.Meters.UnassignAsync(assignment.AssignmentId, new UnassignMeterRequest(Day.AddDays(10), 100, Defective: true), default);
 
         (await l.Meters.SearchAsync(new MeterQuery(), default)).Items.Single().State.Should().Be("Defective");
         var replacement = await l.Meters.SaveAsync(null, new MeterRequest("M-2", null, null, null), default);
@@ -81,7 +81,7 @@ public class MeterTests
         await using var _ = l;
         await l.Meters.AssignAsync(consumer.Id, new AssignMeterRequest(meter.Id, Day, 100), default);
         var assignment = (await l.Consumers.GetAsync(consumer.Id, false, default)).Meters.Single();
-        await l.Meters.UnassignAsync(assignment.AssignmentId, new UnassignMeterRequest(Day.AddDays(30), 140, Defective: true), default);
+        await l.Meters.UnassignAsync(assignment.AssignmentId, new UnassignMeterRequest(Day.AddDays(10), 100, Defective: true), default);
         var blocked = () => l.Meters.AssignAsync(consumer.Id, new AssignMeterRequest(meter.Id, Day.AddDays(31), 140), default);
         await blocked.Should().ThrowAsync<RuleException>().WithMessage("*marked defective*");
 
@@ -104,7 +104,7 @@ public class MeterTests
         (await l.Meters.SearchAsync(new MeterQuery(Free: true), default)).Items.Should().BeEmpty();
         var assignment = (await l.Consumers.GetAsync(consumer.Id, false, default)).Meters.Single();
 
-        await l.Meters.UnassignAsync(assignment.AssignmentId, new UnassignMeterRequest(Day.AddDays(30), 140), default);
+        await l.Meters.UnassignAsync(assignment.AssignmentId, new UnassignMeterRequest(Day.AddDays(10), 100), default);
 
         (await l.Meters.SearchAsync(new MeterQuery(Free: true), default)).Items.Single().State.Should().Be("InStock");
         (await l.Meters.HistoryAsync(meter.Id, default)).Single().Reason.Should().Be($"Taken off Ana ({consumer.AccountNo}), working.");
@@ -142,7 +142,7 @@ public class MeterTests
         await using var _ = l;
         await l.Meters.AssignAsync(consumer.Id, new AssignMeterRequest(meter.Id, Day, 100), default);
         var assignment = (await l.Consumers.GetAsync(consumer.Id, false, default)).Meters.Single();
-        await l.Meters.UnassignAsync(assignment.AssignmentId, new UnassignMeterRequest(Day.AddDays(30), 140, Defective: true), default);
+        await l.Meters.UnassignAsync(assignment.AssignmentId, new UnassignMeterRequest(Day.AddDays(10), 100, Defective: true), default);
         l.User.Name = "supervisor@example.com";
         await l.Meters.SetConditionAsync(meter.Id, new MeterConditionRequest(false, "  Repaired by the plumber "), default);
 

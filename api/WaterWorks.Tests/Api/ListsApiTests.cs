@@ -5,8 +5,9 @@ namespace WaterWorks.Tests.Api;
 public class ListsApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
 {
     [Theory]
-    [InlineData("analytics", "waterworks:Water Reports:View")]
-    [InlineData("analytics/details", "waterworks:Water Reports:View")]
+    [InlineData("analytics/billing?from=2026-11-01&to=2026-12-31", "waterworks:Water Reports:View")]
+    [InlineData("analytics/receivables", "waterworks:Water Reports:View")]
+    [InlineData("analytics/approvals/records?figure=pending", "waterworks:Water Reports:View")]
     [InlineData("deposits", "waterworks:Ledger:View")]
     [InlineData("deposits/export", "waterworks:Ledger:Export")]
     [InlineData("disconnections/candidates", "waterworks:Disconnection:Request")]

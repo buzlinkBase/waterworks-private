@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using WaterWorks.Core.Billing;
 using WaterWorks.Core.Common;
 using WaterWorks.Domain.Entities;
 using WaterWorks.Domain.Setup;
@@ -13,6 +14,10 @@ public interface IBillSettingsService
 {
     Task<BillSettings> GetAsync(CancellationToken token);
     Task<BillSettings> SaveAsync(BillSettings settings, CancellationToken token);
+
+    /// <summary>What happens to a month a consumer was not billed for.</summary>
+    Task<CatchUpRulesDto> GetCatchUpAsync(CancellationToken token);
+    Task<CatchUpRulesDto> SaveCatchUpAsync(CatchUpRulesDto rules, CancellationToken token);
 }
 
 /// <summary>
@@ -42,5 +47,14 @@ public sealed class BillSettingsService(IUnitOfWorkService uow) : IBillSettingsS
         else row.Value = notice ?? string.Empty;
         await uow.CommitChangesAsync("", token);
         return new BillSettings(profile.BillHeader, profile.BillFooter, notice);
+    }
+
+    public Task<CatchUpRulesDto> GetCatchUpAsync(CancellationToken token) => CatchUpRules.ReadAsync(db, token);
+
+    public async Task<CatchUpRulesDto> SaveCatchUpAsync(CatchUpRulesDto rules, CancellationToken token)
+    {
+        await CatchUpRules.WriteAsync(db, rules, token);
+        await uow.CommitChangesAsync("", token);
+        return await GetCatchUpAsync(token);
     }
 }

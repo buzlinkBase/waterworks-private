@@ -1,3 +1,4 @@
+import type { RemoveMeterPreview } from "@/app/modules/meters/models/meter.model";
 import type { PagedResult } from "@/shared/models/paged-result.model";
 
 export type ConsumerState = "Active" | "Disconnected" | "Closed" | "Applicant";
@@ -11,10 +12,18 @@ export interface ConsumerListItem {
 export interface MeterHistoryItem {
   assignmentId: string; meterId: string; meterNo: string; brandName: string | null; size: string | null;
   fromDate: string; toDate: string | null; initialReading: number; finalReading: number | null;
+  /** Charged for the usage since the last bill when it was taken off. */
+  lastCharge: number | null; unreadableReason: string | null;
 }
 
 export interface LedgerLine {
   id: string; entryDate: string; kind: string; description: string; reference: string | null; debit: number; credit: number;
+}
+
+/** Another account of the same owner. */
+export interface ConnectionItem {
+  id: string; accountNo: string; name: string; address: string | null; classificationName: string; state: ConsumerState;
+  meterNo: string | null; balance: number | null;
 }
 
 export interface ConsumerDetail {
@@ -23,12 +32,15 @@ export interface ConsumerDetail {
   barangayId: string; barangayName: string; zoneId: string; zoneName: string; routeId: string; routeName: string;
   sequence: number; state: ConsumerState; latitude: number | null; longitude: number | null; notes: string | null;
   meters: MeterHistoryItem[]; balance: number | null; ledger: LedgerLine[] | null; penaltyExempt: boolean; vatExempt: boolean; flatRateAmount: number | null;
+  connections: ConnectionItem[];
 }
 
 export interface ConsumerRequest {
   accountNo: string | null; name: string; address: string | null; contactNo: string | null; email: string | null; careOf: string | null;
   classificationId: string; routeId: string; sequence: number | null; latitude: number | null; longitude: number | null; notes: string | null; penaltyExempt: boolean; vatExempt: boolean; flatRateAmount?: number | null;
   opening?: OpeningEntryRequest | null;
+  /** Only when adding: an account of the same owner, to link the new one to. */
+  connectionOfId?: string | null;
 }
 
 export interface OpeningEntryRequest {
@@ -49,8 +61,10 @@ export type ConsumerPage = PagedResult<ConsumerListItem>;
 export interface ClosurePreview {
   consumerId: string; accountNo: string; name: string; state: string; balance: number; depositHeld: number; depositApplied: number;
   depositRefund: number; stillOwed: number; draftBills: number; hasMeter: boolean; canClose: boolean; blocker: string | null;
+  /** The usage since the last bill, which closing charges. Null without a meter. balance doesn't include it. */
+  meter: RemoveMeterPreview | null;
 }
-export interface CloseAccountRequest { reason: string; closedOn: string | null; finalReading: number | null; defective: boolean }
+export interface CloseAccountRequest { reason: string; closedOn: string | null; finalReading: number | null; defective: boolean; unreadableReason: string | null }
 export interface ClosureDto {
   id: string; consumerId: string; closedOn: string; reason: string; balanceBefore: number; depositHeld: number;
   depositApplied: number; depositRefunded: number; finalReading: number | null; closedBy: string;
@@ -60,8 +74,9 @@ export interface ActivityPayment { id: string; date: string; receiptNumber: stri
 export interface ActivityMemo { id: string; memoNumber: string | null; kind: string; amount: number; reason: string; status: string; createdAt: string }
 export interface ActivityDiscount { id: string; name: string; status: string; validFrom: string | null; validTo: string | null }
 export interface ActivityApplication { id: string; applicationNumber: string; status: string; createdAt: string }
+export interface ActivityTransfer { id: string; transferNumber: string; status: string; fromAddress: string | null; toAddress: string | null; movedOn: string | null; createdAt: string }
 export interface ActivityOrder { id: string; orderNumber: string; status: string; amountDue: number; createdAt: string }
 export interface ConsumerActivity {
   payments: ActivityPayment[] | null; memos: ActivityMemo[] | null; discounts: ActivityDiscount[] | null;
-  applications: ActivityApplication[] | null; orders: ActivityOrder[] | null;
+  applications: ActivityApplication[] | null; orders: ActivityOrder[] | null; transfers: ActivityTransfer[] | null;
 }

@@ -8,7 +8,8 @@ import { IconAction } from "@onepunch/ui/components/icon-action/icon-action";
 import { PageHeader } from "@/shared/components/page-header";
 import { formatDate } from "@/shared/utils/format";
 import { ScheduleModal } from "../components/schedule-modal";
-import { useCopyForward, usePeriod, useSetLocked } from "../hooks/use-period-queries";
+import { LockMonthModal } from "../components/lock-month-modal";
+import { useCopyForward, usePeriod, useUnlockPeriod } from "../hooks/use-period-queries";
 import type { CopyForwardResult, ZoneScheduleRow } from "../models/period.model";
 import { FitTable } from "@onepunch/ui/components/fit-table/fit-table";
 
@@ -16,7 +17,8 @@ export default function PeriodDetail() {
   const { id } = useParams({ strict: false }) as { id: string };
   const { data: period, isLoading, isError } = usePeriod(id);
   const copy = useCopyForward(id);
-  const lock = useSetLocked(id);
+  const unlock = useUnlockPeriod(id);
+  const [locking, setLocking] = useState(false);
   const [editing, setEditing] = useState<ZoneScheduleRow | null>(null);
   const [copied, setCopied] = useState<CopyForwardResult | null>(null);
   const [reopening, setReopening] = useState(false);
@@ -40,7 +42,7 @@ export default function PeriodDetail() {
               </PermissionGate>
             )}
             <PermissionGate permission="waterworks:Billing Schedule:Lock">
-              <Button icon={period.isLocked ? <UnlockOutlined /> : <LockOutlined />} loading={lock.isPending} onClick={() => (period.isLocked ? setReopening(true) : lock.mutate({ locked: true }))}>
+              <Button icon={period.isLocked ? <UnlockOutlined /> : <LockOutlined />} onClick={() => (period.isLocked ? setReopening(true) : setLocking(true))}>
                 {period.isLocked ? "Reopen" : "Lock the month"}
               </Button>
             </PermissionGate>
@@ -51,10 +53,16 @@ export default function PeriodDetail() {
         <Alert className="mb-4" type="info" showIcon message="This month is locked: its schedule, readings and bills can't be changed, no more bills can be posted, and payments can't be dated into it. Corrections go through adjustments, or reopen the month with a reason."
           description={`Locked ${period.lockedAt ? new Date(period.lockedAt).toLocaleString() : ""} by ${period.lockedBy ?? "someone"}.${period.unlockReason ? ` Last reopened by ${period.unlockedBy}: ${period.unlockReason}` : ""}`} />
       )}
+      {period.isLocked && period.unbilledCount > 0 && (
+        <Alert className="mb-4" type="warning" showIcon
+          message={`Locked while ${period.unbilledCount} consumer${period.unbilledCount === 1 ? "" : "s"} had no bill. ${period.carryUnbilled ? "Water already read goes on their next bill." : "Water already read is not charged."}`}
+          description={`Reason: ${period.unbilledReason}`} />
+      )}
       {!period.isLocked && period.draftBills > 0 && <Alert className="mb-4" type="warning" showIcon message={`${period.draftBills} draft bill${period.draftBills === 1 ? "" : "s"} not posted yet. The month can be locked once every bill is posted.`} />}
+      <LockMonthModal period={period} open={locking} onClose={() => setLocking(false)} />
       <Modal open={reopening} title={`Reopen ${period.name}`} okText="Reopen" onCancel={() => setReopening(false)} afterClose={() => setReason("")}
-        okButtonProps={{ disabled: !reason.trim(), loading: lock.isPending }}
-        onOk={async () => { await lock.mutateAsync({ locked: false, reason: reason.trim() }); setReopening(false); }}>
+        okButtonProps={{ disabled: !reason.trim(), loading: unlock.isPending }}
+        onOk={async () => { await unlock.mutateAsync(reason.trim()); setReopening(false); }}>
         <p className="mt-0 text-gray-500">The reason is kept with the month, with your name and the time.</p>
         <Input.TextArea autoFocus rows={3} maxLength={500} placeholder="Why does it need to be reopened?" value={reason} onChange={(e) => setReason(e.target.value)} />
       </Modal>

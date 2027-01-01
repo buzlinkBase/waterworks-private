@@ -13,6 +13,7 @@ export const EXCEPTION_LABEL: Record<string, string> = {
   NoMeter: "No meter",
   NoSchedule: "No schedule",
   NoRate: "No rate",
+  NotMade: "Bill not made",
 };
 
-export const WARNING_COLOR: Record<string, string> = { "No use": "orange", "High use": "volcano", "Credit balance": "blue", "Discount ends soon": "gold", "Has penalty": "red" };
+export const WARNING_COLOR: Record<string, string> = { "No use": "orange", "High use": "volcano", "Earlier months": "purple", "Credit balance": "blue", "Discount ends soon": "gold", "Has penalty": "red" };

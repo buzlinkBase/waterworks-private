@@ -13,7 +13,7 @@ import { formatMoney } from "@/shared/utils/format";
 import { useApprovalOptions, useInbox, useReassign } from "../hooks/use-approval-queries";
 import type { ApprovalItem, ApprovalType } from "../models/approval.model";
 
-const TYPE_LABEL: Record<ApprovalItem["type"], string> = { Adjustment: "Memo", Discount: "Discount", Connection: "New connection", Disconnection: "Disconnection" };
+const TYPE_LABEL: Record<ApprovalItem["type"], string> = { Adjustment: "Memo", Discount: "Discount", Connection: "New connection", Disconnection: "Disconnection", Transfer: "Transfer" };
 
 function waiting(hours: number): string {
   if (hours < 1) return "Just now";

@@ -218,6 +218,44 @@ public class DisconnectionProcessTests
     }
 
     [Fact]
+    public async Task AnApplication_SaysWhyAndWho_AndIsNotCutBeforeTheDayAsked()
+    {
+        var c = await DisconnectionTests.SetUpAsync();
+        await using var _ = c.L;
+        var past = () => c.L.Disconnections.CreateForConsumerAsync(c.Ana.Id, new ConsumerOrderRequest(DisconnectionReason.ConsumerRequest, null, "Moving out", WantedOn: Today.AddDays(-1)), default);
+        await past.Should().ThrowAsync<RuleException>().WithMessage("*can't be in the past*");
+
+        var made = await c.L.Disconnections.CreateForConsumerAsync(c.Ana.Id,
+            new ConsumerOrderRequest(DisconnectionReason.ConsumerRequest, "Gate key next door", "Moving out", "Ben, her son", Today.AddDays(5)), default);
+        (made.Status, made.Reason, made.AppliedBy, made.WantedOn).Should().Be(("Pending", "Consumer's request: Moving out", "Ben, her son", Today.AddDays(5)));
+
+        (c.L.User.UserId, c.L.User.Name) = (Guid.Parse("aaaaaaaa-2222-2222-2222-222222222222"), "manager@example.com");
+        (await c.L.Disconnections.GetApplicationFormAsync(made.Id, default)).ApprovedBy.Should().BeNull();
+        await c.L.Disconnections.ApproveAsync(made.Id, default);
+        var form = await c.L.Disconnections.GetApplicationFormAsync(made.Id, default);
+        (form.OrderNumber, form.Reason, form.AppliedBy, form.WantedOn, form.ApprovedBy).Should()
+            .Be((made.OrderNumber, "Moving out", "Ben, her son", Today.AddDays(5), "manager@example.com"));
+        form.Balance.Should().Be(made.Balance);
+        form.MeterNo.Should().NotBeNullOrEmpty();
+        (await c.L.Disconnections.GetCrewSheetAsync(default)).Single().Reason.Should().Be("Consumer's request: Moving out, not before Dec 23, 2026");
+        var early = () => CutAsync(c, made.Id, 126m);
+        await early.Should().ThrowAsync<RuleException>().WithMessage("*until December 23, 2026*");
+
+        c.L.Time.Advance(TimeSpan.FromDays(5));
+        (await CutAsync(c, made.Id, 126m)).Status.Should().Be("Disconnected");
+    }
+
+    [Fact]
+    public async Task OnlyAConsumersRequest_HasAnApplicationForm()
+    {
+        var c = await DisconnectionTests.SetUpAsync();
+        await using var _ = c.L;
+        var order = await c.L.Disconnections.CreateForConsumerAsync(c.Ana.Id, new ConsumerOrderRequest(DisconnectionReason.Violation, "Bypass pipe"), default);
+        var act = () => c.L.Disconnections.GetApplicationFormAsync(order.Id, default);
+        await act.Should().ThrowAsync<RuleException>().WithMessage("*own request*");
+    }
+
+    [Fact]
     public async Task AnOrderForUnpaidBills_StillNeedsAnOverdueBill()
     {
         var c = await DisconnectionTests.SetUpAsync();
@@ -364,12 +402,23 @@ public class DisconnectionProcessTests
         var stops = Enumerable.Range(1, 14).Select(i => Stop(i, i < 9 ? "Route A" : "Route B", paid: i == 3)).Append(Stop(15, "Route B", overdue: null, reason: "Violation", notes: "Bypass pipe beside the meter")).ToList();
         var sheet = CrewSheetPdf.Render(stops, Today, options);
 
-        foreach (var pdf in new[] { notices, sheet }) Encoding.ASCII.GetString(pdf, 0, 5).Should().Be("%PDF-");
+        var application = DisconnectionApplicationPdf.Render(new ApplicationForm("WO-000016", Today, "Ana Reyes", "000001", "Purok 1, Poblacion", "0917 000 0000", "M-1", "Moving out",
+            Today.AddDays(5), "Ben Reyes, her son", 790.5m, "clerk@example.com", null), 150m, Today, options);
+        var blank = DisconnectionApplicationPdf.Render(null, 150m, Today, options);
+        // The longest text each field takes still fits on one page.
+        var longest = DisconnectionApplicationPdf.Render(new ApplicationForm("WO-000017", Today, new string('N', 60), "000002", string.Join(' ', Enumerable.Repeat("Barangay", 25)), "0917 000 0000", "M-2",
+            string.Join(' ', Enumerable.Repeat("reason", 21)), null, string.Join(' ', Enumerable.Repeat("name", 40)), 790.5m, "clerk@example.com", "manager@example.com"), 150m, Today, options);
+
+        foreach (var pdf in new[] { notices, sheet, application, blank }) Encoding.ASCII.GetString(pdf, 0, 5).Should().Be("%PDF-");
         if (Environment.GetEnvironmentVariable("WATERWORKS_PDF_DIR") is { } dir)
         {
             File.WriteAllBytes(Path.Combine(dir, "notice.pdf"), notices);
             File.WriteAllBytes(Path.Combine(dir, "crew.pdf"), sheet);
+            File.WriteAllBytes(Path.Combine(dir, "application.pdf"), application);
+            File.WriteAllBytes(Path.Combine(dir, "application-blank.pdf"), blank);
+            File.WriteAllBytes(Path.Combine(dir, "application-longest.pdf"), longest);
         }
+        foreach (var pdf in new[] { application, blank, longest }) System.Text.RegularExpressions.Regex.Count(Encoding.Latin1.GetString(pdf), @"/Type\s*/Page\b").Should().Be(1);
     }
 
     [Fact]

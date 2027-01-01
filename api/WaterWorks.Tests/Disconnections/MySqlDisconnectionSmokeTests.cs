@@ -22,7 +22,7 @@ public class MySqlDisconnectionSmokeTests
 
         var list = await l.Disconnections.GetCandidatesAsync(default);
         list.Should().ContainSingle().Which.AmountDue.Should().Be(378m);
-        var disputes = new WaterWorks.Core.Disputes.DisputeService(l.Uow, l.User, l.Time);
+        var disputes = new WaterWorks.Core.Disputes.DisputeService(l.Uow, l.User, l.Time, l.Adjustments);
         foreach (var term in new[] { "b-0000", c.Ana.AccountNo, c.Ana.Name.ToUpperInvariant(), "" })
             (await disputes.SearchBillsAsync(term, default)).Should().ContainSingle($"searched '{term}'").Which.Disputed.Should().BeFalse();
         var order = (await l.Disconnections.CreateOrdersAsync(new CreateOrdersRequest([c.Ana.Id], null), default)).Single();

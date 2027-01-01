@@ -55,9 +55,7 @@ public sealed class DiscountStep : IBillStep
             if (!d.CanStack && given > 0) continue;
 
             // Limited to the first cubic metres: only that part of the water charge can be discounted.
-            var eligibleWater = d.ConsumptionRule == DiscountConsumptionRule.FirstCubicMetersOnly && d.MaxConsumption is { } first
-                ? Math.Min(restWater, WaterChargeOfFirst(input, water, first))
-                : restWater;
+            var eligibleWater = Math.Min(restWater, EligibleWater(d, input, water));
             var left = d.AppliesTo == DiscountBase.WaterCharge ? eligibleWater : eligibleWater + restSurcharges;
             if (left <= 0) continue;
 
@@ -76,6 +74,18 @@ public sealed class DiscountStep : IBillStep
             if (!d.CanStack) break;
         }
         return taken;
+    }
+
+    /// <summary>The part of the water charge the discount's consumption rule allows. On a bill of several months each month is judged on its own.</summary>
+    private static decimal EligibleWater(DiscountInput d, BillInput input, decimal water)
+    {
+        if (d.MaxConsumption is not { } max || input.FlatAmount is not null) return water;
+        if (input.Parts is not { Count: > 1 } parts)
+            return d.ConsumptionRule == DiscountConsumptionRule.FirstCubicMetersOnly ? WaterChargeOfFirst(input, water, max) : water;
+        decimal Charge(decimal use) => input.Tiers.Count == 0 ? 0m : TariffCalculator.Compute(input.Method, input.Tiers, use).Total;
+        return d.ConsumptionRule == DiscountConsumptionRule.FirstCubicMetersOnly
+            ? parts.Sum(p => Charge(Math.Min(p.Consumption, max)))
+            : parts.Where(p => p.Consumption <= max).Sum(p => Charge(p.Consumption));
     }
 
     /// <summary>The water charge of the first <paramref name="cubicMeters"/> of the consumption: what the bill would charge for that much water alone.</summary>
@@ -108,9 +118,10 @@ public static class DiscountChoice
 /// <summary>What the discounts of a bill decide about its other charges, worked out once from the input so every step agrees.</summary>
 public static class ChargePlan
 {
-    /// <summary>The bill uses more water than this discount allows, so it isn't given at all.</summary>
+    /// <summary>The bill uses more water than this discount allows (every month of it does, when it covers several), so it isn't given at all.</summary>
     public static bool OverLimit(DiscountInput d, BillInput input) =>
-        d.ConsumptionRule == DiscountConsumptionRule.OnlyIfBillAtMost && d.MaxConsumption is { } max && input.Consumption > max;
+        d.ConsumptionRule == DiscountConsumptionRule.OnlyIfBillAtMost && d.MaxConsumption is { } max
+        && (input.Parts is { Count: > 1 } parts ? parts.All(p => p.Consumption > max) : input.Consumption > max);
 
     /// <summary>The discounts whose conditions are met on this bill (the consumption limit, and not stacking after another), in billing order.</summary>
     public static IReadOnlyList<DiscountInput> Given(BillInput input)

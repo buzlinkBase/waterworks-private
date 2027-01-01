@@ -61,7 +61,7 @@ public class DepositTests
         (await deposits.GetAsync(default)).TotalHeld.Should().Be(500);
 
         await l.Consumers.AddOpeningBalanceAsync(app.ConsumerId!.Value, new OpeningBalanceRequest(new DateOnly(2026, 12, 18), 320m, null), default);
-        await l.Closures.CloseAsync(app.ConsumerId.Value, new CloseAccountRequest("Moved away", null, null, false), default);
+        await l.Closures.CloseAsync(app.ConsumerId.Value, new CloseAccountRequest("Moved away", null, 0m, false), default);
 
         var after = await deposits.GetAsync(default);
         after.TotalHeld.Should().Be(0);

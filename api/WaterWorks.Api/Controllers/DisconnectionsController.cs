@@ -42,6 +42,20 @@ public class DisconnectionsController(IDisconnectionService disconnections, IBil
         return File(CrewSheetPdf.Render(stops, LocalClock.Today(TimeProvider.System), await OptionsAsync(token)), "application/pdf", "crew-sheet.pdf");
     }
 
+    /// <summary>A blank application for a consumer to complete by hand.</summary>
+    [HttpGet("application-form"), RequirePermission("waterworks:Disconnection:View")]
+    public Task<IActionResult> BlankApplication(CancellationToken token) => ApplicationAsync(null, token);
+
+    /// <summary>The application of an order the consumer asked for, to sign.</summary>
+    [HttpGet("orders/{id:guid}/application-form"), RequirePermission("waterworks:Disconnection:View")]
+    public async Task<IActionResult> Application(Guid id, CancellationToken token) => await ApplicationAsync(await disconnections.GetApplicationFormAsync(id, token), token);
+
+    private async Task<IActionResult> ApplicationAsync(ApplicationForm? form, CancellationToken token)
+    {
+        var rules = await disconnections.GetRulesAsync(token);
+        return File(DisconnectionApplicationPdf.Render(form, rules.ReconnectionFee, LocalClock.Today(TimeProvider.System), await OptionsAsync(token)), "application/pdf", "disconnection-application.pdf");
+    }
+
     private async Task<BillDocumentOptions> OptionsAsync(CancellationToken token)
     {
         var name = User.FindFirst("tenantName")?.Value;
@@ -63,9 +77,9 @@ public class DisconnectionsController(IDisconnectionService disconnections, IBil
     [HttpGet("candidates/export"), RequirePermission("waterworks:Disconnection:Request")]
     public async Task<IActionResult> ExportCandidates(CancellationToken token)
     {
-        var rows = (await disconnections.GetCandidatesAsync(token)).Select(c => (IReadOnlyList<object?>)[c.AccountNo, c.Name, c.Address, c.RouteName, c.OverdueBills, c.AmountDue, c.Balance, c.OldestDisconnectionDate, c.DaysPast]);
+        var rows = (await disconnections.GetCandidatesAsync(token)).Select(c => (IReadOnlyList<object?>)[c.AccountNo, c.Name, c.Address, c.RouteName, c.OverdueBills, c.AmountDue, c.Balance, c.OldestDisconnectionDate, c.DaysPast, c.BrokenPromise]);
         var title = $"Consumers for disconnection as of {LocalClock.Today(TimeProvider.System):yyyy-MM-dd}";
-        return File(ListWorkbook.Create("For disconnection", title, ["Account no.", "Consumer", "Address", "Route", "Overdue bills", "Overdue", "Total balance", "Disconnection date", "Days past"], rows),
+        return File(ListWorkbook.Create("For disconnection", title, ["Account no.", "Consumer", "Address", "Route", "Overdue bills", "Overdue", "Total balance", "Disconnection date", "Days past", "Broken promise"], rows),
             WaterWorks.Core.Exports.ExportFile.ContentType, "for-disconnection.xlsx");
     }
 

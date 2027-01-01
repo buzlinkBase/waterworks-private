@@ -23,6 +23,7 @@ public class DisconnectionOrderConfig : IEntityTypeConfiguration<DisconnectionOr
         // Two people carrying out the same step at once: the second finds it done, and nothing is charged twice.
         b.Property(x => x.OrderState).HasConversion<string>().HasMaxLength(16).IsConcurrencyToken();
         b.Property(x => x.ReasonKind).HasConversion<string>().HasMaxLength(24);
+        b.Property(x => x.AppliedBy).HasMaxLength(200);
         b.Property(x => x.UnreadableReason).HasMaxLength(200);
         b.Property(x => x.FinalUsage).HasPrecision(12, 3);
         b.Property(x => x.FinalCharge).HasPrecision(18, 2);

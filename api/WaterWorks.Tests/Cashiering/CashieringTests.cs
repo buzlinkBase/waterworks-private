@@ -83,6 +83,18 @@ public class CashieringTests
     // ── Receiving ──────────────────────────────────────────────────────────────────────────────────
 
     [Fact]
+    public async Task AnOpenItem_PointsToItsBill_AndAnOpeningBalanceToNone()
+    {
+        var c = await SetUpAsync();
+        await using var _ = c.L;
+        var bill = await c.L.Db.Bills.SingleAsync(b => b.ConsumerId == c.Ana.Id);
+
+        var due = await c.L.Cashiering.GetDueAsync(c.Ana.Id, default);
+
+        due.OpenItems.Select(i => i.BillId).Should().Equal(null, bill.Id);
+    }
+
+    [Fact]
     public async Task APayment_PaysTheOldestFirst_GetsAnOfficialReceiptNumber_AndCreditsTheLedger()
     {
         var c = await SetUpAsync();

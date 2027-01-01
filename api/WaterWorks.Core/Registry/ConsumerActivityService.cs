@@ -8,6 +8,7 @@ public sealed record ActivityPayment(Guid Id, DateOnly Date, string ReceiptNumbe
 public sealed record ActivityMemo(Guid Id, string? MemoNumber, string Kind, decimal Amount, string Reason, string Status, DateTime CreatedAt);
 public sealed record ActivityDiscount(Guid Id, string Name, string Status, DateOnly? ValidFrom, DateOnly? ValidTo);
 public sealed record ActivityApplication(Guid Id, string ApplicationNumber, string Status, DateTime CreatedAt);
+public sealed record ActivityTransfer(Guid Id, string TransferNumber, string Status, string? FromAddress, string? ToAddress, DateOnly? MovedOn, DateTime CreatedAt);
 public sealed record ActivityOrder(Guid Id, string OrderNumber, string Status, decimal AmountDue, DateTime CreatedAt);
 
 /// <summary>
@@ -16,7 +17,7 @@ public sealed record ActivityOrder(Guid Id, string OrderNumber, string Status, d
 /// </summary>
 public sealed record ConsumerActivity(
     IReadOnlyList<ActivityPayment>? Payments, IReadOnlyList<ActivityMemo>? Memos, IReadOnlyList<ActivityDiscount>? Discounts,
-    IReadOnlyList<ActivityApplication>? Applications, IReadOnlyList<ActivityOrder>? Orders);
+    IReadOnlyList<ActivityApplication>? Applications, IReadOnlyList<ActivityOrder>? Orders, IReadOnlyList<ActivityTransfer>? Transfers);
 
 public sealed record ActivityAccess(bool Payments, bool Memos, bool Discounts, bool Applications, bool Orders);
 
@@ -50,6 +51,10 @@ public sealed class ConsumerActivityService(IUnitOfWorkService uow) : IConsumerA
         var orders = access.Orders ? await db.DisconnectionOrders.AsNoTracking().Where(o => o.ConsumerId == consumerId)
             .OrderByDescending(o => o.CreatedAt).Take(Limit)
             .Select(o => new ActivityOrder(o.Id, o.OrderNumber, o.OrderState.ToString(), o.AmountDue, o.CreatedAt)).ToListAsync(token) : null;
-        return new ConsumerActivity(payments, memos, discounts, apps, orders);
+        // A transfer is a service application too, so it follows the same permission.
+        var transfers = access.Applications ? await db.ConnectionTransfers.AsNoTracking().Where(t => t.ConsumerId == consumerId)
+            .OrderByDescending(t => t.CreatedAt).Take(Limit)
+            .Select(t => new ActivityTransfer(t.Id, t.TransferNumber, t.TransferState.ToString(), t.FromAddress, t.ToAddress, t.MovedOn, t.CreatedAt)).ToListAsync(token) : null;
+        return new ConsumerActivity(payments, memos, discounts, apps, orders, transfers);
     }
 }

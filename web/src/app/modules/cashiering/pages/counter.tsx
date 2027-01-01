@@ -3,6 +3,7 @@ import { Alert, Card, Descriptions, Empty, Form, Input, InputNumber, List, Radio
 import dayjs from "dayjs";
 import { Button } from "@onepunch/ui/components/button/button";
 import { useHasPermission } from "@onepunch/core/hooks/use-has-permission";
+import { BillLink } from "@/app/modules/billing/components/bill-link";
 import { PageHeader } from "@/shared/components/page-header";
 import { useCurrency } from "@/shared/hooks/use-currency";
 import { formatDate, formatMoney } from "@/shared/utils/format";
@@ -133,7 +134,7 @@ function Payment({ consumerId, onPaid }: { consumerId: string; onPaid: (p: Payme
       <Table size="small" rowKey="ledgerEntryId" pagination={false} dataSource={due.openItems} locale={{ emptyText: "Nothing is due." }}
         columns={[
           { title: "Date", dataIndex: "date", render: formatDate },
-          { title: "Item", dataIndex: "description" },
+          { title: "Item", dataIndex: "description", render: (v: string, r) => (r.billId ? <BillLink billId={r.billId}>{v}</BillLink> : v) },
           { title: "Open", dataIndex: "open", align: "right", render: (v: number) => formatMoney(v, currency) },
           { title: "This payment", key: "pay", align: "right", render: (_, r) => { const s = preview.shares.find((x) => x.item.ledgerEntryId === r.ledgerEntryId); return s ? <Typography.Text type="success">{formatMoney(s.amount, currency)}</Typography.Text> : "—"; } },
         ]} />

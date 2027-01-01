@@ -1,10 +1,11 @@
 import { useState } from "react";
-import { Select } from "antd";
+import { Select, Typography } from "antd";
 import { useQueryClient } from "@tanstack/react-query";
 import { withCompany } from "@onepunch/core/auth/adopt-company-from-url";
 import { authStorage } from "@onepunch/core/auth/auth-storage";
 import { PermissionGate } from "@onepunch/ui/components/permission-gate/permission-gate";
 import { OfferAdd, WithAdd } from "@/shared/components/with-add";
+import type { ConsumerState } from "../models/consumer.model";
 import { CONSUMER_QUERY_KEY, useConsumers } from "../hooks/use-consumer-queries";
 
 interface Props {
@@ -16,21 +17,34 @@ interface Props {
   className?: string;
   /** Offers "Add new consumer" above the results, where a record is being entered. Filters leave it out. */
   addable?: boolean;
+  /** Accounts that can't be chosen here. */
+  excludeIds?: string[];
+  /** Only consumers in this state. */
+  state?: ConsumerState;
 }
 
-/** Finds a consumer by typing part of the name or account number. */
-export function ConsumerSelect({ value, onChange, initialLabel, disabled, className, addable }: Props) {
+/** Finds a consumer by name, account, address or meter. The address and meter tell apart two accounts under one name. */
+export function ConsumerSelect({ value, onChange, initialLabel, disabled, className, addable, excludeIds, state }: Props) {
   const queryClient = useQueryClient();
   const [search, setSearch] = useState("");
-  const { data, isFetching } = useConsumers({ search: search || undefined, page: 1, pageSize: 20 });
-  const options = (data?.items ?? []).map((c) => ({ value: c.id, label: `${c.accountNo} · ${c.name}` }));
+  const { data, isFetching } = useConsumers({ search: search || undefined, state, page: 1, pageSize: 20 });
+  const options: { value: string; label: string; detail?: string }[] = (data?.items ?? []).filter((c) => !excludeIds?.includes(c.id)).map((c) => ({
+    value: c.id, label: `${c.accountNo} · ${c.name}`,
+    detail: [c.address ?? `${c.barangayName}, ${c.zoneName}`, c.meterNo ? `Meter ${c.meterNo}` : "No meter", c.state !== "Active" && c.state].filter(Boolean).join(" · "),
+  }));
   if (value && initialLabel && !options.some((o) => o.value === value)) options.unshift({ value, label: initialLabel });
 
   const select = (
     <Select
       className={className} showSearch filterOption={false} allowClear disabled={disabled} loading={isFetching}
-      placeholder="Search a name or account number" value={value ?? undefined}
+      placeholder="Name, account, address or meter no." value={value ?? undefined}
       onSearch={setSearch} onChange={(v) => onChange?.(v ?? null)} options={options}
+      optionRender={({ data: option }) => (
+        <div className="min-w-0">
+          <div className="truncate">{option.label}</div>
+          {option.detail && <Typography.Text type="secondary" ellipsis className="text-xs!">{option.detail}</Typography.Text>}
+        </div>
+      )}
     />
   );
   if (!addable) return select;

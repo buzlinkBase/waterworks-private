@@ -17,11 +17,20 @@ export interface Notice {
 export interface FinalCharge { needsReading: boolean; meterNo: string | null; billedUpTo: number; lastReading: number; usage: number; lines: { description: string; amount: number }[]; amount: number; balanceAfter: number }
 export interface DisconnectBody { on: string | null; finalReading: number | null; unreadableReason: string | null }
 
-export interface Rules { minAmount: number; reconnectionFee: number; noticeDays: number; noDisconnectDays: string | null }
+export interface Rules { minAmount: number; reconnectionFee: number; noticeDays: number; noDisconnectDays: string | null; promiseDays: number }
 export interface Candidate {
   consumerId: string; accountNo: string; name: string; address: string | null; routeName: string; overdueBills: number; amountDue: number;
   oldestDisconnectionDate: string; daysPast: number; balance: number;
+  /** The last day they promised to pay by, when they did not. */
+  brokenPromise: string | null;
 }
+export type PromiseStatus = "Waiting" | "Kept" | "Broken" | "Cancelled";
+/** A consumer's word that they will pay by a day. Holds: it keeps them off the disconnection list now. */
+export interface PaymentPromise {
+  id: string; consumerId: string; accountNo: string; consumerName: string; promisedOn: string; amount: number; paid: number; status: PromiseStatus; holds: boolean;
+  note: string | null; recordedOn: string; recordedBy: string; cancelledAt: string | null; cancelledBy: string | null;
+}
+export interface PromiseBody { promisedOn: string; amount: number; note: string | null }
 export interface Order {
   id: string; orderNumber: string; consumerId: string; accountNo: string; consumerName: string; address: string | null; status: OrderStatus; reason: string;
   amountDue: number; overdueBills: number; notes: string | null; requestedBy: string; requestedAt: string; isMine: boolean; approval: ApprovalInfo | null;
@@ -32,6 +41,10 @@ export interface Order {
   overdueNow: number | null;
   unreadableReason: string | null; finalUsage: number; finalCharge: number; finalChargeDetail: string | null;
   reconnectionRequestedBy: string | null; reconnectionRequestedAt: string | null; visits: Visit[];
+  /** A consumer's request: who applied, and the first day the service may be cut. */
+  appliedBy: string | null; wantedOn: string | null;
 }
+/** An order for one consumer. Detail, appliedBy and wantedOn are for a consumer's request. */
+export interface ConsumerOrderBody { reason: DisconnectionReason; notes: string | null; detail: string | null; appliedBy: string | null; wantedOn: string | null }
 export type OrderPage = PagedResult<Order>;
 export interface OrderQuery { consumerId?: string; search?: string; status?: string; page: number; pageSize: number }

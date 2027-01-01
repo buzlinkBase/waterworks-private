@@ -23,9 +23,12 @@ public sealed record ApplicationDto(
     string? DecidedBy, DateTime? DecidedAt, string? DecisionReason,
     Guid? ConsumerId, string? AccountNo, Guid? MeterId, string? MeterNo, DateOnly? InstalledOn, decimal? InitialReading,
     decimal FeesTotal, decimal DepositTotal, decimal FeesOpen, bool FeesPaid, IReadOnlyList<ApplicationFeeDto> Fees,
-    FeeWaiverDto? FeeWaiver = null, WaterWorks.Core.Approvals.ApprovalInfo? Approval = null);
+    FeeWaiverDto? FeeWaiver = null, WaterWorks.Core.Approvals.ApprovalInfo? Approval = null,
+    Guid? ExistingConsumerId = null, string? ExistingAccountNo = null);
 
-public sealed record ApplyRequest(string? ApplicantName, string? Address, string? ContactNo, string? Email, Guid ClassificationId, Guid RouteId, string? RequestedMeterSize, string? Notes);
+public sealed record ApplyRequest(string? ApplicantName, string? Address, string? ContactNo, string? Email, Guid ClassificationId, Guid RouteId, string? RequestedMeterSize, string? Notes,
+    /// <summary>An account the applicant already has: the new one is linked to it at approval.</summary>
+    Guid? ExistingConsumerId = null);
 public sealed record InspectRequest(bool Passed, string? Notes, DateOnly? InspectedOn, decimal? Latitude, decimal? Longitude);
 public sealed record DecisionRequest(string? Reason);
 public sealed record InstallRequest(Guid MeterId, DateOnly? InstalledOn, decimal InitialReading);

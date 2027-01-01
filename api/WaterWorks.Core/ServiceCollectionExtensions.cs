@@ -54,6 +54,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IBillSettingsService, BillSettingsService>();
         services.AddScoped<IDiscountService, DiscountService>();
         services.AddScoped<IPenaltyService, PenaltyService>();
+        services.AddScoped<EarlyPayments.IEarlyPaymentService, EarlyPayments.EarlyPaymentService>();
         services.AddScoped<WaterWorks.Core.Charges.IChargesService, WaterWorks.Core.Charges.ChargesService>();
         services.AddScoped<WaterWorks.Core.Charges.IChargePresetService, WaterWorks.Core.Charges.ChargePresetService>();
         services.AddScoped<IAdjustmentService, AdjustmentService>();
@@ -63,6 +64,8 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IApprovalDelegationService, ApprovalDelegationService>();
         services.AddScoped<IApplicationService, ApplicationService>();
         services.AddScoped<IDisconnectionService, DisconnectionService>();
+        services.AddScoped<IPaymentPromiseService, PaymentPromiseService>();
+        services.AddScoped<Transfers.ITransferService, Transfers.TransferService>();
         services.AddScoped<WaterWorks.Core.Exports.IExportService, WaterWorks.Core.Exports.ExportService>();
         return services;
     }

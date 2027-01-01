@@ -32,6 +32,9 @@ public interface IDisconnectionService
     /// <summary>The approved orders in the order the crew walks: zone, route, reading order.</summary>
     Task<IReadOnlyList<CrewStop>> GetCrewSheetAsync(CancellationToken token);
 
+    /// <summary>The application form of an order the consumer asked for.</summary>
+    Task<ApplicationForm> GetApplicationFormAsync(Guid id, CancellationToken token);
+
     /// <summary>An order for one consumer, who need not owe anything when they asked for it or broke the rules.</summary>
     Task<OrderDto> CreateForConsumerAsync(Guid consumerId, ConsumerOrderRequest request, CancellationToken token);
     Task<FinalChargePreview> PreviewFinalChargeAsync(Guid id, DateOnly? on, decimal? reading, CancellationToken token);
@@ -53,6 +56,7 @@ public sealed class DisconnectionService(IUnitOfWorkService uow, INumberSeriesSe
     private readonly WaterWorksContext db = uow.Context;
 
     private const int MaxPageSize = 100;
+    private const string RequestReason = "Consumer's request";
     private static readonly DisconnectionStatus[] InProgress =
         [DisconnectionStatus.Pending, DisconnectionStatus.Approved, DisconnectionStatus.Disconnected, DisconnectionStatus.Reconnecting];
 
@@ -67,7 +71,7 @@ public sealed class DisconnectionService(IUnitOfWorkService uow, INumberSeriesSe
         decimal Read(string key) => decimal.TryParse(values.GetValueOrDefault(key), System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var v) ? Math.Max(0, v) : 0;
         var notice = int.TryParse(values.GetValueOrDefault(SettingKeys.DisconnectionNoticeDays), out var n) ? Math.Clamp(n, 0, 60) : 0;
         var noDays = string.IsNullOrWhiteSpace(values.GetValueOrDefault(SettingKeys.DisconnectionNoDays)) ? null : values[SettingKeys.DisconnectionNoDays];
-        return new DisconnectionRulesDto(Read(SettingKeys.DisconnectionMinAmount), Read(SettingKeys.ReconnectionFee), notice, noDays);
+        return new DisconnectionRulesDto(Read(SettingKeys.DisconnectionMinAmount), Read(SettingKeys.ReconnectionFee), notice, noDays, await PaymentPromiseService.ReadDaysAheadAsync(db, token));
     }
 
     public async Task<DisconnectionRulesDto> SaveRulesAsync(DisconnectionRulesDto request, CancellationToken token)
@@ -76,7 +80,9 @@ public sealed class DisconnectionService(IUnitOfWorkService uow, INumberSeriesSe
             if (value < 0 || decimal.Round(value, 2) != value) throw new RuleException($"{label} must be 0 or more, with at most two decimals.");
 
         if (request.NoticeDays is < 0 or > 60) throw new RuleException("The notice period must be between 0 and 60 days.");
+        if (request.PromiseDays is < 1 or > PaymentPromiseService.MostDaysAhead) throw new RuleException($"A promise to pay can be allowed 1 to {PaymentPromiseService.MostDaysAhead} days ahead.");
         var noDays = NormaliseNoDays(request.NoDisconnectDays);
+        await SetTextAsync(SettingKeys.DisconnectionPromiseDays, request.PromiseDays.ToString(System.Globalization.CultureInfo.InvariantCulture), "How many days ahead a promise to pay can be. The consumer is not listed for disconnection until the day promised has passed.", token);
         await SetTextAsync(SettingKeys.DisconnectionNoticeDays, request.NoticeDays.ToString(), "Days after a bill's disconnection date before a consumer may be listed for disconnection (the notice period).", token);
         await SetTextAsync(SettingKeys.DisconnectionNoDays, noDays ?? "", "Weekdays and dates on which service is not cut, comma separated (for example Sat, Sun, 2026-12-25).", token);
         await SetAsync(SettingKeys.DisconnectionMinAmount, request.MinAmount, "A consumer is listed for disconnection only when the overdue amount is at least this. 0 = any overdue amount.", token);
@@ -129,11 +135,13 @@ public sealed class DisconnectionService(IUnitOfWorkService uow, INumberSeriesSe
         var today = Today;
         var holdDisputed = (await Disputes.DisputeService.ReadRulesAsync(db, token)).HoldDisconnection;
 
-        // Posted bills past their disconnection date, of active consumers who are not already on an order.
+        // Posted bills past their disconnection date, of active consumers who are not already on an order and did not promise to pay by a day still to come.
+        var promised = db.PaymentPromises.Where(PaymentPromiseService.HoldsOn(today));
         var bills = await db.Bills.AsNoTracking()
             .Where(b => b.BillState != BillStatus.Draft && b.BillNumber != null && b.DisconnectionDate < today.AddDays(-rules.NoticeDays) && b.Consumer.ConsumerState == ConsumerStatus.Active)
             .Where(b => !holdDisputed || !db.BillDisputes.Any(d => d.BillId == b.Id && d.DisputeState == DisputeStatus.Open))
             .Where(b => !db.DisconnectionOrders.Any(o => o.ConsumerId == b.ConsumerId && InProgress.Contains(o.OrderState)))
+            .Where(b => !promised.Any(p => p.ConsumerId == b.ConsumerId))
             .Select(b => new { b.ConsumerId, BillNumber = b.BillNumber!, b.DisconnectionDate }).ToListAsync(token);
         if (bills.Count == 0) return [];
 
@@ -142,6 +150,10 @@ public sealed class DisconnectionService(IUnitOfWorkService uow, INumberSeriesSe
             .Select(l => new { l.ConsumerId, Row = new LedgerRow(l.Id, l.EntryDate, l.CreatedAt, l.Kind, l.Description, l.Reference, l.Debit, l.Credit, l.ReversesEntryId) }).ToListAsync(token);
         var dues = rows.GroupBy(r => r.ConsumerId).ToDictionary(g => g.Key, g => (Due: Receivables.Compute(g.Key, g.Select(r => r.Row).ToList()), Rows: g.ToDictionary(r => r.Row.Id, r => r.Row)));
         var consumers = await db.Consumers.AsNoTracking().Include(c => c.Route).Where(c => ids.Contains(c.Id)).ToDictionaryAsync(c => c.Id, token);
+
+        // The latest promise of each, when it was not kept.
+        var broken = (await PaymentPromiseService.ReadAsync(db, db.PaymentPromises.AsNoTracking().Where(p => ids.Contains(p.ConsumerId) && p.CancelledAt == null), today, token))
+            .GroupBy(p => p.ConsumerId).Select(g => g.First()).Where(p => p.Status == "Broken").ToDictionary(p => p.ConsumerId, p => p.PromisedOn);
 
         var result = new List<CandidateDto>();
         foreach (var group in bills.GroupBy(b => b.ConsumerId))
@@ -156,7 +168,8 @@ public sealed class DisconnectionService(IUnitOfWorkService uow, INumberSeriesSe
             var billsOpen = overdue.Select(i => i.Reference!).Distinct().ToList();
             var oldest = billsOpen.Min(n => byNumber[n]);
             var c = consumers[group.Key];
-            result.Add(new CandidateDto(c.Id, c.AccountNo, c.Name, c.Address, c.Route.Name, billsOpen.Count, amount, oldest, today.DayNumber - oldest.DayNumber, d.Due.Balance));
+            result.Add(new CandidateDto(c.Id, c.AccountNo, c.Name, c.Address, c.Route.Name, billsOpen.Count, amount, oldest, today.DayNumber - oldest.DayNumber, d.Due.Balance,
+                broken.TryGetValue(c.Id, out var day) ? day : null));
         }
         return result.OrderByDescending(c => c.DaysPast).ThenByDescending(c => c.AmountDue).ToList();
     }
@@ -167,6 +180,11 @@ public sealed class DisconnectionService(IUnitOfWorkService uow, INumberSeriesSe
         var wanted = (request.ConsumerIds ?? []).Distinct().ToList();
         if (wanted.Count == 0) throw new RuleException("Choose at least one consumer.");
         var notes = Text.Optional(request.Notes, "The note", 500);
+
+        var today = Today;
+        if (await db.PaymentPromises.AsNoTracking().Where(PaymentPromiseService.HoldsOn(today)).Where(p => wanted.Contains(p.ConsumerId)).OrderByDescending(p => p.PromisedOn)
+            .Select(p => new { p.Consumer.Name, p.PromisedOn }).FirstOrDefaultAsync(token) is { } held)
+            throw new RuleException($"{held.Name} promised to pay by {PaymentPromiseService.Day(held.PromisedOn)}. They can be listed for unpaid bills after that day, or once the promise is cancelled.");
 
         var candidates = (await GetCandidatesAsync(token)).ToDictionary(c => c.ConsumerId);
         var missing = wanted.Where(id => !candidates.ContainsKey(id)).ToList();
@@ -213,10 +231,15 @@ public sealed class DisconnectionService(IUnitOfWorkService uow, INumberSeriesSe
         await EnsureNoOrderAsync(consumerId, token);
         var violation = request.Reason == DisconnectionReason.Violation;
         var notes = violation ? Text.Required(request.Notes, "What the violation is", 500) : Text.Optional(request.Notes, "The note", 500);
+        var detail = violation ? null : Text.Optional(request.Detail, "The reason", 150);
+        var appliedBy = violation ? null : Text.Optional(request.AppliedBy, "Who applied", 200);
+        var wantedOn = violation ? null : request.WantedOn;
+        if (wantedOn < Today) throw new RuleException("The day the consumer wants the service cut can't be in the past.");
         var order = new DisconnectionOrder
         {
             Id = Guid.CreateVersion7(), OrderNumber = await numbers.NextAsync(NumberSeriesCodes.WorkOrder, token), ConsumerId = consumerId, Consumer = consumer,
-            ReasonKind = request.Reason, Reason = violation ? "Violation" : "Consumer's request", Notes = notes,
+            ReasonKind = request.Reason, Reason = violation ? "Violation" : detail is null ? RequestReason : $"{RequestReason}: {detail}", Notes = notes,
+            AppliedBy = appliedBy, WantedOn = wantedOn,
             RequestedByUserId = userId, RequestedBy = user.Name ?? "Unknown", CreatedAt = clock.GetUtcNow().UtcDateTime,
         };
         db.DisconnectionOrders.Add(order);
@@ -246,6 +269,9 @@ public sealed class DisconnectionService(IUnitOfWorkService uow, INumberSeriesSe
             .Select(l => new { l.ConsumerId, Row = new LedgerRow(l.Id, l.EntryDate, l.CreatedAt, l.Kind, l.Description, l.Reference, l.Debit, l.Credit, l.ReversesEntryId) }).ToListAsync(token)).ToLookup(l => l.ConsumerId, l => l.Row);
         var consumers = await db.Consumers.AsNoTracking().Include(c => c.Route).ThenInclude(r => r.Zone).Where(c => ids.Contains(c.Id)).ToListAsync(token);
 
+        var promises = (await db.PaymentPromises.AsNoTracking().Where(PaymentPromiseService.HoldsOn(today)).Where(p => ids.Contains(p.ConsumerId))
+            .Select(p => new { p.ConsumerId, p.PromisedOn }).ToListAsync(token)).ToLookup(p => p.ConsumerId, p => p.PromisedOn);
+
         var result = new List<NoticeDto>();
         foreach (var c in consumers.OrderBy(c => c.Route.Zone.Name).ThenBy(c => c.Route.Name).ThenBy(c => c.Sequence).ThenBy(c => c.AccountNo))
         {
@@ -258,6 +284,7 @@ public sealed class DisconnectionService(IUnitOfWorkService uow, INumberSeriesSe
 
             var cut = unpaid.Min(x => x.Bill.DisconnectionDate).AddDays(rules.NoticeDays + 1);
             if (cut < today) cut = today;
+            foreach (var day in promises[c.Id]) if (cut <= day) cut = day.AddDays(1);
             for (var i = 0; i < 366 && IsNoDisconnectDay(cut, rules.NoDisconnectDays); i++) cut = cut.AddDays(1);
             result.Add(new NoticeDto(c.Id, c.AccountNo, c.Name, c.Address, c.Route.Name,
                 unpaid.Select(x => new NoticeBill(x.Bill.BillNumber, new DateOnly(x.Bill.Year, x.Bill.Month, 1).ToString("MMMM yyyy", System.Globalization.CultureInfo.InvariantCulture), x.Bill.DueDate, x.Open)).ToList(),
@@ -277,9 +304,23 @@ public sealed class DisconnectionService(IUnitOfWorkService uow, INumberSeriesSe
             var charge = await FinalCharge.WorkOutAsync(db, c, Today, null, token);
             decimal? overdue = o.ReasonKind == DisconnectionReason.UnpaidBills ? await OverdueNowAsync(c.Id, token) : null;
             stops.Add(new CrewStop(o.OrderNumber, c.AccountNo, c.Name, c.Address, c.ContactNo, c.Route.Zone.Name, c.Route.Name, charge.Meter?.Meter.MeterNo,
-                charge.NeedsReading ? charge.LastReading : null, o.Reason, overdue, overdue <= 0, o.Notes));
+                charge.NeedsReading ? charge.LastReading : null, ApprovalSubjects.ReasonOf(o), overdue, overdue <= 0, o.Notes));
         }
         return stops;
+    }
+
+    public async Task<ApplicationForm> GetApplicationFormAsync(Guid id, CancellationToken token)
+    {
+        var o = await LoadAsync(id, false, token);
+        if (o.ReasonKind != DisconnectionReason.ConsumerRequest) throw new RuleException("Only a consumer's own request has an application form.");
+        // The meter that was cut, or the one in use now.
+        var meterNo = await db.MeterAssignments.AsNoTracking()
+            .Where(a => a.ConsumerId == o.ConsumerId && (o.MeterAssignmentId == null ? a.ToDate == null : a.Id == o.MeterAssignmentId))
+            .Select(a => a.Meter.MeterNo).FirstOrDefaultAsync(token);
+        var reason = o.Reason.StartsWith($"{RequestReason}: ", StringComparison.Ordinal) ? o.Reason[(RequestReason.Length + 2)..] : null;
+        var approved = o.OrderState is not (DisconnectionStatus.Pending or DisconnectionStatus.Rejected or DisconnectionStatus.Cancelled);
+        return new ApplicationForm(o.OrderNumber, LocalClock.DateOf(o.CreatedAt), o.Consumer.Name, o.Consumer.AccountNo, o.Consumer.Address, o.Consumer.ContactNo, meterNo,
+            reason, o.WantedOn, o.AppliedBy, await BalanceAsync(o.ConsumerId, token), o.RequestedBy, approved ? o.DecidedBy : null);
     }
 
     // ── Orders ─────────────────────────────────────────────────────────────────────────────────────
@@ -350,6 +391,8 @@ public sealed class DisconnectionService(IUnitOfWorkService uow, INumberSeriesSe
         if (unpaid && IsNoDisconnectDay(on, (await GetRulesAsync(token)).NoDisconnectDays))
             throw new RuleException($"Service is not cut on {on:dddd, MMMM d, yyyy}. It is on this location's no-disconnect list.");
 
+        if (on < o.WantedOn) throw new RuleException($"The consumer asked to keep the service until {o.WantedOn:MMMM d, yyyy}, so it can't be cut before then.");
+
         // Paid in the meantime: the service stays on. The order is cancelled by the crew's refusal, not by silence.
         if (unpaid && await OverdueNowAsync(o.ConsumerId, token) <= 0) throw new RuleException("This consumer has paid what was overdue. Cancel the order instead of cutting the service.");
 
@@ -387,14 +430,9 @@ public sealed class DisconnectionService(IUnitOfWorkService uow, INumberSeriesSe
             o.FinalChargeEntryId = entry.Id;
         }
 
-        foreach (var reading in charge.Covered)
-        {
-            reading.ReadingState = ReadingStatus.Rejected;
-            reading.RejectionReason = request.FinalReading is null ? $"Not billed before disconnection {o.OrderNumber}. Counted in the next bill." : $"Charged at disconnection {o.OrderNumber}.";
-            reading.ReviewedBy = user.UserId; reading.ReviewedAt = clock.GetUtcNow().UtcDateTime;
-        }
-        var drafts = await db.Bills.Include(b => b.Lines).Where(b => b.ConsumerId == consumer.Id && b.BillState == BillStatus.Draft && b.ReadingId != null).ToListAsync(token);
-        foreach (var draft in drafts) { db.BillLines.RemoveRange(draft.Lines); db.Bills.Remove(draft); }
+        await charge.TakeBackCoveredAsync(db, consumer.Id,
+            request.FinalReading is null ? $"Not billed before disconnection {o.OrderNumber}. Counted in the next bill." : $"Charged at disconnection {o.OrderNumber}.",
+            user.UserId, clock.GetUtcNow().UtcDateTime, token);
     }
 
     public async Task<FinalChargePreview> PreviewFinalChargeAsync(Guid id, DateOnly? on, decimal? reading, CancellationToken token)
@@ -576,6 +614,7 @@ public sealed class DisconnectionService(IUnitOfWorkService uow, INumberSeriesSe
             o.DisconnectedOn, o.DisconnectedBy, o.FinalReading, o.ReconnectionFee, o.ReconnectedOn, o.ReconnectedBy, balances.GetValueOrDefault(o.ConsumerId), infos.GetValueOrDefault(o.Id),
             o.ReasonKind.ToString(), o.Consumer.ConsumerState.ToString(), overdue.TryGetValue(o.Id, out var late) ? late : null,
             o.UnreadableReason, o.FinalUsage, o.FinalCharge, o.FinalChargeDetail, o.ReconnectionRequestedBy, o.ReconnectionRequestedAt,
-            o.Visits.OrderBy(v => v.VisitedOn).ThenBy(v => v.CreatedAt).Select(v => new VisitDto(v.Id, v.VisitedOn, v.Result.ToString(), v.Note, v.RecordedBy)).ToList())).ToList();
+            o.Visits.OrderBy(v => v.VisitedOn).ThenBy(v => v.CreatedAt).Select(v => new VisitDto(v.Id, v.VisitedOn, v.Result.ToString(), v.Note, v.RecordedBy)).ToList(),
+            o.AppliedBy, o.WantedOn)).ToList();
     }
 }

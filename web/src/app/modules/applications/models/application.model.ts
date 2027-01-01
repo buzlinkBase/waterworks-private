@@ -21,10 +21,12 @@ export interface Application {
   decidedBy: string | null; decidedAt: string | null; decisionReason: string | null;
   consumerId: string | null; accountNo: string | null; meterId: string | null; meterNo: string | null; installedOn: string | null; initialReading: number | null;
   feesTotal: number; depositTotal: number; feesOpen: number; feesPaid: boolean; fees: ApplicationFee[]; feeWaiver: FeeWaiver | null;
+  /** An account the applicant already has; the new one is linked to it at approval. */
+  existingConsumerId: string | null; existingAccountNo: string | null;
 }
 export type ApplicationPage = PagedResult<Application>;
 export interface ApplicationQuery { search?: string; status?: string; page: number; pageSize: number }
-export interface ApplyRequest { applicantName: string; address: string | null; contactNo: string | null; email: string | null; classificationId: string; routeId: string; requestedMeterSize: string | null; notes: string | null }
+export interface ApplyRequest { applicantName: string; address: string | null; contactNo: string | null; email: string | null; classificationId: string; routeId: string; requestedMeterSize: string | null; notes: string | null; existingConsumerId: string | null }
 export interface InspectRequest { passed: boolean; notes: string; inspectedOn: string | null; latitude: number | null; longitude: number | null }
 export interface FeeWaiverRequest { feeIds: string[]; reason: string }
 export interface InstallRequest { meterId: string; installedOn: string | null; initialReading: number }

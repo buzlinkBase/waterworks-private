@@ -139,8 +139,11 @@ public sealed class CashieringService(
     {
         var consumer = await db.Consumers.AsNoTracking().FirstOrDefaultAsync(c => c.Id == consumerId, token) ?? throw new NotFoundException("The consumer");
         var due = await receivables.GetDueAsync(consumerId, token);
+        var references = due.OpenItems.Where(i => i.Reference is not null).Select(i => i.Reference!).Distinct().ToList();
+        var bills = (await db.Bills.AsNoTracking().Where(b => b.ConsumerId == consumerId && b.BillNumber != null && references.Contains(b.BillNumber))
+            .Select(b => new { b.Id, b.BillNumber }).ToListAsync(token)).ToLookup(b => b.BillNumber!, b => (Guid?)b.Id);
         return new DueDto(consumer.Id, consumer.AccountNo, consumer.Name, consumer.Address, consumer.ConsumerState.ToString(), due.Balance, due.AdvanceCredit,
-            due.OpenItems.Select(i => new OpenItemDto(i.LedgerEntryId, i.Date, i.Description, i.Reference, i.Charged, i.Open)).ToList());
+            due.OpenItems.Select(i => new OpenItemDto(i.LedgerEntryId, i.Date, i.Description, i.Reference, i.Charged, i.Open, i.Reference is null ? null : bills[i.Reference].FirstOrDefault())).ToList());
     }
 
     public async Task<PaymentDto> ReceiveAsync(ReceivePaymentRequest request, CancellationToken token, bool canBackdate = true)

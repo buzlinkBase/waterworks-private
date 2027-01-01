@@ -28,8 +28,8 @@ public class MySqlMeterStockTests
             {
                 var meter = await l.Meters.SaveAsync(null, new MeterRequest(no, null, null, null), default);
                 await l.Meters.AssignAsync(consumer.Id, new AssignMeterRequest(meter.Id, day, 0), default);
-                if (consumer == ben) await l.Closures.CloseAsync(ben.Id, new CloseAccountRequest("Moved away", null, 5m, false), default);
-                else await l.Meters.UnassignAsync((await l.Consumers.GetAsync(consumer.Id, false, default)).Meters.Single().AssignmentId, new UnassignMeterRequest(day, 5), default);
+                if (consumer == ben) await l.Closures.CloseAsync(ben.Id, new CloseAccountRequest("Moved away", null, 0m, false), default);
+                else await l.Meters.UnassignAsync((await l.Consumers.GetAsync(consumer.Id, false, default)).Meters.Single().AssignmentId, new UnassignMeterRequest(day, 0), default);
             }
             await l.Db.Consumers.Where(c => c.Id == cora.Id).ExecuteUpdateAsync(s => s.SetProperty(c => c.ConsumerState, ConsumerStatus.Closed));
             await l.Db.Meters.ExecuteUpdateAsync(s => s.SetProperty(m => m.MeterState, MeterStatus.Removed));

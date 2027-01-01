@@ -14,7 +14,11 @@ export interface Session {
 }
 
 export interface ConsumerHit { id: string; accountNo: string; name: string; address: string | null; state: string; meterNo: string | null; balance: number }
-export interface OpenItem { ledgerEntryId: string; date: string; description: string; reference: string | null; charged: number; open: number }
+export interface OpenItem {
+  ledgerEntryId: string; date: string; description: string; reference: string | null; charged: number; open: number;
+  /** The bill it came from; null for anything else, such as an opening balance. */
+  billId: string | null;
+}
 export interface Due {
   consumerId: string; accountNo: string; name: string; address: string | null; state: string; balance: number; advanceCredit: number; openItems: OpenItem[];
 }

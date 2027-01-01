@@ -37,6 +37,7 @@ public static class SeedDefaults
         (NumberSeriesCodes.DebitMemo, "Debit memo", "DM-", 6),
         (NumberSeriesCodes.ServiceApplication, "Service application", "SA-", 6),
         (NumberSeriesCodes.WorkOrder, "Work order", "WO-", 6),
+        (NumberSeriesCodes.Transfer, "Connection transfer", "TR-", 6),
     ];
 
     public static readonly IReadOnlyList<(string Code, string Name, bool IsCash, bool IsBiller)> PaymentChannels =
@@ -80,10 +81,24 @@ public static class SettingKeys
     public const string AgingBuckets = "aging.buckets";
     public const string BillNotice = "bill.notice";
     public const string DisconnectionNoticeDays = "disconnection.notice-days";
+    public const string DisconnectionPromiseDays = "disconnection.promise-days";
     public const string DisconnectionNoDays = "disconnection.no-disconnect-days";
     public const string OwnerAdminOverride = "approvals.owner-admin-override";
     public const string ApprovalReminderHours = "approvals.reminder-hours";
     public const string ChargePresetsSeeded = "charges.presets-seeded";
+    public const string TransferInspection = "transfers.inspection";
+    public const string TransferApproval = "transfers.approval";
+    public const string TransferUnpaid = "transfers.unpaid-balance";
+    public const string TransferAllowException = "transfers.allow-exception";
+    public const string TransferPayFirst = "transfers.pay-charges-first";
+    public const string TransferRelocationFee = "transfers.relocation-fee";
+    public const string TransferFee = "transfers.transfer-fee";
+    public const string TransferAllowDisconnected = "transfers.allow-disconnected";
+    public const string TransferChargeUsage = "transfers.charge-usage-at-move";
+    public const string TransferDocuments = "transfers.documents";
+    public const string TransferDocumentsRequired = "transfers.documents-required";
+    public const string CatchUp = "billing.catch-up";
+    public const string CatchUpPricing = "billing.catch-up-pricing";
     public const string LabelPenalty = "labels.penalty";
     public const string LabelDiscount = "labels.discount";
     public const string LabelSurcharge = "labels.surcharge";

@@ -18,7 +18,21 @@ public static class ApprovalSubjects
         ApprovalType.Connection, a.Id, $"{a.ApplicationNumber} · {a.ApplicantName}", a.Address ?? "New connection", a.Fees.Sum(f => f.Amount), a.RequestedByUserId, a.RequestedBy, a.CreatedAt);
 
     public static ApprovalSubject From(DisconnectionOrder o) => new(
-        ApprovalType.Disconnection, o.Id, $"{o.OrderNumber} · {o.Consumer.Name}", o.Reason, o.AmountDue, o.RequestedByUserId, o.RequestedBy, o.CreatedAt);
+        ApprovalType.Disconnection, o.Id, $"{o.OrderNumber} · {o.Consumer.Name}", ReasonOf(o), o.AmountDue, o.RequestedByUserId, o.RequestedBy, o.CreatedAt);
+
+    public static ApprovalSubject From(ConnectionTransfer t) => new(
+        ApprovalType.Transfer, t.Id, $"{t.TransferNumber} · {t.Consumer.Name}", DetailOf(t), t.Charges.Sum(c => c.Amount), t.RequestedByUserId, t.RequestedBy, t.CreatedAt);
+
+    /// <summary>Where to, and the exception the approver is asked to allow.</summary>
+    private static string DetailOf(ConnectionTransfer t)
+    {
+        var place = t.Kind == TransferKind.Relocation ? "Within the same property" : $"To {t.ToAddress}, {t.ToRoute.Name}";
+        return t.UnpaidException is { } why ? string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{place}. Asks to move with {t.OwedWhenRequested:N2} unpaid: {why}") : place;
+    }
+
+    /// <summary>The reason, with the first day the service may be cut when the consumer chose one.</summary>
+    public static string ReasonOf(DisconnectionOrder o) =>
+        o.WantedOn is { } day ? string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{o.Reason}, not before {day:MMM d, yyyy}") : o.Reason;
 
     /// <summary>Everything waiting for a decision in this location.</summary>
     public static async Task<List<ApprovalSubject>> PendingAsync(WaterWorksContext db, CancellationToken token)
@@ -31,6 +45,8 @@ public static class ApprovalSubjects
             .Where(a => a.ApplicationState == ApplicationStatus.Inspected).ToListAsync(token);
         var orders = await db.DisconnectionOrders.AsNoTracking().Include(o => o.Consumer)
             .Where(o => o.OrderState == DisconnectionStatus.Pending).ToListAsync(token);
-        return [.. memos.Select(From), .. discounts.Select(From), .. connections.Select(From), .. orders.Select(From)];
+        var transfers = await db.ConnectionTransfers.AsNoTracking().Include(t => t.Consumer).Include(t => t.ToRoute).Include(t => t.Charges)
+            .Where(t => t.TransferState == TransferStatus.ForApproval).ToListAsync(token);
+        return [.. memos.Select(From), .. discounts.Select(From), .. connections.Select(From), .. orders.Select(From), .. transfers.Select(From)];
     }
 }

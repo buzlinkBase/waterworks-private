@@ -58,6 +58,20 @@ public class DocumentTests
         full.Length.Should().BeGreaterThan(first.Length, "more lines, more content");
     }
 
+    [Theory]
+    [InlineData(100, 100, 0, 0, 0, 478)]  // owes from before
+    [InlineData(0, 0, 0, 0, 0, 378)]
+    [InlineData(-50, 0, 50, 50, 0, 328)]  // the advance pays part of the bill
+    [InlineData(-378, 0, 378, 378, 0, 0)]
+    [InlineData(-622, 0, 622, 378, 244, 0)] // and the rest waits for the next one
+    public void AStatement_ShowsTheAdvance_WhatTheBillUsedAndWhatIsLeft(int previous, int unpaid, int before, int applied, int left, int toPay)
+    {
+        var bill = Bill(previousBalance: previous);
+
+        (bill.UnpaidBefore, bill.AdvanceBefore, bill.AdvanceApplied, bill.AdvanceLeft, bill.AmountToPay).Should().Be((unpaid, before, applied, left, toPay));
+        foreach (var options in new[] { Options, Options with { Footer = null } }) Encoding.ASCII.GetString(BillPdf.Render([bill], options), 0, 5).Should().Be("%PDF-");
+    }
+
     [Fact]
     public async Task TheStatementNotice_IsSaved_Trimmed_AndKeptApartFromHeaderAndFooter()
     {
@@ -93,7 +107,8 @@ public class DocumentTests
         var bills = workbook.Worksheet("Bills");
         bills.Cell(1, 1).GetString().Should().Contain("December 2026").And.Contain("Zone 1");
         (bills.Cell(4, 2).GetString(), bills.Cell(4, 3).GetString(), bills.Cell(4, 9).GetDouble()).Should().Be(("000001", "Ana", 378d));
-        bills.Cell(5, 13).GetString().Should().Be("No use");
+        bills.Cell(5, 14).GetString().Should().Be("No use");
+        (bills.Cell(3, 12).GetString(), bills.Cell(6, 12).FormulaA1).Should().Be(("Advance left", "SUM(L4:L5)"));
         bills.Cell(6, 9).FormulaA1.Should().Be("SUM(I4:I5)");
         var exceptions = workbook.Worksheet("Exceptions");
         (exceptions.Cell(2, 2).GetString(), exceptions.Cell(2, 4).GetString()).Should().Be(("Cora", "NoReading"));

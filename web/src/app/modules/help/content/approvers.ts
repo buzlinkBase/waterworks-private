@@ -15,7 +15,7 @@ export const APPROVER_ARTICLES: HelpArticle[] = [
     audience: "approver",
     chapter: "Approving",
     summary: "Find what is waiting on you, decide it, and follow multi-step approvals.",
-    purpose: ["Credit and debit memos, discount enrollments, new connections and disconnections only take effect once approved."],
+    purpose: ["Credit and debit memos, discount enrollments, new connections, disconnections and connection transfers only take effect once approved."],
     permission: [...APPROVE_PERMISSIONS, "waterworks:Location Settings:View"],
     paths: ["/approvals"],
     sections: [

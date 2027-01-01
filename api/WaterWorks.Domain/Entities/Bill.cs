@@ -30,6 +30,9 @@ public enum BillLineKind
 
     /// <summary>A charge set for one consumer (an installment, a promissory note). It is a charge of this bill.</summary>
     ConsumerCharge = 5,
+
+    /// <summary>An incentive for an earlier bill that was paid early. The amount is negative.</summary>
+    EarlyPayment = 6,
 }
 
 /// <summary>How wide a bill run reaches.</summary>
@@ -133,6 +136,23 @@ public class Bill : BaseEntity, IDisableSoftDelete
     public DateTime? ReleasedAt { get; set; }
 
     public virtual ICollection<BillLine> Lines { get; set; } = [];
+
+    /// <summary>Earlier months this bill also charges, because they were never billed. Empty for the usual bill.</summary>
+    public virtual ICollection<BillCoveredMonth> CoveredMonths { get; set; } = [];
+}
+
+/// <summary>An earlier month a bill caught up on. While that bill is posted, the month is not billed again.</summary>
+public class BillCoveredMonth : BaseEntity, IDisableSoftDelete
+{
+    public Guid BillId { get; set; }
+    public virtual Bill Bill { get; set; } = null!;
+    public Guid ConsumerId { get; set; }
+    public Guid BillingPeriodId { get; set; }
+    public virtual BillingPeriod BillingPeriod { get; set; } = null!;
+
+    /// <summary>That month's own reading. Null when the meter was not read: its water is then a share of the later reading.</summary>
+    public Guid? ReadingId { get; set; }
+    public decimal Usage { get; set; }
 }
 
 /// <summary>One line of a bill: what was charged, for how much, at what rate. Together they explain the total.</summary>
@@ -147,7 +167,7 @@ public class BillLine : BaseEntity, IDisableSoftDelete
     public decimal Rate { get; set; }
     public decimal Amount { get; set; }
 
-    /// <summary>For a penalty: the ledger entry (the earlier bill) it is charged on.</summary>
+    /// <summary>For a penalty or an early payment incentive: the ledger entry (the earlier bill) it is for.</summary>
     public Guid? SourceLedgerEntryId { get; set; }
 
     /// <summary>For a penalty: the penalty type that charged it. Once-only and the cap are counted per type.</summary>

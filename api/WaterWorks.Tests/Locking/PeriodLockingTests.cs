@@ -85,7 +85,7 @@ public class PeriodLockingTests
         await using var _ = c.L;
         // December is the current month: lock it and pay today.
         var december = await c.L.Periods.CreateAsync(2026, 12, default);
-        await c.L.Periods.SetLockedAsync(december.Id, true, default);
+        await c.L.Periods.SetLockedAsync(december.Id, true, default, "Test");
 
         var paid = await c.L.Cashiering.ReceiveAsync(await PayOnAsync(c, null), default, canBackdate: false);
 
