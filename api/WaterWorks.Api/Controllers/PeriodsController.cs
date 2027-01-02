@@ -22,6 +22,14 @@ public class PeriodsController(IPeriodService periods) : ControllerBase
     [HttpPost, RequirePermission("waterworks:Billing Schedule:Create")]
     public async Task<ActionResult<PeriodDetail>> Create(PeriodRequest request, CancellationToken token) => Ok(await periods.CreateAsync(request.Year, request.Month, token, request.CopySchedules));
 
+    /// <summary>Only a month nothing was recorded in.</summary>
+    [HttpDelete("{id:guid}"), RequirePermission("waterworks:Billing Schedule:Delete")]
+    public async Task<IActionResult> Delete(Guid id, CancellationToken token)
+    {
+        await periods.DeleteAsync(id, token);
+        return NoContent();
+    }
+
     [HttpPut("{id:guid}/schedules"), RequirePermission("waterworks:Billing Schedule:Edit")]
     public async Task<ActionResult<ScheduleDto>> SaveSchedule(Guid id, ScheduleRequest request, CancellationToken token) => Ok(await periods.SaveScheduleAsync(id, request, token));
 

@@ -13,6 +13,11 @@ function usePeriodMutation<TVars, TResult>(run: (vars: TVars) => Promise<TResult
 }
 
 export const useCreatePeriod = () => usePeriodMutation((body: CreatePeriodRequest) => periodApi.create(body));
+/** Other screens list the months too (readings, production, billing), so everything is read again. */
+export const useRemovePeriod = () => {
+  const queryClient = useQueryClient();
+  return useMutation({ mutationFn: (id: string) => periodApi.remove(id), onSuccess: () => queryClient.invalidateQueries({ queryKey: ["waterworks"] }) });
+};
 export const useSaveSchedule = (periodId: string) => usePeriodMutation((body: ScheduleRequest) => periodApi.saveSchedule(periodId, body));
 export const useCopyForward = (periodId: string) => usePeriodMutation(() => periodApi.copyForward(periodId));
 export const useLockPeriod = (periodId: string) => usePeriodMutation((body: LockRequest) => periodApi.lock(periodId, body));

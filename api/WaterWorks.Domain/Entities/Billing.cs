@@ -1,10 +1,14 @@
+using BuzlinkRepository;
 using Onepunch.AuditEngine;
 
 namespace WaterWorks.Domain.Entities;
 
-/// <summary>A billing month. Locked once its bills are posted: after that, changes are adjustments.</summary>
+/// <summary>
+/// A billing month. Locked once its bills are posted: after that, changes are adjustments. Removing an
+/// unused one is a real delete, so the same month can be added again.
+/// </summary>
 [Audited]
-public class BillingPeriod : BaseEntity
+public class BillingPeriod : BaseEntity, IDisableSoftDelete
 {
     public int Year { get; set; }
     public int Month { get; set; }
@@ -32,10 +36,10 @@ public class BillingPeriod : BaseEntity
 
 /// <summary>
 /// When one zone is read, billed, due and cut for one period, and who reads it. The calendar is per zone
-/// because zones are read on different days.
+/// because zones are read on different days. It goes for good with its period.
 /// </summary>
 [Audited]
-public class ReadingSchedule : BaseEntity
+public class ReadingSchedule : BaseEntity, IDisableSoftDelete
 {
     public Guid BillingPeriodId { get; set; }
     public virtual BillingPeriod BillingPeriod { get; set; } = null!;

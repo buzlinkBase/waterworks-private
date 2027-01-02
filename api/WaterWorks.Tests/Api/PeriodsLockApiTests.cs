@@ -31,5 +31,10 @@ public class PeriodsLockApiTests : IClassFixture<ApiFactory>
 
         var viewer = _factory.ClientFor(tenant, "waterworks:Billing Schedule:View");
         (await viewer.PostAsJsonAsync($"/api/v1/periods/{id}/unlock", new { reason = "x" })).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        (await manager.DeleteAsync($"/api/v1/periods/{id}")).StatusCode.Should().Be(HttpStatusCode.Forbidden, "removing needs its own permission");
+        var remover = _factory.ClientFor(tenant, "waterworks:Billing Schedule:Delete");
+        (await remover.DeleteAsync($"/api/v1/periods/{id}")).IsSuccessStatusCode.Should().BeTrue();
+        (await manager.GetAsync($"/api/v1/periods/{id}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
 }

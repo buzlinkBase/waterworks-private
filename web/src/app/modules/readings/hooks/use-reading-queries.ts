@@ -10,11 +10,24 @@ export const useReadingRoutes = () => useQuery({ queryKey: [...READING_QUERY_KEY
 export const useSheet = (periodId?: string, routeId?: string) =>
   useQuery({ queryKey: [...READING_QUERY_KEY, "sheet", periodId, routeId], queryFn: () => readingApi.sheet(periodId!, routeId!), enabled: !!periodId && !!routeId });
 
+/** Consumers on any route. The last answer stays on screen while the next one loads. */
+export const useFindToRead = (periodId: string | undefined, search: string) =>
+  useQuery({ queryKey: [...READING_QUERY_KEY, "find", periodId, search], queryFn: () => readingApi.find(periodId!, search), enabled: !!periodId && !!search, placeholderData: keepPreviousData });
+
 export const useReadings = (query: ReadingQuery) =>
   useQuery({ queryKey: [...READING_QUERY_KEY, "list", query], queryFn: () => readingApi.search(query), placeholderData: keepPreviousData });
 
-/** The sheet keeps its own row state while someone types, so saving does not refetch it row by row. */
-export const useCapture = (periodId: string) => useMutation({ mutationFn: (entries: CaptureEntry[]) => readingApi.capture(periodId, entries) });
+/**
+ * The sheet keeps its own row state while someone types, so saving does not refetch it row by row. Every loaded sheet and
+ * search is only marked old: the next one opened is loaded again, with what was saved elsewhere.
+ */
+export function useCapture(periodId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (entries: CaptureEntry[]) => readingApi.capture(periodId, entries),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: READING_QUERY_KEY, refetchType: "none" }),
+  });
+}
 
 export function useReview() {
   const queryClient = useQueryClient();

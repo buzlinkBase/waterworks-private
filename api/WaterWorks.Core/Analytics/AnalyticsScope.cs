@@ -100,7 +100,7 @@ public static class BillFates
     {
         var all = ledger.ToList();
         // A payment reversed later never really paid, so both sides go before looking at any date.
-        var reversed = all.Where(l => l.ReversesEntryId is not null).Select(l => l.ReversesEntryId!.Value).ToHashSet();
+        var reversed = LedgerReversals.Undone(all);
         var standing = all.Where(l => l.ReversesEntryId is null && !reversed.Contains(l.Id)).ToList();
         var credits = standing.Where(l => l.Credit > 0).OrderBy(l => l.EntryDate).ToList();
         var (next, credited, day, charged) = (0, 0m, DateOnly.MinValue, 0m);

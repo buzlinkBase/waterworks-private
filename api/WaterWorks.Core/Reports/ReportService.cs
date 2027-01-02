@@ -351,6 +351,8 @@ public sealed partial class ReportService(IUnitOfWorkService uow, TimeProvider c
         var billIds = (await db.Bills.AsNoTracking().Where(b => b.ConsumerId == id && b.BillNumber != null).Select(b => new { b.Id, Number = b.BillNumber! }).ToListAsync(token)).ToLookup(b => b.Number, b => b.Id);
         var paymentIds = (await db.Payments.AsNoTracking().Where(p => p.ConsumerId == id).Select(p => new { p.Id, p.LedgerEntryId }).ToListAsync(token)).ToLookup(p => p.LedgerEntryId, p => p.Id);
 
+        var reverses = entries.ToDictionary(e => e.Id, e => e.ReversesEntryId);
+
         var rows = new List<IReadOnlyList<object?>>();
         var links = new List<IReadOnlyDictionary<int, ReportLink>>();
         var before = entries.Where(e => e.EntryDate < from).ToList();
@@ -364,8 +366,9 @@ public sealed partial class ReportService(IUnitOfWorkService uow, TimeProvider c
         {
             balance += e.Debit - e.Credit;
             rows.Add([e.EntryDate, e.Kind.ToString(), e.Description, e.Reference ?? "", e.Debit, e.Credit, balance]);
-            // A payment and its reversal open the receipt; a bill, and the penalty or incentive on it, open the bill.
-            var payment = paymentIds[e.Id].Concat(e.ReversesEntryId is { } undone ? paymentIds[undone] : []).ToList();
+            // A payment, its reversal and the undoing of that open the receipt; a bill, and the penalty or incentive on it, open the bill.
+            var payment = paymentIds[e.Id].ToList();
+            for (var undone = e.ReversesEntryId; payment.Count == 0 && undone is { } target; undone = reverses.GetValueOrDefault(target)) payment = paymentIds[target].ToList();
             var bill = e.Reference is { } number ? billIds[number].ToList() : [];
             links.Add(Opens((3, payment.Count > 0 ? ToReceipt(payment[0]) : bill.Count > 0 ? ToBill(bill[0]) : null)));
         }
@@ -423,7 +426,7 @@ public sealed partial class ReportService(IUnitOfWorkService uow, TimeProvider c
             .OrderBy(l => l.Bill.BillDate).ThenBy(l => l.Bill.BillNumber).ThenBy(l => l.SortOrder)
             .Select(l => new { l.BillId, l.Bill.ConsumerId, l.Bill.BillDate, l.Bill.BillNumber, l.Bill.AccountNo, l.Bill.ConsumerName, l.Bill.Classification, l.Description, l.Amount }).ToListAsync(token);
         var credits = await db.LedgerEntries.AsNoTracking()
-            .Where(l => l.Kind == LedgerEntryKind.EarlyPayment && l.EntryDate >= from && l.EntryDate <= to && !db.LedgerEntries.Any(r => r.ReversesEntryId == l.Id))
+            .Where(l => l.Kind == LedgerEntryKind.EarlyPayment && l.EntryDate >= from && l.EntryDate <= to).NotReversed(db)
             .Select(l => new { l.ConsumerId, l.EntryDate, l.Consumer.AccountNo, l.Consumer.Name, Classification = l.Consumer.Classification.Name, l.Description, l.Credit }).ToListAsync(token);
         var given = credits.Select(c => (On: c.EntryDate, Links: Opens((2, ToConsumer(c.ConsumerId)), (3, ToConsumer(c.ConsumerId))), Row: (IReadOnlyList<object?>)[c.EntryDate, "Credited when paid", c.AccountNo, c.Name, c.Classification, c.Description, c.Credit]))
             .Concat(lines.Select(l => (On: l.BillDate, Links: Opens((1, ToBill(l.BillId)), (2, ToConsumer(l.ConsumerId)), (3, ToConsumer(l.ConsumerId))), Row: (IReadOnlyList<object?>)[l.BillDate, $"Taken off bill {l.BillNumber}", l.AccountNo, l.ConsumerName, l.Classification, l.Description, -l.Amount])))

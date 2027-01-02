@@ -18,5 +18,6 @@ export const cashieringApi = {
   receive: (body: ReceiveRequest) => httpClient.postUnwrapped<Payment>(`${ENDPOINT}/payments`, body),
   payments: (params: PaymentQuery) => httpClient.getUnwrapped<PaymentPage>(`${ENDPOINT}/payments`, { params }),
   reverse: (id: string, reason: string) => httpClient.postUnwrapped<Payment>(`${ENDPOINT}/payments/${id}/reverse`, { reason }),
+  undoReversal: (id: string, reason: string) => httpClient.postUnwrapped<Payment>(`${ENDPOINT}/payments/${id}/undo-reversal`, { reason }),
   collections: (from: string, to: string) => httpClient.getUnwrapped<CollectionReport>(`${ENDPOINT}/collections`, { params: { from, to } }),
 };

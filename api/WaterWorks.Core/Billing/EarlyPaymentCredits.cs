@@ -6,14 +6,14 @@ namespace WaterWorks.Core.Billing;
 
 /// <summary>
 /// The early payment incentives given on the ledger: credited with the payment that settles a bill in time, and taken
-/// back when that payment is reversed. The caller saves the entries together with the payment or the reversal.
+/// back when that payment is reversed, and given back when that reversal is undone. The caller saves the entries together with the payment or the reversal.
 /// </summary>
 public static class EarlyPaymentCredits
 {
     /// <summary>The incentive credits of a ledger that still stand.</summary>
     public static IEnumerable<LedgerRow> Given(IReadOnlyList<LedgerRow> ledger)
     {
-        var reversed = ledger.Where(l => l.ReversesEntryId is not null).Select(l => l.ReversesEntryId!.Value).ToHashSet();
+        var reversed = LedgerReversals.Undone(ledger);
         return ledger.Where(l => l.Kind == LedgerEntryKind.EarlyPayment && !reversed.Contains(l.Id));
     }
 
@@ -62,5 +62,48 @@ public static class EarlyPaymentCredits
             });
         }
         return undone;
+    }
+
+    /// <summary>
+    /// The entries that give back the credits a reversal took, now that the reversal is undone. A credit returns when its
+    /// bill is settled by the credit's day again, and the bill earned no other incentive since.
+    /// </summary>
+    public static async Task<List<LedgerEntry>> RestoredByAsync(WaterWorksContext db, LedgerEntry undo, CancellationToken token)
+    {
+        var rows = await db.LedgerEntries.AsNoTracking().Where(l => l.ConsumerId == undo.ConsumerId)
+            .Select(l => new LedgerRow(l.Id, l.EntryDate, l.CreatedAt, l.Kind, l.Description, l.Reference, l.Debit, l.Credit, l.ReversesEntryId)).ToListAsync(token);
+        var reversed = LedgerReversals.Undone(rows);
+        var credits = rows.Where(r => r.Kind == LedgerEntryKind.EarlyPayment).OrderBy(c => c.EntryDate).ThenBy(c => c.CreatedAt).ThenBy(c => c.Id).ToList();
+        if (!credits.Any(c => reversed.Contains(c.Id))) return [];
+
+        // Credited already, or taken off a later bill instead.
+        var rewarded = credits.Where(c => !reversed.Contains(c.Id)).Select(c => c.Reference).ToHashSet();
+        var onBills = (await db.BillLines.AsNoTracking()
+            .Where(l => l.Kind == BillLineKind.EarlyPayment && l.SourceLedgerEntryId != null && l.Bill.ConsumerId == undo.ConsumerId && l.Bill.BillState != BillStatus.Draft)
+            .Select(l => l.SourceLedgerEntryId!.Value).ToListAsync(token)).ToHashSet();
+
+        static LedgerRow RowOf(LedgerEntry e) => new(e.Id, e.EntryDate, DateTime.MaxValue, e.Kind, e.Description, e.Reference, e.Debit, e.Credit, e.ReversesEntryId);
+        var kept = rows.Where(r => r.Kind != LedgerEntryKind.EarlyPayment).Append(RowOf(undo)).ToList();
+        var restored = new List<LedgerEntry>();
+        foreach (var credit in credits)
+        {
+            if (!reversed.Contains(credit.Id)) { kept.Add(credit); continue; }
+            var bill = rows.Where(r => r.Reference == credit.Reference && r.Kind is (LedgerEntryKind.Bill or LedgerEntryKind.Penalty)).ToList();
+            if (rewarded.Contains(credit.Reference) || bill.Count == 0 || bill.Any(e => onBills.Contains(e.Id))) continue;
+            var settled = EarlyPaymentBook.Settlements(kept);
+            if (!bill.All(e => settled.TryGetValue(e.Id, out var s) && s.On <= credit.EntryDate)) continue;
+
+            var taken = rows.Where(r => r.ReversesEntryId == credit.Id && !reversed.Contains(r.Id)).Single();
+            var entry = new LedgerEntry
+            {
+                Id = Guid.CreateVersion7(), ConsumerId = undo.ConsumerId, EntryDate = undo.EntryDate, Kind = LedgerEntryKind.Reversal, Credit = credit.Credit,
+                Description = $"{credit.Description} given back: the reversal was undone", Reference = credit.Reference, ReversesEntryId = taken.Id,
+            };
+            restored.Add(entry);
+            rewarded.Add(credit.Reference);
+            kept.Add(credit);
+            kept.Add(RowOf(entry));
+        }
+        return restored;
     }
 }

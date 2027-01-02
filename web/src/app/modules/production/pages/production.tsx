@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { Alert, App, Button, Card, Select, Tag } from "antd";
-import { DeleteOutlined, EditOutlined, PlusOutlined } from "@ant-design/icons";
+import { DeleteOutlined, EditOutlined, FileTextOutlined, PlusOutlined } from "@ant-design/icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
 import { useWatch, type Control } from "react-hook-form";
 import { z } from "zod";
 import httpClient from "@onepunch/core/http/http-client";
@@ -10,6 +11,7 @@ import { FitTable } from "@onepunch/ui/components/fit-table/fit-table";
 import { IconAction } from "@onepunch/ui/components/icon-action/icon-action";
 import { PermissionGate } from "@onepunch/ui/components/permission-gate/permission-gate";
 import { API_PREFIX, buildApiUrl } from "@/core/http/api-url.util";
+import { REPORTS_VIEW } from "@/app/modules/analytics/constants/areas.const";
 import { useReadingPeriods } from "@/app/modules/readings/hooks/use-reading-queries";
 import { useZones } from "@/app/modules/structure/hooks/use-structure-queries";
 import { ActiveTag } from "@/shared/components/active-tag";
@@ -117,6 +119,7 @@ function SourcesCard() {
 /** What each source and zone meter measured in a billing month. The water balance report compares it with the bills. */
 export default function ProductionPage() {
   const client = useQueryClient();
+  const navigate = useNavigate();
   const { modal } = App.useApp();
   const canRecord = useHasPermission("waterworks:Reading:Capture");
   const { data: periods } = useReadingPeriods();
@@ -141,7 +144,12 @@ export default function ProductionPage() {
 
   return (
     <>
-      <PageHeader title="Water produced" subtitle="What went into the network each billing month, for the water balance report." />
+      <PageHeader title="Water produced" subtitle="What went into the network each billing month, for the water balance report."
+        actions={
+          <PermissionGate permission={REPORTS_VIEW}>
+            <Button icon={<FileTextOutlined />} disabled={!periodId} onClick={() => void navigate({ to: "/reports/$key", params: { key: "water-balance" }, search: { periodId } as never })}>Water balance report</Button>
+          </PermissionGate>
+        } />
       <Card>
         <label className="mb-4 flex w-52 flex-col gap-1">Billing period
           <Select placeholder="Choose the month" value={periodId} onChange={setPeriodId} options={(periods ?? []).map((p) => ({ value: p.id, label: p.name }))} />

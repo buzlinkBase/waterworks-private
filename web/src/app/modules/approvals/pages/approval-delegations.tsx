@@ -31,7 +31,7 @@ export default function ApprovalDelegationsPage() {
             { title: "Now", key: "n", render: (_, d) => (d.active ? <Tag color="green">Active</Tag> : "—") },
             {
               title: "", key: "a", render: (_, d) => d.canRemove && (
-                <ConfirmAction verb="Remove" subject="delegation" onConfirm={() => remove.mutate(d.id)}><IconAction title="Remove" icon={<DeleteOutlined />} danger write /></ConfirmAction>
+                <ConfirmAction verb="Remove" subject="delegation" onConfirm={() => remove.mutate(d.id)}><span><IconAction title="Remove" icon={<DeleteOutlined />} danger write /></span></ConfirmAction>
               ),
             },
           ]} />

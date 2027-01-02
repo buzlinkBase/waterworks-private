@@ -27,6 +27,10 @@ public class MySqlEarlyPaymentTests
         (payment.EarlyPaymentCredit, payment.BalanceAfter).Should().Be((7.56m, -7.56m));
         await l.Cashiering.ReverseAsync(payment.Id, new ReversePaymentRequest("Bounced"), default);
         (await l.Cashiering.GetDueAsync(s.Ana.Id, default)).Balance.Should().Be(378m);
+        var restored = await l.Cashiering.UndoReversalAsync(payment.Id, new UndoReversalRequest("Wrong receipt"), default);
+        (restored.EarlyPaymentCredit, restored.BalanceAfter).Should().Be((7.56m, -7.56m));
+        await l.Cashiering.ReverseAsync(payment.Id, new ReversePaymentRequest("Bounced after all"), default);
+        (await l.Cashiering.GetDueAsync(s.Ana.Id, default)).Balance.Should().Be(378m);
 
         await l.Billers.CommitAsync(BillerPaymentTests.File(BillerPaymentTests.Row(2, s.Ana.AccountNo, "378")), default);
         (await l.Db.LedgerEntries.CountAsync(e => e.Kind == LedgerEntryKind.EarlyPayment)).Should().Be(2, "one was taken back, one stands");

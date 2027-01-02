@@ -45,6 +45,8 @@ public sealed record PaymentDto(
 
 public sealed record ReversePaymentRequest(string? Reason);
 
+public sealed record UndoReversalRequest(string? Reason);
+
 public sealed record PaymentQuery(
     DateOnly? From = null, DateOnly? To = null, Guid? SessionId = null, Guid? ChannelId = null, string? Search = null,
     PaymentStatus? State = null, int Page = 1, int PageSize = 25);

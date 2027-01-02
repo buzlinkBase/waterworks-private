@@ -69,7 +69,7 @@ export function PresetSection() {
                 <PermissionGate permission={EDIT}>
                   <IconAction title="Edit" icon={<EditOutlined />} write onClick={() => setEditing({ kind: r.kind, draft: { id: r.id, title: r.title, description: r.description, sortOrder: r.sortOrder }, values: r.values })} />
                   <ConfirmAction verb="Remove" subject="preset" name={r.title} consequence="Charges already made from it are not affected." onConfirm={() => void removePreset(r)}>
-                    <IconAction title="Remove" icon={<DeleteOutlined />} danger write />
+                    <span><IconAction title="Remove" icon={<DeleteOutlined />} danger write /></span>
                   </ConfirmAction>
                 </PermissionGate>
               </RowActions>

@@ -8,6 +8,7 @@ export const periodApi = {
   list: () => httpClient.getUnwrapped<PeriodListItem[]>(ENDPOINT),
   get: (id: string) => httpClient.getUnwrapped<PeriodDetail>(`${ENDPOINT}/${id}`),
   create: (body: CreatePeriodRequest) => httpClient.postUnwrapped<PeriodDetail>(ENDPOINT, body),
+  remove: (id: string) => httpClient.delete(`${ENDPOINT}/${id}`),
   saveSchedule: (id: string, body: ScheduleRequest) => httpClient.putUnwrapped<Schedule>(`${ENDPOINT}/${id}/schedules`, body),
   copyForward: (id: string) => httpClient.postUnwrapped<CopyForwardResult>(`${ENDPOINT}/${id}/schedules/copy-forward`),
   unbilled: (id: string) => httpClient.getUnwrapped<UnbilledResult>(`${ENDPOINT}/${id}/unbilled`),

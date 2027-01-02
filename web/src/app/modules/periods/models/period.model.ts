@@ -1,4 +1,5 @@
-export interface PeriodListItem { id: string; year: number; month: number; name: string; isLocked: boolean; scheduledZones: number; activeZones: number }
+/** `canRemove`: open, and nothing was recorded in it yet. */
+export interface PeriodListItem { id: string; year: number; month: number; name: string; isLocked: boolean; scheduledZones: number; activeZones: number; canRemove: boolean }
 
 export interface Schedule {
   id: string; zoneId: string; readerName: string | null;

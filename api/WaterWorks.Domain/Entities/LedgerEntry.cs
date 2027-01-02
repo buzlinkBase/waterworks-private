@@ -37,7 +37,7 @@ public class LedgerEntry : BaseEntity
     /// <summary>What the consumer paid or was credited.</summary>
     public decimal Credit { get; set; }
 
-    /// <summary>When this entry undoes another (a reversed payment), the entry it undoes. Both then drop out of what is owed and what was paid.</summary>
+    /// <summary>When this entry undoes another (a reversed payment), the entry it undoes. Both then drop out of what is owed and what was paid. Reversing a reversal makes the first entry count again.</summary>
     public Guid? ReversesEntryId { get; set; }
 
     /// <summary>The import that loaded it, when it came from one.</summary>

@@ -9,7 +9,12 @@ export interface SheetRow {
   previousReading: number | null; averageConsumption: number | null;
   readingId: string | null; currentReading: number | null; consumption: number | null; state: ReadingState; flags: ReadingFlag[];
   remarks: string | null; unreadReason: string | null; rejectionReason: string | null;
+  /** Barangay, zone and route; only on rows a search found. */
+  routeName: string | null;
 }
+
+/** What a search found on any route. `more`: others matched too and were left out. */
+export interface ReadingFind { period: ReadingSheet["period"]; rows: SheetRow[]; more: boolean }
 
 export interface ReadingSheet { period: { id: string; name: string; isLocked: boolean }; routeId: string; routeName: string; rows: SheetRow[] }
 

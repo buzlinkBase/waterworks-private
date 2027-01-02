@@ -70,6 +70,41 @@ public class PeriodLockingTests
         (await c.L.BillRuns.ReleaseAsync(run.Id, default)).Released.Should().Be(1);
     }
 
+    // ── Removing ──
+
+    [Fact]
+    public async Task AnUnusedMonth_CanBeRemovedWithItsDates_AndAddedAgain()
+    {
+        var c = await SetUpAsync();
+        await using var _ = c.L;
+        var december = await c.L.Periods.CreateAsync(2026, 12, default, copySchedules: true);
+        december.Zones.Should().Contain(z => z.Schedule != null);
+        (await c.L.Periods.ListAsync(default)).Single(p => p.Id == december.Id).CanRemove.Should().BeTrue();
+
+        await c.L.Periods.DeleteAsync(december.Id, default);
+
+        (await c.L.Db.BillingPeriods.IgnoreQueryFilters().AnyAsync(p => p.Id == december.Id)).Should().BeFalse("it is really deleted");
+        (await c.L.Db.ReadingSchedules.IgnoreQueryFilters().AnyAsync(s => s.BillingPeriodId == december.Id)).Should().BeFalse();
+        (await c.L.Periods.CreateAsync(2026, 12, default, copySchedules: true)).Name.Should().Be("December 2026");
+    }
+
+    [Fact]
+    public async Task AMonthInUse_OrLocked_CannotBeRemoved()
+    {
+        var c = await SetUpAsync();
+        await using var _ = c.L;
+        var november = await NovemberAsync(c.L);
+        (await c.L.Periods.ListAsync(default)).Single(p => p.Id == november).CanRemove.Should().BeFalse();
+        var used = () => c.L.Periods.DeleteAsync(november, default);
+        await used.Should().ThrowAsync<RuleException>().WithMessage("November 2026 is in use*");
+
+        var december = await c.L.Periods.CreateAsync(2026, 12, default);
+        await c.L.Periods.SetLockedAsync(december.Id, true, default, "Test");
+        (await c.L.Periods.ListAsync(default)).Single(p => p.Id == december.Id).CanRemove.Should().BeFalse();
+        var locked = () => c.L.Periods.DeleteAsync(december.Id, default);
+        await locked.Should().ThrowAsync<RuleException>().WithMessage("December 2026 is locked*");
+    }
+
     // ── Payments ───────────────────────────────────────────────────────────────────────────────────
 
     private static async Task<ReceivePaymentRequest> PayOnAsync(DisconnectionTests.Ctx c, DateOnly? date, decimal amount = 10m)

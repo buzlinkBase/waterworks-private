@@ -190,7 +190,7 @@ export const BILLING_ARTICLES: HelpArticle[] = [
         heading: "Reading entry",
         steps: [
           { text: "Pick the period and a route.", link: { label: "Reading entry", to: "/readings/entry" } },
-          { text: "Type each meter's current reading and press Enter: it saves and moves to the next meter. Warnings show as you type." },
+          { text: "Type each meter's current reading and press Enter: it saves and moves to the next meter. Warnings show as you type. To jump to one consumer on any route, search by account, name or meter number and press Enter." },
         ],
       },
       {
@@ -503,10 +503,19 @@ export const BILLING_ARTICLES: HelpArticle[] = [
     title: "Read the analytics",
     audience: "billing",
     chapter: "Follow-up",
-    summary: "Charts of billing, collections, debts, classifications, water, service, corrections and approvals, and the records behind each figure.",
+    summary: "The dashboard's charts, and charts of billing, collections, debts, classifications, water, service, corrections and approvals, and the records behind each figure.",
     permission: "waterworks:Water Reports:View",
-    paths: ["/analytics"],
+    paths: ["/analytics", "/dashboard"],
     sections: [
+      {
+        heading: "What the dashboard shows",
+        steps: [
+          { text: "At the top: collected today and this month, overdue debts and active consumers.", link: { label: "Dashboard", to: "/dashboard" } },
+          { text: "Charts of the last 12 months: billed and collected, water billed, and collected by channel. Owed by age and consumers by status show today." },
+          { text: "Below them: meters read this month by zone, work waiting for someone, and the latest payments." },
+          { text: "Click a bar to open what it is made of on its Analytics page, or a consumer count to open its list." },
+        ],
+      },
       {
         heading: "What each page shows",
         steps: [

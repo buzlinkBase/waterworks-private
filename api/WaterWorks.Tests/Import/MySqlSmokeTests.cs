@@ -78,6 +78,7 @@ public class MySqlSmokeTests
         december.Consumption.Should().Be(50m);
         december.Flags.Should().Equal("HighConsumption"); // average 10, 50 is far above
         (await l.Readings.GetSheetAsync(months[3], route.Id, default)).Rows.Single().AverageConsumption.Should().Be(10m);
+        (await l.Readings.FindAsync(months[3], "0", default)).Rows.Should().NotBeEmpty();
         (await l.Periods.ListAsync(default)).Should().HaveCount(4);
     }
 

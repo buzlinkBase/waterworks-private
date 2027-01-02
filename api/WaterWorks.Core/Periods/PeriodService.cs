@@ -22,6 +22,9 @@ public interface IPeriodService
     /// <param name="reason">Reopening needs one, and so does locking while consumers have no bill.</param>
     Task<PeriodDetail> SetLockedAsync(Guid periodId, bool locked, CancellationToken token, string? reason = null, bool carryUnbilled = true);
 
+    /// <summary>Removes an open month nothing was recorded in, with its zones' dates.</summary>
+    Task DeleteAsync(Guid periodId, CancellationToken token);
+
     /// <summary>Who has no bill for the month, and why.</summary>
     Task<UnbilledResult> GetUnbilledAsync(Guid periodId, CancellationToken token);
 }
@@ -35,7 +38,27 @@ public sealed class PeriodService(IUnitOfWorkService uow, TimeProvider clock, IC
         var activeZones = await db.Zones.CountAsync(z => z.IsActive, token);
         var counts = await db.ReadingSchedules.GroupBy(s => s.BillingPeriodId).Select(g => new { g.Key, N = g.Count() }).ToDictionaryAsync(x => x.Key, x => x.N, token);
         var periods = await db.BillingPeriods.AsNoTracking().OrderByDescending(p => p.Year).ThenByDescending(p => p.Month).ToListAsync(token);
-        return periods.Select(p => new PeriodListItem(p.Id, p.Year, p.Month, p.Name, p.IsLocked, counts.GetValueOrDefault(p.Id), activeZones)).ToList();
+        var unused = (await Unused().Select(p => p.Id).ToListAsync(token)).ToHashSet();
+        return periods.Select(p => new PeriodListItem(p.Id, p.Year, p.Month, p.Name, p.IsLocked, counts.GetValueOrDefault(p.Id), activeZones, !p.IsLocked && unused.Contains(p.Id))).ToList();
+    }
+
+    /// <summary>Months nothing was recorded in. Zone dates don't count: they are only a plan.</summary>
+    private IQueryable<BillingPeriod> Unused() => db.BillingPeriods.Where(p =>
+        !db.Readings.Any(r => r.BillingPeriodId == p.Id)
+        && !db.BillRuns.Any(r => r.BillingPeriodId == p.Id)
+        && !db.Bills.Any(b => b.BillingPeriodId == p.Id)
+        && !db.BillCoveredMonths.Any(m => m.BillingPeriodId == p.Id)
+        && !db.ProductionLogs.Any(l => l.BillingPeriodId == p.Id));
+
+    public async Task DeleteAsync(Guid periodId, CancellationToken token)
+    {
+        var period = await db.BillingPeriods.Include(p => p.Schedules).FirstOrDefaultAsync(p => p.Id == periodId, token) ?? throw new NotFoundException("The billing period");
+        if (period.IsLocked) throw new RuleException($"{period.Name} is locked, so it can't be removed.");
+        if (!await Unused().AnyAsync(p => p.Id == periodId, token))
+            throw new RuleException($"{period.Name} is in use, so it can't be removed. It already has readings, bills or water production.");
+        db.ReadingSchedules.RemoveRange(period.Schedules.ToList());
+        db.BillingPeriods.Remove(period);
+        await uow.CommitChangesAsync("", token);
     }
 
     public async Task<PeriodDetail> GetAsync(Guid id, CancellationToken token)

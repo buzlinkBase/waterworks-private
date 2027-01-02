@@ -60,6 +60,8 @@ public class ProductionTests
         }
 
         await Service(l).RecordAsync(period.Id, well.Id, Volume(10m), default);
+        var remove = () => l.Periods.DeleteAsync(period.Id, default);
+        await remove.Should().ThrowAsync<RuleException>().WithMessage("*in use*", "water production was recorded in it");
         l.Db.BillingPeriods.Single().IsLocked = true;
         await l.Db.SaveChangesAsync();
         var record = () => Service(l).RecordAsync(period.Id, well.Id, Volume(11m), default);
