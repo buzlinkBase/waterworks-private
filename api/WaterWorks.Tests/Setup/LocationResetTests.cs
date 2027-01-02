@@ -1,5 +1,8 @@
 using System.Net;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using WaterWorks.Core.Setup;
 using WaterWorks.Domain.Entities;
@@ -20,6 +23,39 @@ public class LocationResetTests(ApiFactory factory) : IClassFixture<ApiFactory>
         var tenant = Guid.NewGuid();
         (await factory.ClientFor(tenant, "waterworks:Location Settings:View").PostAsync("/api/v1/development/purge-and-reseed", null)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
         (await factory.ClientFor(tenant, "waterworks:Location Settings:Edit").PostAsync("/api/v1/development/purge-and-reseed", null)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    [Theory]
+    [InlineData("true", true), InlineData("false", false), InlineData(null, false)]
+    public async Task OnAServer_ItIsThereOnlyWhileTheSettingIsOn(string? setting, bool on)
+    {
+        var reset = new FakeReset();
+        await using var server = factory.WithWebHostBuilder(b =>
+        {
+            b.UseEnvironment("Production");
+            if (setting is not null) b.UseSetting("Development:AllowPurge", setting);
+            b.ConfigureTestServices(s => s.AddScoped<ILocationResetService>(_ => reset));
+        });
+        HttpClient For(string permission)
+        {
+            var client = server.CreateClient();
+            client.DefaultRequestHeaders.Add("X-Test-User", Guid.NewGuid().ToString());
+            client.DefaultRequestHeaders.Add("X-Test-Tenant", Guid.NewGuid().ToString());
+            client.DefaultRequestHeaders.Add("X-Test-Permissions", permission);
+            return client;
+        }
+
+        var editor = For("waterworks:Location Settings:Edit");
+        (await editor.GetStringAsync("/api/v1/development")).Should().Contain($"\"purgeEnabled\":{(on ? "true" : "false")}");
+        (await editor.PostAsync("/api/v1/development/purge-and-reseed", null)).StatusCode.Should().Be(on ? HttpStatusCode.OK : HttpStatusCode.NotFound);
+        (await For("waterworks:Location Settings:View").PostAsync("/api/v1/development/purge-and-reseed", null)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        reset.Calls.Should().Be(on ? 1 : 0);
+    }
+
+    private sealed class FakeReset : ILocationResetService
+    {
+        public int Calls;
+        public Task<LocationResetResult> PurgeAndReseedAsync(CancellationToken token) { Calls++; return Task.FromResult(new LocationResetResult(0, LocationStatus.NotStarted)); }
     }
 
     [Fact]

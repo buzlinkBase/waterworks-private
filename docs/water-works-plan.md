@@ -385,9 +385,9 @@ Still needing a decision or a provider: notifications, payment gateway, mobile r
 - The setup (`SeedDefaults` version 7) gives a location with no rate set **Starting water rates**: whole location, whole usage, from January 1 of last year. Residential and Government: 100.00 up to 10 m³, then 16.67 / 21.09 / 45.00 a m³ (to 20, to 30, above), the tariff of the earlier system. Commercial and Industrial: twice that.
 - They are an **example**: the location puts its approved tariff in before the first bill. Any rate set of its own, even one turned off, stops the seeding.
 
-## Purge and reseed (development only) — as built
+## Purge and reseed — as built
 
-- Settings → Development → **Purge and reseed** (vite dev server only) calls `POST api/v1/development/purge-and-reseed`, which answers 404 unless the API runs as Development. Needs Location Settings:Edit.
+- Settings → Development → **Purge and reseed** calls `POST api/v1/development/purge-and-reseed`. Needs Location Settings:Edit. On when the API runs as Development; on a server only while `Development__AllowPurge=true` is in its `.env`. Off, the API answers 404 and the page hides the section (it asks `GET api/v1/development`).
 - `LocationResetService` deletes every row of the **current location** (soft-deleted ones too), tells Admin its consumers are gone, and runs the setup, in one transaction. The audit trail and other locations are kept.
 
 ## Statement remarks — as built

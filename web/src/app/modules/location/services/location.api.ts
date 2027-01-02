@@ -3,6 +3,7 @@ import { API_PREFIX, buildApiUrl } from "@/core/http/api-url.util";
 import type { LocationStatus } from "../models/location-status.model";
 
 const ENDPOINT = buildApiUrl(API_PREFIX.waterworks ?? "", "location");
+const DEVELOPMENT = buildApiUrl(API_PREFIX.waterworks ?? "", "development");
 
 export const locationApi = {
   /** Whether this location has been set up for Water Works. */
@@ -15,8 +16,13 @@ export const locationApi = {
     return httpClient.postUnwrapped<LocationStatus>(`${ENDPOINT}/setup`);
   },
 
-  /** Deletes all the location has and sets it up again. Answers only when the API runs as Development. */
+  /** Whether this server allows the purge. */
+  getTools(): Promise<{ purgeEnabled: boolean }> {
+    return httpClient.getUnwrapped(DEVELOPMENT);
+  },
+
+  /** Deletes all the location has and sets it up again. Refused unless the server allows it. */
   purgeAndReseed(): Promise<{ deleted: number; status: LocationStatus }> {
-    return httpClient.postUnwrapped(`${buildApiUrl(API_PREFIX.waterworks ?? "", "development")}/purge-and-reseed`);
+    return httpClient.postUnwrapped(`${DEVELOPMENT}/purge-and-reseed`);
   },
 };

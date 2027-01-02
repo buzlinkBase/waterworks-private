@@ -15,7 +15,7 @@ public sealed record LocationResetResult(int Deleted, LocationStatus Status);
 
 public interface ILocationResetService
 {
-    /// <summary>Deletes everything the current location has in Water Works and sets it up again as a new one. Development only: the API refuses it elsewhere.</summary>
+    /// <summary>Deletes everything the current location has in Water Works and sets it up again as a new one. The API refuses it outside Development unless Development:AllowPurge is on.</summary>
     Task<LocationResetResult> PurgeAndReseedAsync(CancellationToken token);
 }
 

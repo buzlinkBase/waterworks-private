@@ -5,12 +5,13 @@ import { Button } from "@onepunch/ui/components/button/button";
 import { useHasPermission } from "@onepunch/core/hooks/use-has-permission";
 import { errorText } from "@/app/modules/charges/components/step-modal";
 import { useCompanyDetails } from "@onepunch/core/company/use-company-details";
+import { DEVELOPMENT_TOOLS_QUERY_KEY } from "@/app/modules/location/hooks/use-location-queries";
 import { locationApi } from "@/app/modules/location/services/location.api";
 import { SETTINGS_EDIT } from "../models/settings.model";
 
 const CONFIRM = "PURGE";
 
-/** Tools for a developer's own copy. The page is left out of a production build, and the API refuses them outside Development. */
+/** Shown only while the server allows the purge (see usePurgeEnabled). */
 export function DevelopmentSettings() {
   const queryClient = useQueryClient();
   const { data: company } = useCompanyDetails();
@@ -19,7 +20,8 @@ export function DevelopmentSettings() {
   const [typed, setTyped] = useState("");
   const reset = useMutation({
     mutationFn: locationApi.purgeAndReseed,
-    onSuccess: async () => { close(); await queryClient.resetQueries(); },
+    // All but the answer that shows this section, so the result stays on screen.
+    onSuccess: async () => { close(); await queryClient.resetQueries({ predicate: (q) => q.queryKey[1] !== DEVELOPMENT_TOOLS_QUERY_KEY[1] }); },
   });
   const close = () => { setOpen(false); setTyped(""); };
   const where = company?.name ?? "this location";
