@@ -151,7 +151,7 @@ const Row = memo(function Row({ stop, index, last, over, selected, onSelect, dis
   };
   return (
     <li id={`stop-${stop.id}`}
-      className={`flex scroll-mt-20 items-center gap-2 border-0 border-b border-solid border-black/10 px-1 py-2 last:border-b-0 dark:border-white/10 ${over ? "bg-blue-500/10" : selected ? "bg-gray-500/10" : ""}`}
+      className={`flex scroll-mt-20 items-center gap-2 border-0 border-b border-solid border-black/10 px-1 py-2 last:border-b-0 dark:border-white/10 ${over ? "bg-(--primary)/10" : selected ? "bg-gray-500/10" : ""}`}
       onDragOver={(e) => { e.preventDefault(); onHover(index); }}
       onDrop={(e) => { e.preventDefault(); onDrop(index); }}
     >

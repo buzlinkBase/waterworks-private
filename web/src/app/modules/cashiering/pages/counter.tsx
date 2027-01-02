@@ -131,7 +131,7 @@ function Open() {
           <List className="mt-2" loading={hits.isFetching} dataSource={list}
             locale={{ emptyText: !searching ? "Type at least 2 characters, or press Show all." : "No consumer found." }}
             renderItem={(h, i) => (
-              <List.Item id={`hit-${h.id}`} aria-current={h.id === consumerId} className={`cursor-pointer rounded-lg !px-3 ${h.id === consumerId ? "bg-blue-50" : ready && i === active ? "bg-(--ant-color-fill-tertiary)" : ""}`}
+              <List.Item id={`hit-${h.id}`} aria-current={h.id === consumerId} className={`cursor-pointer rounded-lg !px-3 ${h.id === consumerId ? "bg-(--bg-selected)" : ready && i === active ? "bg-(--ant-color-fill-tertiary)" : ""}`}
                 onClick={() => { setActive(i); choose(h.id); }}>
                 <div>
                   <Typography.Text strong>{h.name}</Typography.Text> <Typography.Text type="secondary">{h.accountNo}</Typography.Text>
