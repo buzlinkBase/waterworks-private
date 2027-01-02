@@ -11,6 +11,7 @@ public static class MessagingConfiguration
         builder.Services.AddSingleton<LocationInitializer>();
         builder.Services.AddSingleton<Filters.LocationReadiness>();
         builder.Services.AddHostedService<LocationCatchUpWorker>();
+        builder.Services.AddHostedService<Notifications.MaintenancePlanWorker>();
         if (builder.Configuration["RabbitMqSettings:Uri"] is not { Length: > 0 } uri) return false;
 
         builder.Services.AddHostedService<SharedRecordSender>();

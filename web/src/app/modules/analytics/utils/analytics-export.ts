@@ -2,7 +2,7 @@ import type { AnalyticsColumn, AnalyticsResult, AnalyticsUnit } from "../models/
 import { formatPeriod } from "./analytics-search";
 
 /** The cells are bare numbers, so a heading says what they are in when its label does not. */
-const UNIT: Record<AnalyticsUnit, string> = { Volume: "m³", Percent: "%", Count: "", Days: "", Currency: "" };
+const UNIT: Record<AnalyticsUnit, string> = { Volume: "m³", Percent: "%", Count: "", Days: "", Currency: "", Hours: "" };
 const heading = (c: AnalyticsColumn) => (UNIT[c.unit] ? `${c.label} (${UNIT[c.unit]})` : c.label);
 
 export interface Sheet { name: string; rows: (string | number | null)[][] }

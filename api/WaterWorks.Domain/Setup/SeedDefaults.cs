@@ -8,7 +8,7 @@ namespace WaterWorks.Domain.Setup;
 /// </summary>
 public static class SeedDefaults
 {
-    public const int Version = 7;
+    public const int Version = 8;
 
     public static readonly IReadOnlyList<(string Code, string Name)> Classifications =
     [
@@ -54,6 +54,28 @@ public static class SeedDefaults
         (NumberSeriesCodes.ServiceApplication, "Service application", "SA-", 6),
         (NumberSeriesCodes.WorkOrder, "Work order", "WO-", 6),
         (NumberSeriesCodes.Transfer, "Connection transfer", "TR-", 6),
+        (NumberSeriesCodes.ServiceRequest, "Service request", "SR-", 6),
+        (NumberSeriesCodes.JobOrder, "Job order", "JO-", 6),
+        (NumberSeriesCodes.Interruption, "Water interruption", "WI-", 6),
+    ];
+
+    /// <summary>Hours to start and to finish, for an emergency, high, normal and low priority.</summary>
+    private static readonly (int, int)[] Urgent = [(1, 8), (4, 24), (24, 72), (48, 168)], Ordinary = [(2, 24), (8, 48), (24, 120), (72, 240)];
+
+    /// <summary>The problems a water works is usually called about, with the usual targets and checks. All of it is the location's to edit.</summary>
+    public static readonly IReadOnlyList<(string Code, string Name, MaintenancePriority Priority, bool IsLeak, (int Response, int Repair)[] Hours, string[] Checklist)> ProblemTypes =
+    [
+        ("MAINLEAK", "Main line leak", MaintenancePriority.High, true, Urgent, ["Close the nearest valve", "Repair or replace the pipe", "Flush the line", "Check for leaks under pressure", "Backfill and clean the site"]),
+        ("SVCLEAK", "Service line leak", MaintenancePriority.Normal, true, Ordinary, ["Close the service valve", "Repair the line", "Check for leaks under pressure", "Backfill and clean the site"]),
+        ("NOWATER", "No water", MaintenancePriority.High, false, Urgent, ["Check the valves", "Check the service line and meter", "Confirm the water is back"]),
+        ("LOWPRES", "Low pressure", MaintenancePriority.Normal, false, Ordinary, ["Measure the pressure", "Check the valves and strainer", "Measure the pressure again"]),
+        ("DIRTY", "Dirty or smelly water", MaintenancePriority.High, false, Urgent, ["Flush the line", "Check the chlorine", "Take a sample if it stays dirty"]),
+        ("METER", "Faulty meter", MaintenancePriority.Normal, false, Ordinary, ["Check the meter", "Repair or replace it", "Check for leaks", "Put the seal back"]),
+        ("VALVE", "Valve repair", MaintenancePriority.Normal, false, Ordinary, ["Open and close the valve fully", "Repair or replace the parts", "Check for leaks"]),
+        ("HYDRANT", "Hydrant repair", MaintenancePriority.High, false, Ordinary, ["Open and flush the hydrant", "Repair or replace the parts", "Check for leaks"]),
+        ("PUMP", "Pump or motor", MaintenancePriority.High, false, Urgent, ["Lock out the power", "Check the motor, seals and bearings", "Run it and check the pressure"]),
+        ("ILLEGAL", "Illegal connection", MaintenancePriority.Normal, false, Ordinary, ["Confirm the connection", "Disconnect and seal it", "Write down the findings"]),
+        ("OTHER", "Other", MaintenancePriority.Normal, false, Ordinary, []),
     ];
 
     public static readonly IReadOnlyList<(string Code, string Name, bool IsCash, bool IsBiller)> PaymentChannels =
@@ -124,6 +146,15 @@ public static class SettingKeys
     public const string TransferChargeUsage = "transfers.charge-usage-at-move";
     public const string TransferDocuments = "transfers.documents";
     public const string TransferDocumentsRequired = "transfers.documents-required";
+    public const string MaintenanceApprovalFrom = "maintenance.approval-from";
+    public const string MaintenanceEmergencyFirst = "maintenance.emergency-starts-first";
+    public const string MaintenanceSeparateVerifier = "maintenance.separate-verifier";
+    public const string MaintenanceChecklistRequired = "maintenance.checklist-required";
+    public const string MaintenanceHoldPauses = "maintenance.hold-pauses-target";
+    public const string MaintenanceSoonHours = "maintenance.soon-hours";
+    public const string MaintenanceNearbyMeters = "maintenance.nearby-meters";
+    public const string MaintenanceRepeatDays = "maintenance.repeat-days";
+    public const string MaintenanceCauses = "maintenance.causes";
     public const string CatchUp = "billing.catch-up";
     public const string CatchUpPricing = "billing.catch-up-pricing";
     public const string LabelPenalty = "labels.penalty";

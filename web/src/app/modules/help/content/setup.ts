@@ -286,7 +286,7 @@ export const SETUP_ARTICLES: HelpArticle[] = [
     title: "Settings",
     audience: "setup",
     chapter: "Setup",
-    summary: "What the bill says, and the rules for unbilled months, disputes, aging, disconnection, transfers and approvals.",
+    summary: "What the bill says, and the rules for unbilled months, disputes, aging, disconnection, transfers, repairs and approvals.",
     permission: "waterworks:Location Settings:View",
     paths: ["/settings"],
     sections: [
@@ -300,12 +300,13 @@ export const SETUP_ARTICLES: HelpArticle[] = [
           { text: "Aging: the day groups of the Aging page.", link: { label: "Aging", to: "/settings/aging" } },
           { text: "Disconnection: the smallest overdue amount, the notice period, the longest promise to pay, the days nobody is cut and the reconnection fee.", link: { label: "Disconnection", to: "/settings/disconnection" } },
           { text: "Transfers: which steps a move goes through, what is paid first, the fees, the last usage and the documents to ask for.", link: { label: "Transfers", to: "/settings/transfers" } },
+          { text: "Repairs: from what estimate a job order needs approval, how the work is checked, and how deadlines count.", link: { label: "Repairs", to: "/settings/repairs" } },
           { text: "Approvals: whether Owners and Admins may decide any step, and when a request is overdue.", link: { label: "Approvals", to: "/settings/approvals" } },
         ],
         tips: ["The company's name, logo and contact details are set in Admin."],
       },
     ],
-    related: ["setup-bill-layout", "disputes", "follow-up", "disconnection", "transfers", "setup-approval-workflows"],
+    related: ["setup-bill-layout", "disputes", "follow-up", "disconnection", "transfers", "setup-repairs", "setup-approval-workflows"],
   },
   {
     id: "setup-approval-workflows",
@@ -313,14 +314,14 @@ export const SETUP_ARTICLES: HelpArticle[] = [
     audience: "setup",
     chapter: "Setup",
     summary: "Who approves what, step by step.",
-    purpose: ["Without a workflow, one person with the approve permission decides a request. A workflow adds steps, named approvers, reminders and escalation for credit and debit memos, discounts, new connections, disconnections and connection transfers."],
+    purpose: ["Without a workflow, one person with the approve permission decides a request. A workflow adds steps, named approvers, reminders and escalation for credit and debit memos, discounts, new connections, disconnections, connection transfers and job orders."],
     permission: "waterworks:Location Settings:View",
     paths: ["/approvals/workflows"],
     sections: [
       {
         heading: "Make a workflow",
         steps: [
-          { text: "Press New workflow (it opens on its own page) and choose what it is for. For memos, connections and transfers you can set the amount it applies from; the highest matching workflow wins." },
+          { text: "Press New workflow (it opens on its own page) and choose what it is for. For memos, connections, transfers and job orders you can set the amount it applies from; the highest matching workflow wins." },
           { text: "Add steps. Each step names its approvers (a permission, roles or people) and how many approvals it needs." },
           { text: "Fold or open steps, and reorder them with the arrows. A request goes through the steps in order." },
           { text: "Optionally set reminders and an escalation person under Reminders and escalation." },

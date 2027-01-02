@@ -3,7 +3,7 @@ using WaterWorks.Domain.Entities;
 namespace WaterWorks.Core.Reports;
 
 /// <summary>What a figure or a name in a report opens: a record by its id, or the report that lists what the figure counts.</summary>
-/// <param name="Kind">"consumer", "bill", "receipt" (the id is the payment's) or "report".</param>
+/// <param name="Kind">"consumer", "bill", "receipt" (the id is the payment's), "job", "request", "asset" or "report".</param>
 public sealed record ReportLink(string Kind, Guid? Id = null, string? Report = null, ReportQuery? Query = null);
 
 /// <summary>Where the cells of a report lead. A figure links to the report that shows what it is made of.</summary>

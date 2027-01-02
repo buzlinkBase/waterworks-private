@@ -9,5 +9,6 @@ export const HELP_AUDIENCES: HelpAudienceTab[] = [
   { key: "setup", label: "Owner & Admin" },
   { key: "billing", label: "Billing & Readings" },
   { key: "cashier", label: "Cashier" },
+  { key: "maintenance", label: "Repairs" },
   { key: "approver", label: "Approvers" },
 ];

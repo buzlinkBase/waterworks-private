@@ -12,6 +12,7 @@ public enum AnalyticsArea
     Corrections = 5,
     Approvals = 6,
     Classifications = 7,
+    Maintenance = 8,
 }
 
 /// <summary>How a figure is read and written.</summary>
@@ -25,6 +26,7 @@ public enum AnalyticsUnit
 
     /// <summary>Cubic metres of water.</summary>
     Volume = 4,
+    Hours = 5,
 }
 
 /// <summary>What every page filters by. Both dates are included. Without them: the last 12 months, through today.</summary>

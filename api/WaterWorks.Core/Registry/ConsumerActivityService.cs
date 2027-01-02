@@ -10,6 +10,8 @@ public sealed record ActivityDiscount(Guid Id, string Name, string Status, DateO
 public sealed record ActivityApplication(Guid Id, string ApplicationNumber, string Status, DateTime CreatedAt);
 public sealed record ActivityTransfer(Guid Id, string TransferNumber, string Status, string? FromAddress, string? ToAddress, DateOnly? MovedOn, DateTime CreatedAt);
 public sealed record ActivityOrder(Guid Id, string OrderNumber, string Status, decimal AmountDue, DateTime CreatedAt);
+public sealed record ActivityRequest(Guid Id, string RequestNumber, string ProblemType, string Description, string Status, DateTime ReportedAt, Guid? JobOrderId, string? JobNumber);
+public sealed record ActivityJob(Guid Id, string JobNumber, string ProblemType, string Description, string Status, DateTime ReportedAt, DateTime? DoneAt, bool IsChargeable);
 
 /// <summary>
 /// What else belongs to a consumer, one list per kind. A list is null when the caller may not see that kind,
@@ -17,9 +19,10 @@ public sealed record ActivityOrder(Guid Id, string OrderNumber, string Status, d
 /// </summary>
 public sealed record ConsumerActivity(
     IReadOnlyList<ActivityPayment>? Payments, IReadOnlyList<ActivityMemo>? Memos, IReadOnlyList<ActivityDiscount>? Discounts,
-    IReadOnlyList<ActivityApplication>? Applications, IReadOnlyList<ActivityOrder>? Orders, IReadOnlyList<ActivityTransfer>? Transfers);
+    IReadOnlyList<ActivityApplication>? Applications, IReadOnlyList<ActivityOrder>? Orders, IReadOnlyList<ActivityTransfer>? Transfers,
+    IReadOnlyList<ActivityRequest>? Requests = null, IReadOnlyList<ActivityJob>? Jobs = null);
 
-public sealed record ActivityAccess(bool Payments, bool Memos, bool Discounts, bool Applications, bool Orders);
+public sealed record ActivityAccess(bool Payments, bool Memos, bool Discounts, bool Applications, bool Orders, bool Requests = false, bool Jobs = false);
 
 public interface IConsumerActivityService
 {
@@ -55,6 +58,12 @@ public sealed class ConsumerActivityService(IUnitOfWorkService uow) : IConsumerA
         var transfers = access.Applications ? await db.ConnectionTransfers.AsNoTracking().Where(t => t.ConsumerId == consumerId)
             .OrderByDescending(t => t.CreatedAt).Take(Limit)
             .Select(t => new ActivityTransfer(t.Id, t.TransferNumber, t.TransferState.ToString(), t.FromAddress, t.ToAddress, t.MovedOn, t.CreatedAt)).ToListAsync(token) : null;
-        return new ConsumerActivity(payments, memos, discounts, apps, orders, transfers);
+        var requests = access.Requests ? await db.ServiceRequests.AsNoTracking().Where(r => r.ConsumerId == consumerId)
+            .OrderByDescending(r => r.ReportedAt).Take(Limit)
+            .Select(r => new ActivityRequest(r.Id, r.RequestNumber, r.ProblemType.Name, r.Description, r.RequestState.ToString(), DateTime.SpecifyKind(r.ReportedAt, DateTimeKind.Utc), r.JobOrderId, r.JobOrder!.JobNumber)).ToListAsync(token) : null;
+        var jobs = access.Jobs ? await db.JobOrders.AsNoTracking().Where(j => j.ConsumerId == consumerId)
+            .OrderByDescending(j => j.ReportedAt).Take(Limit)
+            .Select(j => new ActivityJob(j.Id, j.JobNumber, j.ProblemType.Name, j.Description, j.JobState.ToString(), DateTime.SpecifyKind(j.ReportedAt, DateTimeKind.Utc), j.DoneAt == null ? null : DateTime.SpecifyKind(j.DoneAt.Value, DateTimeKind.Utc), j.IsChargeable)).ToListAsync(token) : null;
+        return new ConsumerActivity(payments, memos, discounts, apps, orders, transfers, requests, jobs);
     }
 }

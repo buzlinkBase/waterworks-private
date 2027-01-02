@@ -10,6 +10,7 @@ export function formatValue(value: number | null | undefined, unit: AnalyticsUni
   if (unit === "Currency") return formatMoney(value, currency);
   if (unit === "Percent") return `${NUMBER.format(value)}%`;
   if (unit === "Days") return `${NUMBER.format(value)} ${value === 1 ? "day" : "days"}`;
+  if (unit === "Hours") return `${NUMBER.format(value)} ${value === 1 ? "hour" : "hours"}`;
   if (unit === "Volume") return `${NUMBER.format(value)} m³`;
   return NUMBER.format(value);
 }

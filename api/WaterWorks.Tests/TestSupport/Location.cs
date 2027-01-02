@@ -51,6 +51,12 @@ public sealed class Location : IAsyncDisposable
     public ApplicationService Applications { get; }
     public WaterWorks.Core.Transfers.TransferService Transfers { get; }
     public AccountClosureService Closures { get; }
+    public WaterWorks.Core.Maintenance.MaintenanceListService Lists { get; }
+    public WaterWorks.Core.Maintenance.AssetService Assets { get; }
+    public WaterWorks.Core.Maintenance.ServiceRequestService Requests { get; }
+    public WaterWorks.Core.Maintenance.JobOrderService Jobs { get; }
+    public WaterWorks.Core.Maintenance.MaintenancePlanService Plans { get; }
+    public WaterWorks.Core.Maintenance.InterruptionService Interruptions { get; }
     public ConsumerActivityService Activity { get; }
     public FakeUser User { get; } = new();
     public FakeDirectory Directory { get; } = new();
@@ -90,6 +96,12 @@ public sealed class Location : IAsyncDisposable
         Promises = new PaymentPromiseService(Uow, User, Time);
         Transfers = new WaterWorks.Core.Transfers.TransferService(Uow, Numbers, Receivables, User, Time, Engine);
         Closures = new AccountClosureService(Uow, User, Time);
+        Lists = new WaterWorks.Core.Maintenance.MaintenanceListService(Uow, Directory);
+        Assets = new WaterWorks.Core.Maintenance.AssetService(Uow);
+        Requests = new WaterWorks.Core.Maintenance.ServiceRequestService(Uow, Numbers, User, Time);
+        Jobs = new WaterWorks.Core.Maintenance.JobOrderService(Uow, Numbers, Receivables, User, Time, Engine, Directory);
+        Plans = new WaterWorks.Core.Maintenance.MaintenancePlanService(Uow, Numbers, User, Time);
+        Interruptions = new WaterWorks.Core.Maintenance.InterruptionService(Uow, Numbers, User, Time);
         Activity = new ConsumerActivityService(Uow);
         Applications = new ApplicationService(Uow, Numbers, Consumers, Meters, Receivables, User, Time, Engine, Adjustments);
     }

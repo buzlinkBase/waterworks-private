@@ -13,7 +13,7 @@ import { formatMoney } from "@/shared/utils/format";
 import { useApprovalOptions, useInbox, useReassign } from "../hooks/use-approval-queries";
 import type { ApprovalItem, ApprovalType } from "../models/approval.model";
 
-const TYPE_LABEL: Record<ApprovalItem["type"], string> = { Adjustment: "Memo", Discount: "Discount", Connection: "New connection", Disconnection: "Disconnection", Transfer: "Transfer" };
+const TYPE_LABEL: Record<ApprovalItem["type"], string> = { Adjustment: "Memo", Discount: "Discount", Connection: "New connection", Disconnection: "Disconnection", Transfer: "Transfer", JobOrder: "Job order" };
 
 function waiting(hours: number): string {
   if (hours < 1) return "Just now";
@@ -52,7 +52,7 @@ export default function ApprovalInbox() {
             {
               title: "", key: "a", render: (_, r) => (
                 <RowActions>
-                  <IconAction title="Open" icon={<ArrowRightOutlined />} onClick={() => void navigate({ to: r.path as "/adjustments" })} />
+                  <IconAction title="Open" icon={<ArrowRightOutlined />} onClick={() => void navigate({ to: (r.type === "JobOrder" ? `${r.path}/${r.id}` : r.path) as "/adjustments" })} />
                   {manages && <IconAction title="Reassign" icon={<SwapOutlined />} write onClick={() => setMoving(r)} />}
                 </RowActions>
               ),

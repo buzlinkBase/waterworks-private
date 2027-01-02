@@ -8,6 +8,7 @@ import { formatDate, formatMoney } from "@/shared/utils/format";
 import { KpiTile } from "@/app/modules/analytics/components/kpi-tile";
 import { useDashboard } from "@/app/modules/analytics/hooks/use-analytics-queries";
 import type { RecentPayment } from "@/app/modules/analytics/models/analytics.model";
+import { RepairsCard } from "@/app/modules/maintenance/components/repairs-card";
 import { ReportCellLink } from "@/app/modules/reports/report-cell-link";
 import type { ReportSearch } from "@/app/modules/reports/report-search";
 
@@ -85,6 +86,7 @@ export default function DashboardPage() {
               </Card>
             </Col>
           </Row>
+          <RepairsCard />
           <Card title="Latest payments" extra={<Link to="/cashiering/payments">All payments</Link>}>
             <Table<RecentPayment>
               size="small" rowKey="id" pagination={false} dataSource={data.recentPayments} locale={{ emptyText: "No payments yet." }}

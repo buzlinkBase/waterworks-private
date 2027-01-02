@@ -8,7 +8,13 @@ const everything = WATERWORKS_NAV.flatMap((g) => g.items).map((i) => i.path);
 const reader = visibleTo("waterworks:Consumer:View", "waterworks:Meter:View", "waterworks:Reading:View", "waterworks:Reading:Capture");
 const cashier = visibleTo("waterworks:Cashiering:Receive", "waterworks:Cashiering:View", "waterworks:Water Reports:View", "waterworks:Consumer:View");
 
+const technician = visibleTo("waterworks:Consumer:View", "waterworks:Service Request:View", "waterworks:Job Order:View", "waterworks:Job Order:Execute");
+
 describe("landingPath", () => {
+  it("takes a technician to their jobs", () => {
+    expect(landingPath(technician, { migrating: false, cashier: false })).toBe("/my-jobs");
+  });
+
   it("takes whoever works on the migration to it, until it is declared complete", () => {
     expect(landingPath(everything, { migrating: true, cashier: false })).toBe("/migration");
     expect(landingPath(everything, { migrating: false, cashier: false })).toBe("/dashboard");

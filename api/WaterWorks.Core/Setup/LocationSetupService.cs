@@ -178,6 +178,7 @@ public sealed class LocationSetupService(
             db.Classifications.Add(new Classification { Code = code, Name = name, SortOrder = ++order });
         await SeedFeeTypesAsync(token);
         await SeedRatesAsync(token);
+        await SeedProblemTypesAsync(token);
     }
 
     // A location with any rate set, even one turned off, has its own tariff. Bills of last year can be made with this one.
@@ -206,6 +207,20 @@ public sealed class LocationSetupService(
         var order = have.Count;
         foreach (var (code, name, isDeposit) in SeedDefaults.FeeTypes.Where(f => !have.Any(h => Same(h.Code, f.Code) || Same(h.Name, f.Name))))
             db.FeeTypes.Add(new FeeType { Code = code, Name = name, IsDeposit = isDeposit, SortOrder = ++order });
+    }
+
+    // Only for a location with none: one that has any keeps its own list.
+    private async Task SeedProblemTypesAsync(CancellationToken token)
+    {
+        if (await db.ProblemTypes.AnyAsync(token)) return;
+        MaintenancePriority[] priorities = [MaintenancePriority.Emergency, MaintenancePriority.High, MaintenancePriority.Normal, MaintenancePriority.Low];
+        var order = 0;
+        foreach (var p in SeedDefaults.ProblemTypes)
+            db.ProblemTypes.Add(new ProblemType
+            {
+                Code = p.Code, Name = p.Name, DefaultPriority = p.Priority, IsLeak = p.IsLeak, SortOrder = ++order, Checklist = p.Checklist.Length == 0 ? null : string.Join('\n', p.Checklist),
+                Targets = priorities.Zip(p.Hours, (priority, h) => new ProblemTypeTarget { Priority = priority, ResponseHours = h.Response, RepairHours = h.Repair }).ToList(),
+            });
     }
 
     private async Task SeedNumberSeriesAsync(CancellationToken token)

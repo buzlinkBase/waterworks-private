@@ -15,3 +15,8 @@ export function formatDate(value: string | null | undefined): string {
 export function formatReading(value: number | null | undefined): string {
   return value === null || value === undefined ? "—" : new Intl.NumberFormat("en-PH", { maximumFractionDigits: 3 }).format(value);
 }
+
+/** A moment, in the reader's own time: "Nov 30, 2026 2:05 PM". */
+export function formatDateTime(value: string | null | undefined): string {
+  return value ? dayjs(value).format("MMM D, YYYY h:mm A") : "—";
+}

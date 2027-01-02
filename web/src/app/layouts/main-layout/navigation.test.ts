@@ -47,7 +47,7 @@ describe("the menu's step-by-step order", () => {
   });
 
   it("lists the daily work first and Setup at the bottom, without numbers", () => {
-    expect(WATERWORKS_NAV.map((g) => g.label)).toEqual(["Start", "Consumers", "Readings", "Billing", "Payments", "Follow-up", "Reports", "Analytics", "Approvals", "Setup"]);
+    expect(WATERWORKS_NAV.map((g) => g.label)).toEqual(["Start", "Consumers", "Readings", "Billing", "Payments", "Follow-up", "Maintenance", "Reports", "Analytics", "Approvals", "Setup"]);
   });
 
   it("still guides through setup before consumers, readings before billing, and billing before payments", () => {

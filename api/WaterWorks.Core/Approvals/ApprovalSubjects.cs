@@ -23,6 +23,9 @@ public static class ApprovalSubjects
     public static ApprovalSubject From(ConnectionTransfer t) => new(
         ApprovalType.Transfer, t.Id, $"{t.TransferNumber} · {t.Consumer.Name}", DetailOf(t), t.Charges.Sum(c => c.Amount), t.RequestedByUserId, t.RequestedBy, t.CreatedAt);
 
+    public static ApprovalSubject From(JobOrder j) => new(
+        ApprovalType.JobOrder, j.Id, $"{j.JobNumber} · {j.ProblemType.Name}", j.Description, j.EstimatedCost, j.RequestedByUserId, j.RequestedBy, j.RequestedAt);
+
     /// <summary>Where to, and the exception the approver is asked to allow.</summary>
     private static string DetailOf(ConnectionTransfer t)
     {
@@ -47,6 +50,7 @@ public static class ApprovalSubjects
             .Where(o => o.OrderState == DisconnectionStatus.Pending).ToListAsync(token);
         var transfers = await db.ConnectionTransfers.AsNoTracking().Include(t => t.Consumer).Include(t => t.ToRoute).Include(t => t.Charges)
             .Where(t => t.TransferState == TransferStatus.ForApproval).ToListAsync(token);
-        return [.. memos.Select(From), .. discounts.Select(From), .. connections.Select(From), .. orders.Select(From), .. transfers.Select(From)];
+        var jobs = await db.JobOrders.AsNoTracking().Include(j => j.ProblemType).Where(j => j.JobState == JobOrderStatus.ForApproval).ToListAsync(token);
+        return [.. memos.Select(From), .. discounts.Select(From), .. connections.Select(From), .. orders.Select(From), .. transfers.Select(From), .. jobs.Select(From)];
     }
 }

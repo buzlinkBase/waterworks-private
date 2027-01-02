@@ -12,7 +12,7 @@ internal sealed class ApprovalAnalytics(WaterWorksContext db, DateOnly today) : 
     private static readonly Dictionary<ApprovalType, string> Labels = new()
     {
         [ApprovalType.Memo] = "Memos", [ApprovalType.Discount] = "Discounts", [ApprovalType.Connection] = "New connections", [ApprovalType.Disconnection] = "Disconnections",
-        [ApprovalType.Transfer] = "Connection transfers",
+        [ApprovalType.Transfer] = "Connection transfers", [ApprovalType.JobOrder] = "Job orders",
     };
 
     private sealed record Step(ApprovalActionKind Kind, string By, DateTime At);

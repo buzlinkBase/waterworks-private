@@ -37,6 +37,9 @@ describe("the help content", () => {
     expect(articleForPath(HELP_ARTICLES, "/settings/bill-layout")?.id).toBe("setup-bill-layout");
     expect(articleForPath(HELP_ARTICLES, "/settings/aging")?.id).toBe("setup-settings");
     expect(articleForPath(HELP_ARTICLES, "/billing/cycle")?.id).toBe("bill-cycle");
+    expect(articleForPath(HELP_ARTICLES, "/settings/repairs")?.id).toBe("setup-repairs");
+    expect(articleForPath(HELP_ARTICLES, "/master-data/crews")?.id).toBe("setup-repairs");
+    expect(articleForPath(HELP_ARTICLES, "/maintenance/schedules")?.id).toBe("preventive-maintenance");
     expect(articleForPath(HELP_ARTICLES, "/readings/entry")?.id).toBe("readings");
     expect(searchArticles(HELP_ARTICLES, "senior pwd")[0].id).toBeDefined();
     expect(searchArticles(HELP_ARTICLES, "fee schedule code").map((a) => a.id)).toContain("setup-charges");

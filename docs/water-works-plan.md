@@ -442,6 +442,20 @@ Still needing a decision or a provider: notifications, payment gateway, mobile r
 - Classifications are ranked once by consumers, so each keeps its color on every chart of the page. Above six, the smallest become Others on the charts; the breakdowns list them all.
 - **Limit:** there is no history of a consumer's classification, so past bills count under the one they have now.
 
+## Repairs and maintenance (M8.1, M8.2, M8.5, M8.7) — as built
+
+- **Service requests** (`SR-`, `/service-requests`): what is reported, by whom, where and how. Each is put under a new or existing job, marked as a duplicate, or closed without a job with a reason. Closing the job resolves its requests; cancelling or rejecting it opens them again.
+- **Job orders** (`JO-`, `/job-orders` as list, board and map; `/my-jobs` for technicians): ForApproval, Ready, Assigned, InProgress, OnHold, Done, Closed; or Rejected, Cancelled. The state is a concurrency token. Every step is a line in `JobOrderEvent`.
+- **Approval** uses the workflows (`ApprovalType.JobOrder`), from an estimate set in **Settings › Repairs** (`maintenance.*`). Emergencies may start first and have a report of their own. Jobs of a schedule need none.
+- **Deadlines:** hours to respond and to repair per problem type and priority, copied to the job. Time on hold moves the repair deadline (a setting).
+- **Costs:** materials (price list, price copied), labor (hours × rate) and other costs, planned and actual. A job can replace the consumer's meter when it is finished; the old meter's last usage is charged as at Take off.
+- **Charging the consumer:** once on the ledger (`Fee`) or as installments (`ConsumerCharge`). Undoing is refused once any of it is paid or billed. An open chargeable job blocks closing the account.
+- **Assets, schedules, water interruptions** (`WI-`): `MaintenancePlanWorker` makes due jobs hourly; a unique index on plan and due date stops doubles. Interruption notices are printed.
+- **Permissions:** Service Request, Job Order, Maintenance; new system role Maintenance Supervisor. TenantApi is released first, then the API (migration `MaintenanceJobOrders`, seed version 8), then the web app.
+- **Reports:** 21 under Maintenance (`ReportService.Maintenance.cs`), which can be scheduled like the others. Analytics area `maintenance`.
+- **Limits:** costs are for the job's own record, with no accounting entry. Repeat repairs at a place compare the distance between pins, so a job without a pin, consumer or asset is never a repeat.
+- **Not built:** photos, stock on hand, offline use, messages to crews and consumers, job orders for disconnections, installations and transfers (they keep their own flows).
+
 ## Walking order — as built
 
 - `SortOrder` on Zone and Route (migration `WalkingOrder`, which numbers what exists by name, so no list changes). Everything sorted by zone and route follows it, then the name: consumers, reading review, bill runs and printed bills, schedules, notices, crew sheet, reports. Barangays are still by name.

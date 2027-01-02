@@ -6,6 +6,7 @@ const APPROVE_PERMISSIONS = [
   "waterworks:Discount:Approve",
   "waterworks:Service Application:Approve",
   "waterworks:Disconnection:Approve",
+  "waterworks:Job Order:Approve",
 ];
 
 export const APPROVER_ARTICLES: HelpArticle[] = [
@@ -15,7 +16,7 @@ export const APPROVER_ARTICLES: HelpArticle[] = [
     audience: "approver",
     chapter: "Approving",
     summary: "Find what is waiting on you, decide it, and follow multi-step approvals.",
-    purpose: ["Credit and debit memos, discount enrollments, new connections, disconnections and connection transfers only take effect once approved."],
+    purpose: ["Credit and debit memos, discount enrollments, new connections, disconnections, connection transfers and costly job orders only take effect once approved."],
     permission: [...APPROVE_PERMISSIONS, "waterworks:Location Settings:View"],
     paths: ["/approvals"],
     sections: [

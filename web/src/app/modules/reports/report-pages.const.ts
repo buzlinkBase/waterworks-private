@@ -66,6 +66,32 @@ export const REPORT_SECTIONS: ReportSection[] = [
       { key: "disconnected", label: "Disconnected consumers" },
     ],
   },
+  {
+    label: "Maintenance",
+    reports: [
+      { key: "job-register", label: "Job order register" },
+      { key: "open-jobs", label: "Open jobs" },
+      { key: "job-backlog", label: "Backlog by age" },
+      { key: "request-register", label: "Service request register" },
+      { key: "deadlines", label: "Deadlines met" },
+      { key: "late-jobs", label: "Late jobs" },
+      { key: "turnaround", label: "Turnaround time" },
+      { key: "jobs-by-type", label: "Jobs by problem" },
+      { key: "jobs-by-zone", label: "Jobs by zone" },
+      { key: "causes", label: "Causes found" },
+      { key: "job-costs", label: "Job costs" },
+      { key: "materials-used", label: "Materials used" },
+      { key: "crew-performance", label: "Crew and technician performance" },
+      { key: "repeat-repairs", label: "Repeat repairs" },
+      { key: "rework", label: "Work sent back" },
+      { key: "asset-history", label: "Asset repair history" },
+      { key: "preventive", label: "Preventive maintenance" },
+      { key: "leaks", label: "Leaks and water lost" },
+      { key: "interruptions", label: "Water interruptions" },
+      { key: "repair-charges", label: "Charged to consumers" },
+      { key: "unapproved-emergencies", label: "Emergencies started without approval" },
+    ],
+  },
 ];
 
 /** Reports about one consumer: nobody is there to choose the consumer when a scheduled report is sent. */
@@ -75,5 +101,7 @@ export const NOT_SCHEDULED = ["consumer-ledger", "ledger"];
 export const SCHEDULED_PATH = "/reports/scheduled";
 
 export const reportPath = (key: string) => `/reports/${key}`;
+
+export const isMaintenanceReport = (key: string) => REPORT_SECTIONS.some((s) => s.label === "Maintenance" && s.reports.some((r) => r.key === key));
 
 export const findReport = (key: string | undefined) => REPORT_SECTIONS.flatMap((s) => s.reports).find((r) => r.key === key);

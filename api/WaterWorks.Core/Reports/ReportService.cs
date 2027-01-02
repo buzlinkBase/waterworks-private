@@ -15,7 +15,8 @@ namespace WaterWorks.Core.Reports;
 /// </summary>
 public sealed record ReportQuery(Guid? PeriodId = null, DateOnly? From = null, DateOnly? To = null, Guid? ConsumerId = null,
     string? Barangay = null, string? Zone = null, string? Classification = null, string? Channel = null, string? Cashier = null, Guid? SessionId = null,
-    string? Type = null, string? Status = null, string? Charge = null);
+    string? Type = null, string? Status = null, string? Charge = null,
+    string? ProblemType = null, string? Priority = null, string? Crew = null, string? Technician = null, string? Asset = null, string? Cause = null, string? Material = null, string? Timing = null, string? Age = null);
 
 /// <summary>A report as a plain table, so one screen and one Excel export serve every report.</summary>
 public sealed record ReportResult(string Key, string Title, string Subtitle, IReadOnlyList<string> Columns, IReadOnlyList<IReadOnlyList<object?>> Rows, IReadOnlyList<object?>? Totals)
@@ -66,6 +67,7 @@ public sealed partial class ReportService(IUnitOfWorkService uow, TimeProvider c
         new("consumer-ledger", "Consumers", "Consumer ledger", "One consumer's bills month by month, with what was paid on each and what is left.", false, true, true),
         new("ledger", "Consumers", "Ledger", "Every line in one consumer's ledger (bills, payments, penalties, memos, reversals) with the running balance.", false, true, true),
         new("disconnected", "Consumers", "Disconnected consumers", "Who is cut off now, since when, and what they owe.", false, false),
+        .. MaintenanceReports,
     ];
 
     public async Task<ReportResult> RunAsync(string key, ReportQuery q, CancellationToken token) => key switch
@@ -95,7 +97,7 @@ public sealed partial class ReportService(IUnitOfWorkService uow, TimeProvider c
         "consumer-list" => await ConsumerListAsync(q, token),
         "water-balance" => await WaterBalanceAsync(q, token),
         "regulator-figures" => await RegulatorFiguresAsync(q, token),
-        _ => throw new NotFoundException("The report"),
+        _ => await MaintenanceAsync(key, q, token) ?? throw new NotFoundException("The report"),
     };
 
     public async Task<ExportFile> ExportAsync(string key, ReportQuery q, CancellationToken token)

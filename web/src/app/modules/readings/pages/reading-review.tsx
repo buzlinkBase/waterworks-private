@@ -1,8 +1,11 @@
 import { useState } from "react";
 import { Card, Checkbox, Input, Modal, Select, Typography, notification } from "antd";
-import { CheckOutlined, CloseOutlined } from "@ant-design/icons";
+import { AlertOutlined, CheckOutlined, CloseOutlined } from "@ant-design/icons";
 import { Button } from "@onepunch/ui/components/button/button";
+import { IconAction } from "@onepunch/ui/components/icon-action/icon-action";
 import { PermissionGate } from "@onepunch/ui/components/permission-gate/permission-gate";
+import { ReportProblemModal } from "@/app/modules/maintenance/components/report-problem-modal";
+import { REQUEST_CREATE } from "@/app/modules/maintenance/constants/permission.const";
 import { PageHeader } from "@/shared/components/page-header";
 import { formatDate, formatReading } from "@/shared/utils/format";
 import { useRoutes, useZones } from "@/app/modules/structure/hooks/use-structure-queries";
@@ -24,6 +27,9 @@ export default function ReadingReview() {
   const [selected, setSelected] = useState<string[]>([]);
   const [rejecting, setRejecting] = useState(false);
   const [reason, setReason] = useState("");
+  // Kept while the form closes, so it doesn't empty before it is gone.
+  const [problem, setProblem] = useState<ReadingListItem | null>(null);
+  const [reporting, setReporting] = useState(false);
 
   const change = (patch: Partial<ReadingQuery>) => { setQuery((q) => ({ ...q, ...patch, page: 1 })); setSelected([]); };
 
@@ -87,9 +93,19 @@ export default function ReadingReview() {
             },
             { title: "Read on", dataIndex: "readOn", render: formatDate },
             { title: "Status", dataIndex: "state", width: 100, render: (v: ReadingState) => <StateTag state={v} /> },
+            {
+              title: "", key: "problem", width: 56,
+              render: (_, r) => (r.flags.length > 0 || r.unreadReason) && (
+                <PermissionGate permission={REQUEST_CREATE}><IconAction title="Report a problem with the meter" icon={<AlertOutlined />} write onClick={() => { setProblem(r); setReporting(true); }} /></PermissionGate>
+              ),
+            },
           ]}
         />
       </Card>
+      <ReportProblemModal open={reporting} onClose={() => setReporting(false)} start={problem ? {
+        consumerId: problem.consumerId, consumerLabel: `${problem.accountNo} · ${problem.name}`, source: "Reading", problemCode: "METER",
+        description: `${problem.periodName}: previous ${formatReading(problem.previousReading)}, current ${formatReading(problem.currentReading)}.${problem.unreadReason ? ` Not read: ${problem.unreadReason}` : ""}`,
+      } : undefined} />
       <Modal
         open={rejecting} title={`Reject ${selected.length} reading${selected.length === 1 ? "" : "s"}`} okText="Reject" okButtonProps={{ danger: true, disabled: reason.trim() === "" }}
         confirmLoading={review.reject.isPending} onCancel={() => setRejecting(false)}

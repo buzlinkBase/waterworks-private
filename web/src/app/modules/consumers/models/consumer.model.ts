@@ -78,7 +78,11 @@ export interface ActivityDiscount { id: string; name: string; status: string; va
 export interface ActivityApplication { id: string; applicationNumber: string; status: string; createdAt: string }
 export interface ActivityTransfer { id: string; transferNumber: string; status: string; fromAddress: string | null; toAddress: string | null; movedOn: string | null; createdAt: string }
 export interface ActivityOrder { id: string; orderNumber: string; status: string; amountDue: number; createdAt: string }
+export interface ActivityRequest { id: string; requestNumber: string; problemType: string; description: string; status: string; reportedAt: string; jobOrderId: string | null; jobNumber: string | null }
+export interface ActivityJob { id: string; jobNumber: string; problemType: string; description: string; status: string; reportedAt: string; doneAt: string | null; isChargeable: boolean }
+/** Each part is null for someone who may not see it. */
 export interface ConsumerActivity {
   payments: ActivityPayment[] | null; memos: ActivityMemo[] | null; discounts: ActivityDiscount[] | null;
   applications: ActivityApplication[] | null; orders: ActivityOrder[] | null; transfers: ActivityTransfer[] | null;
+  requests: ActivityRequest[] | null; jobs: ActivityJob[] | null;
 }

@@ -1,5 +1,5 @@
 /** Where people start, best first. A cashier can open the dashboard too, but the counter is their work. */
-const PREFERRED = ["/dashboard", "/cashiering/counter", "/readings/entry", "/billing/cycle", "/approvals/inbox"];
+const PREFERRED = ["/dashboard", "/cashiering/counter", "/readings/entry", "/billing/cycle", "/approvals/inbox", "/my-jobs"];
 
 /**
  * The page a person starts on: the migration while it is still going on, the counter for a cashier, otherwise

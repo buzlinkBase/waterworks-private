@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Alert, Card, Col, Descriptions, Row, Spin, Statistic, Table, Tag, Typography } from "antd";
-import { DisconnectOutlined, DownloadOutlined, EditOutlined, EnvironmentOutlined, PlusOutlined, StopOutlined } from "@ant-design/icons";
+import { AlertOutlined, DisconnectOutlined, DownloadOutlined, EditOutlined, EnvironmentOutlined, PlusOutlined, StopOutlined } from "@ant-design/icons";
 import { useNavigate, useParams } from "@tanstack/react-router";
 import { Button } from "@onepunch/ui/components/button/button";
 import { PermissionGate } from "@onepunch/ui/components/permission-gate/permission-gate";
@@ -9,6 +9,9 @@ import { IconAction } from "@onepunch/ui/components/icon-action/icon-action";
 import { ServiceCard } from "@/app/modules/disconnections/components/service-card";
 import { ConnectionsCard } from "../components/connections-card";
 import { ConsumerChargesCard } from "../components/consumer-charges-card";
+import { ConsumerProblemsCard } from "@/app/modules/maintenance/components/consumer-problems-card";
+import { ReportProblemModal } from "@/app/modules/maintenance/components/report-problem-modal";
+import { REQUEST_CREATE } from "@/app/modules/maintenance/constants/permission.const";
 import { PageHeader } from "@/shared/components/page-header";
 import { useCurrency } from "@/shared/hooks/use-currency";
 import { formatDate, formatMoney, formatReading } from "@/shared/utils/format";
@@ -35,6 +38,7 @@ export default function ConsumerDetail() {
   const [correcting, setCorrecting] = useState<MeterHistoryItem | null>(null);
   const [balancing, setBalancing] = useState(false);
   const [closing, setClosing] = useState(false);
+  const [reporting, setReporting] = useState(false);
   const canOpenTransfers = useHasPermission("waterworks:Service Application:View");
   const canMove = useHasPermission("waterworks:Service Application:Create") && canOpenTransfers;
   const { data: activity } = useConsumerActivity(id);
@@ -56,6 +60,11 @@ export default function ConsumerDetail() {
             <PermissionGate permission="waterworks:Ledger:Export">
               <Button icon={<DownloadOutlined />} onClick={() => void openFile(exportApi.ledger(consumer.id), { download: `ledger-${consumer.accountNo}.xlsx` })}>Export ledger</Button>
             </PermissionGate>
+            {(consumer.state === "Active" || consumer.state === "Disconnected") && (
+              <PermissionGate permission={REQUEST_CREATE}>
+                <Button icon={<AlertOutlined />} onClick={() => setReporting(true)}>Report a problem</Button>
+              </PermissionGate>
+            )}
             {(consumer.state === "Active" || consumer.state === "Disconnected") && canMove && (
               <Button icon={<EnvironmentOutlined />} onClick={() => void navigate({ to: "/transfers", search: { consumer: consumer.id } } as never)}>Move the connection</Button>
             )}
@@ -157,6 +166,8 @@ export default function ConsumerDetail() {
 
         <Col xs={24}><ConsumerChargesCard consumerId={consumer.id} /></Col>
 
+        {((activity?.requests?.length ?? 0) > 0 || (activity?.jobs?.length ?? 0) > 0) && <Col xs={24}><ConsumerProblemsCard requests={activity!.requests} jobs={activity!.jobs} /></Col>}
+
         {consumer.ledger !== null && (
           <Col xs={24}>
             <Card
@@ -242,6 +253,7 @@ export default function ConsumerDetail() {
         )}
       </Row>
 
+      <ReportProblemModal open={reporting} start={{ consumerId: consumer.id, consumerLabel: `${consumer.accountNo} · ${consumer.name}`, reporterName: consumer.name }} onClose={() => setReporting(false)} />
       <CloseAccountModal open={closing} consumerId={consumer.id} onClose={() => setClosing(false)} />
       <AssignMeterModal open={assigning} consumerId={consumer.id} onClose={() => setAssigning(false)} />
       <CorrectInstallationModal meter={correcting} onClose={() => setCorrecting(null)} />

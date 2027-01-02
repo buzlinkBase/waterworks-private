@@ -10,12 +10,12 @@ import { PermissionGate } from "@onepunch/ui/components/permission-gate/permissi
 import { API_PREFIX, buildApiUrl } from "@/core/http/api-url.util";
 import { PageHeader } from "@/shared/components/page-header";
 import { useCurrency } from "@/shared/hooks/use-currency";
-import { formatDate, formatMoney } from "@/shared/utils/format";
+import { formatDate, formatDateTime, formatMoney } from "@/shared/utils/format";
 import { openFile } from "@/shared/utils/open-file";
 import { usePeriods } from "@/app/modules/periods/hooks/use-period-queries";
 import { ConsumerSelect } from "@/app/modules/consumers/components/consumer-select";
 import { ReportCellLink, type ReportLink } from "./report-cell-link";
-import { findReport } from "./report-pages.const";
+import { findReport, isMaintenanceReport } from "./report-pages.const";
 import { narrowedTo, reportSearch, widened, type ReportSearch } from "./report-search";
 import { FitTable } from "@onepunch/ui/components/fit-table/fit-table";
 
@@ -28,6 +28,8 @@ interface Result { key: string; title: string; subtitle: string; columns: string
 
 // Columns whose heading says money get the currency; the rest of the numbers stay plain.
 const MONEY = /^(Collected|Reversed amount|Amount|Charges|Total due|Balance|Water charge|Surcharges|Maintenance fee|E-VAT|Other surcharges|Discounts and incentives|Early payment discount|Other discounts|Penalty|Current charges|Previous balance|Amount paid|Balance left|Debit|Credit|Advance|Advance left|Add-on charges|Opening float|Cash received|Cash handed back|Expected cash|Counted cash|Over or short|Other channels|Paid on charges|Overdue on bills|Other overdue|Total overdue|Opening balance|Bills posted|Penalties|Other charges|Payments received|Credits|Reversals|Ending balance|Owed|Held in advance)$/;
+// Words that are money in the repair reports only: elsewhere they can head a count.
+const REPAIR_MONEY = /^(Estimates?|Actual cost|Cost|Average cost|Average cost each|Materials|Labor|Other|Over or under|Cost of the (repeat|work)|Price when bought|Charged|Paid|Unpaid|Already on bills)$/;
 const DATE = /^(Date|Disconnected on|Due date|Date paid|Oldest due date)$/;
 
 /** One report, named by the address. The menu lists them all; the month, dates and consumer chosen stay when moving between reports. Names and figures open what they stand for. */
@@ -74,8 +76,10 @@ export default function ReportsPage() {
 
   const cell = (column: string, v: Value) => {
     if (v === null || v === "") return "";
-    if (typeof v === "number" && MONEY.test(column)) return formatMoney(v, currency);
+    if (typeof v === "number" && (MONEY.test(column) || (isMaintenanceReport(key) && REPAIR_MONEY.test(column)))) return formatMoney(v, currency);
     if (typeof v === "string" && DATE.test(column) && /^\d{4}-\d{2}-\d{2}/.test(v)) return formatDate(v);
+    if (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v)) return formatDate(v);
+    if (typeof v === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(v)) return formatDateTime(v);
     if (typeof v === "number") return v.toLocaleString(undefined, { maximumFractionDigits: 3 });
     return v;
   };

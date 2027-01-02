@@ -13,6 +13,7 @@ import type { AnalyticsArea } from "@/app/modules/analytics/models/analytics.mod
 import { APPROVE_PERMISSIONS } from "@/app/modules/approvals/models/approval.model";
 import { findImportKind } from "@/app/modules/import/constants/import-kinds";
 import { mayImport } from "@/app/modules/import/utils/may-import";
+import { JOB_EXECUTE, JOB_VIEW, MAINTENANCE_VIEW, REQUEST_VIEW } from "@/app/modules/maintenance/constants/permission.const";
 import { MainLayout } from "@/app/layouts/main-layout/main-layout";
 import { ensureSignedIn, leaveForAdmin } from "./sign-in";
 import { NotFoundPage } from "./not-found-page";
@@ -61,6 +62,14 @@ const Sessions = lazy(() => import("@/app/modules/cashiering/pages/sessions"));
 const Collections = lazy(() => import("@/app/modules/cashiering/pages/collections"));
 const ImportPage = lazy(() => import("@/app/modules/import/pages/import-page"));
 const SettingsPage = lazy(() => import("@/app/modules/settings/pages/settings"));
+const ServiceRequestsPage = lazy(() => import("@/app/modules/maintenance/pages/service-requests"));
+const JobOrdersPage = lazy(() => import("@/app/modules/maintenance/pages/job-orders"));
+const JobOrderPage = lazy(() => import("@/app/modules/maintenance/pages/job-order"));
+const MyJobsPage = lazy(() => import("@/app/modules/maintenance/pages/my-jobs"));
+const SchedulesPage = lazy(() => import("@/app/modules/maintenance/pages/schedules"));
+const AssetsPage = lazy(() => import("@/app/modules/maintenance/pages/assets"));
+const AssetDetailPage = lazy(() => import("@/app/modules/maintenance/pages/asset-detail"));
+const InterruptionsPage = lazy(() => import("@/app/modules/maintenance/pages/interruptions"));
 const Migration = lazy(() => import("@/app/modules/migration/pages/migration"));
 
 function PageLoading() {
@@ -132,8 +141,8 @@ const settingsSectionRoute = page("settings/$section", SettingsPage, "waterworks
 const structureRoute = page("structure", Structure, "waterworks:Structure:View");
 const structureTabRoute = page("structure/$tab", Structure, "waterworks:Structure:View");
 const arrangeRouteRoute = page("structure/routes/$id/arrange", ArrangeRoute, "waterworks:Consumer:Edit");
-const masterDataRoute = page("master-data", MasterData, "waterworks:Master Data:View");
-const masterDataTabRoute = page("master-data/$tab", MasterData, "waterworks:Master Data:View");
+const masterDataRoute = page("master-data", MasterData, ["waterworks:Master Data:View", MAINTENANCE_VIEW]);
+const masterDataTabRoute = page("master-data/$tab", MasterData, ["waterworks:Master Data:View", MAINTENANCE_VIEW]);
 const consumersRoute = page("consumers", ConsumerList, "waterworks:Consumer:View");
 const consumerNewRoute = page("consumers/new", ConsumerForm, "waterworks:Consumer:Create");
 const consumerDetailRoute = page("consumers/$id", ConsumerDetail, "waterworks:Consumer:View");
@@ -222,6 +231,14 @@ const transfersRoute = page("transfers", TransfersPage, "waterworks:Service Appl
 const forDisconnectionRoute = page("disconnections/due", ForDisconnectionPage, "waterworks:Disconnection:Request");
 const depositsRoute = page("deposits", DepositsPage, "waterworks:Ledger:View");
 const disconnectionsRoute = page("disconnections", DisconnectionsPage, "waterworks:Disconnection:View");
+const serviceRequestsRoute = page("service-requests", ServiceRequestsPage, REQUEST_VIEW);
+const jobOrdersRoute = page("job-orders", JobOrdersPage, JOB_VIEW);
+const jobOrderRoute = page("job-orders/$id", JobOrderPage, JOB_VIEW);
+const myJobsRoute = page("my-jobs", MyJobsPage, JOB_EXECUTE);
+const schedulesRoute = page("maintenance/schedules", SchedulesPage, MAINTENANCE_VIEW);
+const assetsRoute = page("maintenance/assets", AssetsPage, MAINTENANCE_VIEW);
+const assetRoute = page("maintenance/assets/$id", AssetDetailPage, MAINTENANCE_VIEW);
+const interruptionsRoute = page("maintenance/interruptions", InterruptionsPage, MAINTENANCE_VIEW);
 const counterRoute = page("cashiering/counter", Counter, "waterworks:Cashiering:Receive");
 const paymentsRoute = page("cashiering/payments", Payments, "waterworks:Cashiering:View");
 const sessionsRoute = page("cashiering/sessions", Sessions, "waterworks:Cashiering:View");
@@ -278,7 +295,9 @@ const routeTree = rootRoute.addChildren([
     mapRoute, metersRoute, importOldRoute, importRoute,
     ratesRoute, rateNewRoute, rateDetailRoute, periodsRoute, periodDetailRoute, readingEntryRoute, readingReviewRoute,
     billingCycleRoute, billRunsRoute, billRunRoute, billLayoutRoute,
-    disconnectionsRoute, forDisconnectionRoute, depositsRoute, applicationsRoute, transfersRoute, approvalInboxRoute, approvalWorkflowsRoute, approvalWorkflowNewRoute, approvalWorkflowEditRoute, approvalDelegationsRoute, adjustmentsRoute, disputesRoute, agingRoute, surchargesRoute, scheduledReportsRoute, productionRoute, reportRoute, reportsOldRoute, dashboardRoute, ...analyticsRoutes, analyticsOldRoute, discountsRoute, penaltiesRoute, chargesRoute, chargesTabRoute, masterDataTabRoute, helpRoute, helpArticleRoute, counterRoute, paymentsRoute, sessionsRoute, collectionsRoute,
+    disconnectionsRoute, forDisconnectionRoute, depositsRoute, applicationsRoute, transfersRoute, approvalInboxRoute, approvalWorkflowsRoute, approvalWorkflowNewRoute, approvalWorkflowEditRoute, approvalDelegationsRoute, adjustmentsRoute, disputesRoute, agingRoute, surchargesRoute, scheduledReportsRoute, productionRoute, reportRoute, reportsOldRoute, dashboardRoute, ...analyticsRoutes, analyticsOldRoute, discountsRoute, penaltiesRoute, chargesRoute, chargesTabRoute, masterDataTabRoute, helpRoute, helpArticleRoute,
+    serviceRequestsRoute, jobOrdersRoute, jobOrderRoute, myJobsRoute, schedulesRoute, assetsRoute, assetRoute, interruptionsRoute,
+    counterRoute, paymentsRoute, sessionsRoute, collectionsRoute,
   ]),
 ]);
 

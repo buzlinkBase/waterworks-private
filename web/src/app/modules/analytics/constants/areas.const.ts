@@ -1,3 +1,4 @@
+import { JOB_VIEW, REQUEST_VIEW } from "@/app/modules/maintenance/constants/permission.const";
 import type { AnalyticsArea } from "../models/analytics.model";
 import type { KpiDirection } from "../utils/analytics-format";
 
@@ -114,6 +115,22 @@ export const AREAS: Record<AnalyticsArea, AreaConfig> = {
     bars: { zone: ["active", "off"], classification: ["active", "off"] },
     hasFilters: true,
   },
+  maintenance: {
+    title: "Repair analytics", subtitle: "What breaks, how soon it is fixed, and what it costs.",
+    note: "Problems count on the day they were reported. Time, cost and being on time count on the day the work was finished. Water lost is the crew's estimate.",
+    charts: [
+      { title: "Reported, taken on and finished", kind: "bar", series: ["requests", "jobs", "finished"] },
+      { title: "Share finished on time", kind: "line", series: ["ontime"] },
+      { title: "Average hours from report to repair", kind: "line", series: ["hours"] },
+      { title: "Cost of the work", kind: "bar", series: ["cost"] },
+      { title: "Water lost, estimated", kind: "bar", series: ["lost"] },
+      { title: "Work sent back", kind: "bar", series: ["rework"] },
+    ],
+    directions: { ontime: "up-is-good", hours: "down-is-good", lost: "down-is-good", requests: "down-is-good" },
+    opens: same("requests", "jobs", "finished", "ontime", "hours", "cost", "lost", "open", "late", "rework"),
+    bars: { state: ["jobs", "late"] },
+    hasFilters: true,
+  },
   corrections: {
     title: "Discount and correction analytics", subtitle: "What was taken off the bills, and what was put right after them.",
     note: "Discounts by bill date. Memos count in the month they were approved, not the month of the bill they correct. Disputes count when they were raised.",
@@ -129,7 +146,7 @@ export const AREAS: Record<AnalyticsArea, AreaConfig> = {
   },
   approvals: {
     title: "Approval analytics", subtitle: "What is asked for, how it is decided, and how long it takes.",
-    note: "Memos, discounts, new connections, disconnections and transfers, by the day they were asked for.",
+    note: "Memos, discounts, new connections, disconnections, transfers and job orders, by the day they were asked for.",
     charts: [
       { title: "Requests, by outcome", kind: "stacked", series: ["approved", "declined", "waiting", "cancelled"] },
       { title: "Average days to decide", kind: "line", series: ["days"] },
@@ -163,8 +180,8 @@ export function seriesDrill(config: AreaConfig, series: string): { figure: strin
   return config.opens[series] ? { figure: config.opens[series] } : null;
 }
 
-/** What a record is called, and where it opens when it is about no consumer. */
-export const RECORD_KIND: Record<string, { label: string; path?: string; permission?: string }> = {
+/** What a record is called, and where it opens when it is about no consumer. One with a page of its own always opens that. */
+export const RECORD_KIND: Record<string, { label: string; path?: string; permission?: string; page?: (id: string) => string }> = {
   bill: { label: "Bill" },
   payment: { label: "Payment" },
   consumer: { label: "Consumer" },
@@ -176,6 +193,9 @@ export const RECORD_KIND: Record<string, { label: string; path?: string; permiss
   meter: { label: "Meter", path: "/meters", permission: "waterworks:Meter:View" },
   application: { label: "New connection", path: "/applications", permission: "waterworks:Service Application:View" },
   "cash-session": { label: "Cash session", path: "/cashiering/sessions", permission: "waterworks:Cashiering:View" },
+  job: { label: "Job order", page: (id) => `/job-orders/${id}`, permission: JOB_VIEW },
+  request: { label: "Service request", page: (id) => `/service-requests?request=${id}`, permission: REQUEST_VIEW },
+  "approval-joborder": { label: "Job order", page: (id) => `/job-orders/${id}`, permission: JOB_VIEW },
   "approval-memo": { label: "Memo", path: "/adjustments", permission: "waterworks:Adjustment:View" },
   "approval-discount": { label: "Discount", path: "/discounts", permission: "waterworks:Discount:View" },
   "approval-connection": { label: "New connection", path: "/applications", permission: "waterworks:Service Application:View" },

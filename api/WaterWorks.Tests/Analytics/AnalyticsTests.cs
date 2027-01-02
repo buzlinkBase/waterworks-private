@@ -85,7 +85,7 @@ public class AnalyticsTests
         var c = await BusyAsync(existing);
         await using var _ = c.L;
         // These open the list of what they are worked out from, or nothing.
-        HashSet<string> loose = ["payers", "average", "price", "efficiency", "rate", "days", "off", "lastYear", "owing", "owingThen", "largest", "averageUse", "averageBill"], silent = ["average", "price", "efficiency", "lastYear", "owing", "owingThen", "payers"];
+        HashSet<string> loose = ["payers", "average", "price", "efficiency", "rate", "days", "off", "lastYear", "owing", "owingThen", "largest", "averageUse", "averageBill", "ontime", "hours"], silent = ["average", "price", "efficiency", "lastYear", "owing", "owingThen", "payers"];
         var checkedRows = 0;
         foreach (var area in Enum.GetValues<AnalyticsArea>())
         {

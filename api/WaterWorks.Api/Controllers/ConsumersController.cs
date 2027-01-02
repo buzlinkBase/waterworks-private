@@ -62,12 +62,13 @@ public class ConsumersController(IConsumerService consumers, IMeterService meter
         return Ok(Scrub(await consumers.GetAsync(id, true, token)));
     }
 
-    /// <summary>Payments, memos, discounts, applications and disconnection orders of the consumer; each list only for a caller who may see it.</summary>
+    /// <summary>Payments, memos, discounts, applications, disconnection orders, reported problems and repairs of the consumer; each list only for a caller who may see it.</summary>
     [HttpGet("{id:guid}/activity"), RequirePermission("waterworks:Consumer:View")]
     public async Task<ActionResult<ConsumerActivity>> Activity(Guid id, CancellationToken token) =>
         Ok(await activity.GetAsync(id, new ActivityAccess(
             User.HasAnyPermission("waterworks:Cashiering:View"), User.HasAnyPermission("waterworks:Adjustment:View"), User.HasAnyPermission("waterworks:Discount:View"),
-            User.HasAnyPermission("waterworks:Service Application:View"), User.HasAnyPermission("waterworks:Disconnection:View")), token));
+            User.HasAnyPermission("waterworks:Service Application:View"), User.HasAnyPermission("waterworks:Disconnection:View"),
+            User.HasAnyPermission("waterworks:Service Request:View"), User.HasAnyPermission("waterworks:Job Order:View")), token));
 
     /// <summary>What closing the account would do: the balance, the last usage up to the reading, the deposit held and applied, the refund, and what blocks it.</summary>
     [HttpGet("{id:guid}/closure-preview"), RequirePermission("waterworks:Consumer:Close")]

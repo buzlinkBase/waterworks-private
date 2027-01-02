@@ -109,6 +109,7 @@ public sealed class AccountClosureService(IUnitOfWorkService uow, ICurrentUser u
         if (c.ConsumerState == ConsumerStatus.Closed) blocker = "This account is already closed.";
         else if (c.ConsumerState == ConsumerStatus.Applicant) blocker = "This is an applicant. Cancel the application instead.";
         else if (await Transfers.TransferService.OpenNumberAsync(db, c.Id, token) is { } transfer) blocker = $"Transfer {transfer} is in progress. Finish or cancel it first.";
+        else if (await Maintenance.JobOrderService.OpenChargeableAsync(db, c.Id, token) is { } job) blocker = $"Job order {job} will be charged to this consumer and is not finished. Finish or cancel it first.";
         else if (drafts > 0) blocker = $"There {(drafts == 1 ? "is a draft bill" : $"are {drafts} draft bills")} for this account. Post or remake the bills first.";
         // It can only be collected once it is on the account, and taking the meter off puts it there.
         else if (owed > 0 && lastCharge > 0) blocker = $"With the last usage ({lastCharge:N2}), the account still owes {owed:N2} after the deposit. Take the meter off first, so the usage is on the account, then collect it.";

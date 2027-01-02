@@ -79,6 +79,22 @@ public class WaterWorksContext : DbContext, ICurrentTenantContext
     public DbSet<ProductionLog> ProductionLogs => Set<ProductionLog>();
     public DbSet<ReportSchedule> ReportSchedules => Set<ReportSchedule>();
 
+    public DbSet<ProblemType> ProblemTypes => Set<ProblemType>();
+    public DbSet<ProblemTypeTarget> ProblemTypeTargets => Set<ProblemTypeTarget>();
+    public DbSet<Material> Materials => Set<Material>();
+    public DbSet<Crew> Crews => Set<Crew>();
+    public DbSet<CrewMember> CrewMembers => Set<CrewMember>();
+    public DbSet<Asset> Assets => Set<Asset>();
+    public DbSet<ServiceRequest> ServiceRequests => Set<ServiceRequest>();
+    public DbSet<JobOrder> JobOrders => Set<JobOrder>();
+    public DbSet<JobOrderTask> JobOrderTasks => Set<JobOrderTask>();
+    public DbSet<JobOrderLine> JobOrderLines => Set<JobOrderLine>();
+    public DbSet<JobOrderEvent> JobOrderEvents => Set<JobOrderEvent>();
+    public DbSet<JobOrderCharge> JobOrderCharges => Set<JobOrderCharge>();
+    public DbSet<MaintenancePlan> MaintenancePlans => Set<MaintenancePlan>();
+    public DbSet<WaterInterruption> WaterInterruptions => Set<WaterInterruption>();
+    public DbSet<WaterInterruptionZone> WaterInterruptionZones => Set<WaterInterruptionZone>();
+
     public DbSet<ApprovalWorkflow> ApprovalWorkflows => Set<ApprovalWorkflow>();
     public DbSet<ApprovalWorkflowStep> ApprovalWorkflowSteps => Set<ApprovalWorkflowStep>();
     public DbSet<ApprovalStepApprover> ApprovalStepApprovers => Set<ApprovalStepApprover>();

@@ -1,7 +1,7 @@
 /** What a report is about, as its address and the API name it. */
 export const ASKED = ["periodId", "from", "to", "consumerId"] as const;
 /** What narrows a detailed report to one figure of the summary it was opened from. */
-const WORDS = ["barangay", "zone", "classification", "channel", "cashier", "type", "charge", "status"] as const;
+const WORDS = ["barangay", "zone", "classification", "channel", "cashier", "type", "charge", "status", "problemType", "priority", "crew", "technician", "asset", "cause", "material", "timing", "age"] as const;
 const NARROWED = [...WORDS, "sessionId"] as const;
 
 export type ReportSearch = Partial<Record<(typeof ASKED)[number] | (typeof NARROWED)[number], string>>;

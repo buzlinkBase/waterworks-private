@@ -69,6 +69,7 @@ public sealed class AnalyticsService(IUnitOfWorkService uow, IAgingService aging
             AnalyticsArea.Water => new WaterAnalytics(db, scope, Today),
             AnalyticsArea.Service => new ServiceAnalytics(db, scope, Today),
             AnalyticsArea.Corrections => new CorrectionAnalytics(db, scope, Today),
+            AnalyticsArea.Maintenance => new MaintenanceAnalytics(db, scope, Today, clock.GetUtcNow().UtcDateTime),
             AnalyticsArea.Classifications => new ClassificationAnalytics(db, aging, scope, Today),
             _ => throw new NotFoundException("That page"),
         };

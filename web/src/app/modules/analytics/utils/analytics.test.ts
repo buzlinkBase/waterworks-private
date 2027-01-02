@@ -25,6 +25,7 @@ describe("the figures", () => {
     expect(formatValue(1250.5, "Currency", "PHP")).toBe("₱1,250.50");
     expect(formatHeadline(1250.5, "Currency", "PHP")).toBe("₱1,251");
     expect(formatValue(1, "Days", "PHP")).toBe("1 day");
+    expect(formatValue(1, "Hours", "PHP")).toBe("1 hour");
     expect(formatValue(1250.5, "Volume", "PHP")).toBe("1,250.5 m³");
     expect(formatValue(null, "Percent", "PHP")).toBe("—");
     expect(formatValue(0, "Percent", "PHP")).toBe("0%");
@@ -51,6 +52,13 @@ describe("opening a figure", () => {
     expect(recordPath(record({}), () => false)).toBeNull();
     expect(recordPath(record({ kind: "application", consumerId: null }), () => true)).toBe("/applications");
     expect(recordPath(record({ consumerId: null }), () => true)).toBeNull();
+  });
+  it("opens a job order or a service request itself, also when it is about a consumer", () => {
+    const record = (kind: string) => ({ kind, id: "1", consumerId: "c1" }) as AnalyticsRecord;
+    expect(recordPath(record("job"), () => true)).toBe("/job-orders/1");
+    expect(recordPath(record("approval-joborder"), () => true)).toBe("/job-orders/1");
+    expect(recordPath(record("request"), () => true)).toBe("/service-requests?request=1");
+    expect(recordPath(record("job"), (p) => p === "waterworks:Consumer:View")).toBeNull();
   });
 });
 

@@ -10,6 +10,7 @@ public enum ApprovalType
     Connection = 2,
     Disconnection = 3,
     Transfer = 4,
+    JobOrder = 5,
 }
 
 public enum ApproverKind

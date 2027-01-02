@@ -10,13 +10,14 @@ import { CatchUpSettings } from "../components/catch-up-settings";
 import { DevelopmentSettings } from "../components/development-settings";
 import { DisconnectionSettings } from "../components/disconnection-settings";
 import { DisputeSettings } from "../components/dispute-settings";
+import { MaintenanceSettings } from "../components/maintenance-settings";
 import { TransferSettings } from "../components/transfer-settings";
 import type { SettingsSection } from "../models/settings.model";
 
 const GROUPS: SectionNavGroup[] = [
   { title: "Billing", items: [{ key: "bill-layout", label: "Bill layout" }, { key: "unbilled", label: "Unbilled months" }, { key: "disputes", label: "Bill disputes" }] },
   { title: "Follow-up", items: [{ key: "aging", label: "Aging" }, { key: "disconnection", label: "Disconnection" }] },
-  { title: "Service", items: [{ key: "transfers", label: "Transfers" }] },
+  { title: "Service", items: [{ key: "transfers", label: "Transfers" }, { key: "repairs", label: "Repairs" }] },
   { title: "Approvals", items: [{ key: "approvals", label: "Approvals" }] },
   // Only on a developer's own copy (vite dev server), never in a build.
   ...(import.meta.env.DEV ? [{ title: "Development", items: [{ key: "development", label: "Purge and reseed" }] }] : []),
@@ -28,6 +29,7 @@ const PANES: Partial<Record<SettingsSection, ReactNode>> = {
   aging: <AgingSettings />,
   disconnection: <DisconnectionSettings />,
   transfers: <TransferSettings />,
+  repairs: <MaintenanceSettings />,
   approvals: <ApprovalSettings />,
   ...(import.meta.env.DEV ? { development: <DevelopmentSettings /> } : {}),
 };

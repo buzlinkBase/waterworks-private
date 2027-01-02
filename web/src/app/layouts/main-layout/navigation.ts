@@ -1,6 +1,11 @@
 import { createElement, type ReactNode } from "react";
 import {
+  AlertOutlined,
   ApartmentOutlined,
+  CarryOutOutlined,
+  ClusterOutlined,
+  PauseCircleOutlined,
+  SolutionOutlined,
   AuditOutlined,
   SwapOutlined,
   WarningOutlined,
@@ -36,6 +41,7 @@ import {
 import { REPORTS_EXPORT, REPORTS_VIEW } from "@/app/modules/analytics/constants/areas.const";
 import { REPORT_SECTIONS, reportPath, SCHEDULED_PATH } from "@/app/modules/reports/report-pages.const";
 import { APPROVE_PERMISSIONS } from "@/app/modules/approvals/models/approval.model";
+import { JOB_EXECUTE, JOB_VIEW, MAINTENANCE_VIEW, REQUEST_VIEW } from "@/app/modules/maintenance/constants/permission.const";
 import type { FeatureKey } from "@onepunch/core/constants/entitlement-keys.const";
 
 /** A page that is also a step of getting a location running: "Next step" reads these. */
@@ -139,6 +145,18 @@ export const WATERWORKS_NAV: NavGroup[] = [
     ],
   },
   {
+    label: "Maintenance",
+    icon: createElement(ToolOutlined),
+    items: [
+      { label: "Service requests", path: "/service-requests", icon: createElement(AlertOutlined), permission: [REQUEST_VIEW] },
+      { label: "Job orders", path: "/job-orders", icon: createElement(ToolOutlined), permission: [JOB_VIEW] },
+      { label: "My jobs", path: "/my-jobs", icon: createElement(SolutionOutlined), permission: [JOB_EXECUTE] },
+      { label: "Schedules", path: "/maintenance/schedules", icon: createElement(CarryOutOutlined), permission: [MAINTENANCE_VIEW] },
+      { label: "Assets", path: "/maintenance/assets", icon: createElement(ClusterOutlined), permission: [MAINTENANCE_VIEW] },
+      { label: "Water interruptions", path: "/maintenance/interruptions", icon: createElement(PauseCircleOutlined), permission: [MAINTENANCE_VIEW] },
+    ],
+  },
+  {
     label: "Reports",
     icon: createElement(BarChartOutlined),
     items: [
@@ -158,6 +176,7 @@ export const WATERWORKS_NAV: NavGroup[] = [
       { label: "Classifications", path: "/analytics/classifications", icon: createElement(PieChartOutlined), permission: [REPORTS_VIEW] },
       { label: "Water and readings", path: "/analytics/water", icon: createElement(DashboardOutlined), permission: [REPORTS_VIEW] },
       { label: "Service", path: "/analytics/service", icon: createElement(PhoneOutlined), permission: [REPORTS_VIEW] },
+      { label: "Repairs", path: "/analytics/maintenance", icon: createElement(ToolOutlined), permission: [REPORTS_VIEW] },
       { label: "Corrections", path: "/analytics/corrections", icon: createElement(PercentageOutlined), permission: [REPORTS_VIEW] },
       { label: "Approvals", path: "/analytics/approvals", icon: createElement(AuditOutlined), permission: [REPORTS_VIEW] },
     ],
@@ -176,7 +195,7 @@ export const WATERWORKS_NAV: NavGroup[] = [
     items: [
       { label: "Structure", path: "/structure", icon: createElement(ApartmentOutlined), permission: ["waterworks:Structure:View"],
         guide: { title: "Set up the places", description: "Add your barangays, zones and the routes meter readers walk." } },
-      { label: "Master data", path: "/master-data", icon: createElement(DatabaseOutlined), permission: ["waterworks:Master Data:View"],
+      { label: "Master data", path: "/master-data", icon: createElement(DatabaseOutlined), permission: ["waterworks:Master Data:View", MAINTENANCE_VIEW],
         guide: { title: "Check the lists", description: "Consumer classifications and meter brands. Rates will be set per classification." } },
       { label: "Rates", path: "/rates", icon: createElement(DollarOutlined), permission: ["waterworks:Rates:View"],
         guide: { title: "Set the rates", description: "The tariff per classification, from the date it takes effect. Try it with a consumption before the first bill." } },
@@ -186,7 +205,7 @@ export const WATERWORKS_NAV: NavGroup[] = [
         guide: { title: "Plan the month", description: "Add the billing period and set the reading, bill, due and penalty dates of each zone." } },
       { label: "Approval workflows", path: "/approvals/workflows", icon: createElement(ToolOutlined), permission: ["waterworks:Location Settings:View"] },
       { label: "Settings", path: "/settings", icon: createElement(SettingOutlined), permission: ["waterworks:Location Settings:View"],
-        guide: { title: "Check the settings", description: "The lines printed on every bill, and the rules for disputes, aging, disconnection, transfers and approvals." } },
+        guide: { title: "Check the settings", description: "The lines printed on every bill, and the rules for disputes, aging, disconnection, transfers, repairs and approvals." } },
     ],
   },
 ];

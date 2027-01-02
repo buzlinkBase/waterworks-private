@@ -71,6 +71,12 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IDisconnectionService, DisconnectionService>();
         services.AddScoped<IPaymentPromiseService, PaymentPromiseService>();
         services.AddScoped<Transfers.ITransferService, Transfers.TransferService>();
+        services.AddScoped<Maintenance.IMaintenanceListService, Maintenance.MaintenanceListService>();
+        services.AddScoped<Maintenance.IAssetService, Maintenance.AssetService>();
+        services.AddScoped<Maintenance.IServiceRequestService, Maintenance.ServiceRequestService>();
+        services.AddScoped<Maintenance.IJobOrderService, Maintenance.JobOrderService>();
+        services.AddScoped<Maintenance.IMaintenancePlanService, Maintenance.MaintenancePlanService>();
+        services.AddScoped<Maintenance.IInterruptionService, Maintenance.InterruptionService>();
         services.AddScoped<WaterWorks.Core.Exports.IExportService, WaterWorks.Core.Exports.ExportService>();
         return services;
     }

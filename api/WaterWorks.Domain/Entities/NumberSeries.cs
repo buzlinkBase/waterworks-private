@@ -33,4 +33,7 @@ public static class NumberSeriesCodes
     public const string ServiceApplication = "service-application";
     public const string WorkOrder = "work-order";
     public const string Transfer = "transfer";
+    public const string ServiceRequest = "service-request";
+    public const string JobOrder = "job-order";
+    public const string Interruption = "interruption";
 }

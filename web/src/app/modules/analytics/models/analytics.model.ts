@@ -1,6 +1,6 @@
 /** The Analytics pages, as the API names them (`analytics/{area}`). */
-export type AnalyticsArea = "billing" | "collections" | "receivables" | "water" | "service" | "corrections" | "approvals" | "classifications";
-export type AnalyticsUnit = "Count" | "Percent" | "Days" | "Currency" | "Volume";
+export type AnalyticsArea = "billing" | "collections" | "receivables" | "water" | "service" | "corrections" | "approvals" | "classifications" | "maintenance";
+export type AnalyticsUnit = "Count" | "Percent" | "Days" | "Currency" | "Volume" | "Hours";
 
 /** Dates are inclusive, YYYY-MM-DD. */
 export interface AnalyticsFilter { from: string; to: string; zoneId?: string; classificationId?: string }
