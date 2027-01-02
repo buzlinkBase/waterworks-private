@@ -32,6 +32,14 @@ export const CASHIER_ARTICLES: HelpArticle[] = [
         heading: "Looking back",
         body: ["Payments lists every payment, from the counter and from payment apps (a cashier sees their own; a manager sees everyone's). Collections totals what was collected by day, channel and cashier; reversed payments are not counted."],
       },
+      {
+        heading: "A payment was reversed by mistake",
+        body: ["On the Payments page, press Undo the reversal beside it and say why. The payment counts again with the same receipt number and date, and an early payment incentive it had earned comes back."],
+        tips: [
+          "For a cash payment, undo it before the session it was reversed in is closed. After that the drawer was counted, so receive the payment again instead.",
+          "Penalties charged while it was reversed stay. Correct them with a credit memo.",
+        ],
+      },
     ],
   },
   {

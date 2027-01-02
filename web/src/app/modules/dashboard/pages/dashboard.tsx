@@ -1,15 +1,20 @@
 import type { ReactNode } from "react";
 import { Alert, Card, Col, Empty, Progress, Row, Skeleton, Table, Typography } from "antd";
 import { Link } from "@tanstack/react-router";
+import dayjs from "dayjs";
 import { PermissionGate } from "@onepunch/ui/components/permission-gate/permission-gate";
 import { PageHeader } from "@/shared/components/page-header";
 import { useCurrency } from "@/shared/hooks/use-currency";
 import { formatDate, formatMoney } from "@/shared/utils/format";
+import { filterFromSearch } from "@/app/modules/analytics/utils/analytics-search";
 import { KpiTile } from "@/app/modules/analytics/components/kpi-tile";
 import { useDashboard } from "@/app/modules/analytics/hooks/use-analytics-queries";
 import type { RecentPayment } from "@/app/modules/analytics/models/analytics.model";
 import { ReportCellLink } from "@/app/modules/reports/report-cell-link";
 import type { ReportSearch } from "@/app/modules/reports/report-search";
+import { AreaBreakdown, AreaTrend } from "../components/area-cards";
+import { ConsumersChart } from "../components/consumers-chart";
+import { WaitingBars } from "../components/waiting-bars";
 
 /** A figure that opens the report listing what it counts. None, nothing to open. */
 function ToReport({ of, report, query, children }: { of: number; report: string; query: ReportSearch; children: ReactNode }) {
@@ -21,7 +26,34 @@ function ToDebts({ of, figure, title, children }: { of: number; figure: "owed" |
   return of === 0 ? <>{children}</> : <Link to={"/analytics/receivables" as "/home"} search={{ figure, title } as never} className={figure === "overdue" ? "text-inherit! underline" : undefined}>{children}</Link>;
 }
 
-/** Today at a glance: what came in, how the month's work is going, and what waits on someone. Each figure opens what it is made of. Trends live on the Analytics page. */
+/** The report that lists the consumers of each status. */
+const CONSUMER_LISTS = {
+  active: { report: "consumer-list", query: { status: "Active" } },
+  disconnected: { report: "disconnected", query: {} },
+  applicants: { report: "consumer-list", query: { status: "Applicant" } },
+  closed: { report: "consumer-list", query: { status: "Closed" } },
+} satisfies Record<string, { report: string; query: ReportSearch }>;
+
+/** The last 12 months in charts. They ask for the same figures as the Analytics pages do when opened, so those open at once. */
+function Charts({ today, children }: { today: string; children: ReactNode }) {
+  const currency = useCurrency();
+  const filter = filterFromSearch({}, dayjs(today));
+  return (
+    <>
+      <div className="grid gap-4 xl:grid-cols-5">
+        <div className="min-w-0 xl:col-span-3"><AreaTrend area="collections" filter={filter} title="Billed and collected" currency={currency} kind="bar" series={["billed", "collected"]} listedOn={{ billed: "billing" }} /></div>
+        <div className="min-w-0 xl:col-span-2"><AreaBreakdown area="receivables" filter={filter} title="Owed today, by age of the debt" currency={currency} breakdown="age" /></div>
+      </div>
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <AreaTrend area="water" filter={filter} title="Water billed" currency={currency} kind="bar" series={["use"]} />
+        <AreaTrend area="collections" filter={filter} title="Collected by channel" currency={currency} kind="stacked" series={["channel:*"]} />
+        <div className="min-w-0 md:col-span-2 xl:col-span-1">{children}</div>
+      </div>
+    </>
+  );
+}
+
+/** Today at a glance: what came in, the last 12 months in charts, how the month's work is going, and what waits on someone. Each figure opens what it is made of. */
 export default function DashboardPage() {
   const currency = useCurrency();
   const { data, isLoading, isError } = useDashboard();
@@ -29,7 +61,7 @@ export default function DashboardPage() {
 
   return (
     <>
-      <PageHeader title="Dashboard" subtitle="Today's work and where the month stands." />
+      <PageHeader title="Dashboard" subtitle="Today's work, the last 12 months, and where this month stands." />
       {isLoading ? (
         <Skeleton active />
       ) : isError || !data ? (
@@ -47,41 +79,47 @@ export default function DashboardPage() {
                 <ToReport of={data.consumers.disconnected} report="disconnected" query={{}}>{data.consumers.disconnected} disconnected</ToReport> · <ToReport of={data.consumers.applicants} report="consumer-list" query={{ status: "Applicant" }}>{data.consumers.applicants} applicants</ToReport>
               </>} /></Col>
           </Row>
+          <Charts today={data.today}>
+            <ConsumersChart counts={data.consumers} link={(state, v) => <ToReport of={data.consumers[state]} {...CONSUMER_LISTS[state]}>{v}</ToReport>} />
+          </Charts>
           <Row gutter={[16, 16]}>
             <Col xs={24} lg={14}>
               <Card title={data.period ? `Reading progress · ${data.period.name}` : "This month"} extra={data.period && <PermissionGate permission="waterworks:Reading:View"><Link to="/readings/review">Review readings</Link></PermissionGate>}>
                 {data.period ? (
-                  <>
-                    <Progress percent={data.period.readPercent} />
-                    <Typography.Paragraph type="secondary">
-                      <ToReport of={data.period.metered} report="reading-progress" query={{ periodId: data.period.id }}>{data.period.read} of {data.period.metered} meters read</ToReport>
-                      {" · "}<ToReport of={data.period.draftBills} report="proof-list" query={{ periodId: data.period.id, status: "Draft" }}>{data.period.draftBills} draft</ToReport>
-                      {" and "}<ToReport of={data.period.postedBills} report="proof-list" query={{ periodId: data.period.id, status: "Posted" }}>{data.period.postedBills} posted bills</ToReport>
-                    </Typography.Paragraph>
-                    <div className="flex flex-col gap-2">
+                  <div className="flex flex-col items-center gap-6 md:flex-row">
+                    <div className="w-52 shrink-0 text-center">
+                      <Progress type="dashboard" size={168} strokeWidth={10} percent={data.period.readPercent} format={(p) => <span className="text-3xl font-semibold">{p}%</span>} />
+                      <Typography.Paragraph type="secondary" className="mb-0!">
+                        <ToReport of={data.period.metered} report="reading-progress" query={{ periodId: data.period.id }}>{data.period.read} of {data.period.metered} meters read</ToReport>
+                        {" · "}<ToReport of={data.period.draftBills} report="proof-list" query={{ periodId: data.period.id, status: "Draft" }}>{data.period.draftBills} draft</ToReport>
+                        {" and "}<ToReport of={data.period.postedBills} report="proof-list" query={{ periodId: data.period.id, status: "Posted" }}>{data.period.postedBills} posted bills</ToReport>
+                      </Typography.Paragraph>
+                    </div>
+                    <div className="flex max-h-64 w-full min-w-0 flex-1 flex-col gap-2 overflow-y-auto">
                       {data.period.zones.map((z) => (
-                        <div key={z.name} className="flex items-center gap-3">
-                          <span className="w-32 shrink-0 truncate">{z.name}</span>
-                          <Progress className="m-0 flex-1" size="small" percent={z.metered === 0 ? 0 : Math.round((100 * z.read) / z.metered)} format={() => `${z.read}/${z.metered}`} />
-                          <span className="w-20 shrink-0 text-right">
-                            {z.read < z.metered && <ToReport of={z.metered - z.read} report="unread-meters" query={{ periodId: data.period!.id, zone: z.name, status: "Not read yet" }}>{z.metered - z.read} unread</ToReport>}
-                          </span>
+                        <div key={z.name}>
+                          <div className="flex items-baseline gap-3 text-xs">
+                            <span className="min-w-0 truncate">{z.name}</span>
+                            <span className="ml-auto shrink-0 tabular-nums text-(--ant-color-text-secondary)">{z.read}/{z.metered}</span>
+                            {z.read < z.metered && <span className="shrink-0"><ToReport of={z.metered - z.read} report="unread-meters" query={{ periodId: data.period!.id, zone: z.name, status: "Not read yet" }}>{z.metered - z.read} unread</ToReport></span>}
+                          </div>
+                          <Progress className="m-0! block!" size={["100%", 10]} percent={z.metered === 0 ? 0 : Math.round((100 * z.read) / z.metered)} showInfo={false} />
                         </div>
                       ))}
                     </div>
-                  </>
+                  </div>
                 ) : (
                   <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={<>No open billing period. <Link to="/periods">Create one</Link>.</>} />
                 )}
               </Card>
             </Col>
             <Col xs={24} lg={10}>
-              <Card title="Waiting for someone">
-                <ul className="m-0 flex list-none flex-col gap-2 p-0">
-                  <li><Link to="/approvals/inbox">{data.pendingApprovals} approvals in progress</Link></li>
-                  <li><Link to="/adjustments" search={{ status: "Pending" } as never}>{data.pendingMemos} memos pending</Link></li>
-                  <li><Link to="/disputes">{data.openDisputes} bill disputes open</Link></li>
-                </ul>
+              <Card title="Waiting for someone" className="h-full">
+                <WaitingBars items={[
+                  { label: "Approvals in progress", count: data.pendingApprovals, to: "/approvals/inbox" },
+                  { label: "Memos pending", count: data.pendingMemos, to: "/adjustments", search: { status: "Pending" } },
+                  { label: "Bill disputes open", count: data.openDisputes, to: "/disputes" },
+                ]} />
               </Card>
             </Col>
           </Row>

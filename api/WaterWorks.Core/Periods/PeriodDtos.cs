@@ -1,6 +1,7 @@
 namespace WaterWorks.Core.Periods;
 
-public sealed record PeriodListItem(Guid Id, int Year, int Month, string Name, bool IsLocked, int ScheduledZones, int ActiveZones);
+/// <param name="CanRemove">Open, and nothing was recorded in it yet: no reading, bill, bill run or water production.</param>
+public sealed record PeriodListItem(Guid Id, int Year, int Month, string Name, bool IsLocked, int ScheduledZones, int ActiveZones, bool CanRemove);
 
 public sealed record ScheduleDto(
     Guid Id, Guid ZoneId, string? ReaderName,

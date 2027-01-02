@@ -205,6 +205,7 @@ Rules: `decimal` money, line-level away-from-zero rounding, `DateOnly`, one read
 - Retries are safe: one idempotency key per attempt; the same key returns the same receipt, a different amount under the same key is refused.
 - Payment date is today (Asia/Manila business date); backdating only up to the `payments.backdating-max-days` setting (default 0); never the future.
 - Reversal needs its own permission, a reason and the reverser's open session. It writes an opposite ledger entry (linked by `ReversesEntryId`), makes the charges open again, and keeps the payment marked Reversed. Cash comes out of the reverser's drawer (nets to zero if same session).
+- Undoing a mistaken reversal (`payments/{id}/undo-reversal`, same permission, needs a reason) writes an entry that reverses the reversal, so the payment's own entry stands again with its original date (`LedgerReversals` is the one rule for what stands). Early payment credits come back. Refused for cash once the session it was reversed in is closed, and for an app payment whose reference was uploaded again.
 - Official receipt PDF (amount in words, allocations, CANCELLED mark when reversed) using the company name from the token and header/footer from bill settings.
 - Cashiers see their own sessions and payments; `Cashiering:Export` (manager) sees all and the collections report (by day, channel, cashier; reversed payments excluded).
 

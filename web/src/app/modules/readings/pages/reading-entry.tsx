@@ -2,13 +2,13 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Card, Dropdown, Input, Progress, Select, Spin, Typography } from "antd";
 import type { InputRef } from "antd";
 import { Link } from "@tanstack/react-router";
-import { EyeInvisibleOutlined, LockOutlined } from "@ant-design/icons";
+import { EyeInvisibleOutlined, LockOutlined, SearchOutlined } from "@ant-design/icons";
 import { IconAction } from "@onepunch/ui/components/icon-action/icon-action";
 import { PageHeader } from "@/shared/components/page-header";
 import { formatReading } from "@/shared/utils/format";
 import { FlagTags } from "../components/flag-tags";
 import { StateTag } from "../components/state-tag";
-import { useCapture, useReadingPeriods, useReadingRoutes, useSheet } from "../hooks/use-reading-queries";
+import { useCapture, useFindToRead, useReadingPeriods, useReadingRoutes, useSheet } from "../hooks/use-reading-queries";
 import type { CaptureOutcome, ReadingState, SheetRow } from "../models/reading.model";
 import { consumptionOf, liveFlags, parseReading, UNREAD_REASONS } from "../utils/reading-math";
 import { FitTable } from "@onepunch/ui/components/fit-table/fit-table";
@@ -20,7 +20,19 @@ export default function ReadingEntry() {
   const { data: routes } = useReadingRoutes();
   const [periodId, setPeriodId] = useState<string | undefined>();
   const [routeId, setRouteId] = useState<string | undefined>();
-  const { data: sheet, isLoading, isFetching } = useSheet(periodId, routeId);
+  const [search, setSearch] = useState("");
+  const searchBox = useRef<InputRef | null>(null);
+  // What is asked for: the text once typing pauses, or at once on Enter.
+  const [asked, setAsked] = useState("");
+  const text = search.trim();
+  const searching = text !== "";
+  const openFirst = useRef(false);
+  const sheetQuery = useSheet(periodId, routeId);
+  const findQuery = useFindToRead(periodId, asked);
+  const sheet = sheetQuery.data;
+  const answered = asked === text && !!findQuery.data && !findQuery.isPlaceholderData;
+  const isLoading = searching ? !findQuery.data && !findQuery.isError : sheetQuery.isLoading;
+  const isFetching = searching ? !answered && !findQuery.isError : sheetQuery.isFetching;
   const capture = useCapture(periodId ?? "");
 
   // What was typed and what the server answered, per consumer, on top of the loaded sheet.
@@ -33,19 +45,37 @@ export default function ReadingEntry() {
   useEffect(() => {
     if (!periodId && periods?.length) setPeriodId((periods.find((p) => !p.isLocked) ?? periods[0]).id);
   }, [periods, periodId]);
-  useEffect(() => { setDrafts({}); setSaved({}); }, [periodId, routeId, sheet?.period.id]);
+  useEffect(() => { setDrafts({}); setSaved({}); }, [periodId, routeId]);
+  useEffect(() => {
+    const timer = setTimeout(() => setAsked(text), 300);
+    return () => clearTimeout(timer);
+  }, [text]);
 
-  const locked = sheet?.period.isLocked ?? false;
+  const period = (searching ? findQuery.data : sheet)?.period;
+  const locked = period?.isLocked ?? false;
   const rows: SheetRow[] = useMemo(() => (sheet?.rows ?? []).map((r) => ({ ...r, ...saved[r.consumerId] })), [sheet, saved]);
+  // A search covers every route; the progress still counts the chosen one.
+  const found: SheetRow[] = useMemo(() => (findQuery.data?.rows ?? []).map((r) => ({ ...r, ...saved[r.consumerId] })), [findQuery.data, saved]);
+  const shown = searching ? found : rows;
   const editable = (r: SheetRow) => !locked && r.hasMeter && r.state !== "Approved";
   const read = rows.filter((r) => r.state !== "None").length;
   const flagged = rows.filter((r) => r.flags.length > 0).length;
 
   const focusNext = (consumerId: string) => {
-    const order = rows.filter(editable);
+    const order = shown.filter(editable);
     const next = order[order.findIndex((r) => r.consumerId === consumerId) + 1];
     if (next) inputs.current[next.consumerId]?.focus();
+    // The last match is done: back to the search for the next consumer.
+    else if (searching) searchBox.current?.focus({ cursor: "all" });
   };
+
+  // Enter in the search can come before the answer: the first match is opened when it is there.
+  const focusFirst = () => {
+    openFirst.current = false;
+    const first = shown.find(editable);
+    if (first) inputs.current[first.consumerId]?.focus();
+  };
+  useEffect(() => { if (answered && openFirst.current) focusFirst(); });
 
   const apply = (outcome: CaptureOutcome) =>
     setSaved((s) => ({
@@ -80,7 +110,7 @@ export default function ReadingEntry() {
 
   return (
     <>
-      <PageHeader title="Reading entry" subtitle="Pick a period and a route, type each meter's reading and press Enter: it saves and moves to the next meter." />
+      <PageHeader title="Reading entry" subtitle="Pick a period and a route, or search any route for a consumer. Type each meter's reading and press Enter: it saves and moves to the next meter." />
       <Card className="mb-4">
         <div className="flex flex-wrap items-center gap-3">
           <Select
@@ -89,9 +119,16 @@ export default function ReadingEntry() {
             options={(periods ?? []).map((p) => ({ value: p.id, label: `${p.name}${p.isLocked ? " (locked)" : ""}` }))}
           />
           <Select
-            className="w-80" showSearch optionFilterProp="label" placeholder="Route" value={routeId} onChange={setRouteId}
+            className="w-80" showSearch optionFilterProp="label" placeholder="Route" value={routeId} onChange={(id) => { setRouteId(id); setSearch(""); }}
             options={(routes ?? []).map((r) => ({ value: r.id, label: `${r.barangayName} · ${r.zoneName} · ${r.name}` }))}
           />
+          {periodId && (
+            <Input
+              ref={searchBox} className="w-72" allowClear prefix={<SearchOutlined />} placeholder="Account, consumer or meter" aria-label="Search all routes"
+              value={search} onChange={(e) => { openFirst.current = false; setSearch(e.target.value); }}
+              onPressEnter={() => { if (!searching) return; if (answered) focusFirst(); else { openFirst.current = true; setAsked(text); } }}
+            />
+          )}
           {sheet && (
             <div className="ml-auto flex items-center gap-4">
               <Progress type="line" className="w-48" percent={rows.length ? Math.round((read / rows.length) * 100) : 0} format={() => `${read} / ${rows.length}`} />
@@ -103,23 +140,24 @@ export default function ReadingEntry() {
 
       {periods?.length === 0 ? (
         <Alert type="info" showIcon message="There is no billing period yet." description={<Link to="/periods">Add the month under Billing periods.</Link>} />
-      ) : !periodId || !routeId ? (
-        <Alert type="info" showIcon message="Choose a period and a route to start reading." />
+      ) : !periodId || (!routeId && !searching) ? (
+        <Alert type="info" showIcon message="Choose a period and a route, or search for a consumer, to start reading." />
       ) : isLoading ? (
         <div className="flex h-48 items-center justify-center"><Spin /></div>
       ) : (
         <>
-          {locked && <Alert className="mb-4" type="info" showIcon icon={<LockOutlined />} message={`${sheet?.period.name} is locked: readings can't be changed.`} />}
+          {locked && <Alert className="mb-4" type="info" showIcon icon={<LockOutlined />} message={`${period?.name} is locked: readings can't be changed.`} />}
+          {searching && findQuery.data?.more && <Alert className="mb-4" type="info" showIcon message={`Only the first ${found.length} matches are shown. Type more to narrow them.`} />}
           <Card>
             <FitTable<SheetRow>
-              rowKey="consumerId" size="small" loading={isFetching && !isLoading} dataSource={rows} pagination={false}
-              locale={{ emptyText: "No active consumer on this route." }}
+              rowKey="consumerId" size="small" loading={isFetching && !isLoading} dataSource={shown} pagination={false}
+              locale={{ emptyText: searching ? "No active consumer matches the search." : "No active consumer on this route." }}
               columns={[
                 { title: "#", dataIndex: "sequence", width: 50 },
                 { title: "Account", dataIndex: "accountNo", width: 110 },
                 {
                   title: "Consumer", key: "name",
-                  render: (_, r) => (<div><div>{r.name}</div>{r.address && <Typography.Text type="secondary" className="text-xs">{r.address}</Typography.Text>}</div>),
+                  render: (_, r) => (<div><div>{r.name}</div>{r.address && <Typography.Text type="secondary" className="text-xs">{r.address}</Typography.Text>}{r.routeName && <div><Typography.Text type="secondary" className="text-xs">{r.routeName}</Typography.Text></div>}</div>),
                 },
                 { title: "Meter", dataIndex: "meterNo", width: 100, render: (v: string | null) => v ?? <Typography.Text type="danger">No meter</Typography.Text> },
                 { title: "Previous", dataIndex: "previousReading", align: "right", width: 100, render: (v: number | null) => formatReading(v) },

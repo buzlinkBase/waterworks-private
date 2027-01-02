@@ -37,7 +37,7 @@ public sealed class BillRemarksBook
 
     public static async Task<BillRemarksBook> LoadAsync(WaterWorksContext db, IReadOnlyCollection<Guid> consumerIds, CancellationToken token)
     {
-        var standing = db.LedgerEntries.AsNoTracking().Where(l => consumerIds.Contains(l.ConsumerId) && !db.LedgerEntries.Any(r => r.ReversesEntryId == l.Id));
+        var standing = db.LedgerEntries.AsNoTracking().Where(l => consumerIds.Contains(l.ConsumerId)).NotReversed(db);
         var credits = await standing.Where(l => l.Kind == LedgerEntryKind.EarlyPayment).OrderBy(l => l.CreatedAt).Select(l => new { l.ConsumerId, l.CreatedAt, l.Credit, l.Reference }).ToListAsync(token);
         // Only a credit needs them: most consumers have none.
         var rewarded = credits.Select(c => c.ConsumerId).Distinct().ToList();

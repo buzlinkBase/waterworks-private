@@ -1,14 +1,16 @@
 import { useMemo, useState } from "react";
 import { Card, Tag } from "antd";
-import { LockOutlined, PlusOutlined } from "@ant-design/icons";
+import { DeleteOutlined, LockOutlined, PlusOutlined } from "@ant-design/icons";
 import { useNavigate } from "@tanstack/react-router";
 import { z } from "zod";
 import { Button } from "@onepunch/ui/components/button/button";
+import { ConfirmAction } from "@onepunch/ui/components/confirm-action/confirm-action";
+import { IconAction } from "@onepunch/ui/components/icon-action/icon-action";
 import { PermissionGate } from "@onepunch/ui/components/permission-gate/permission-gate";
 import { EditModal } from "@/shared/components/edit-modal";
 import { CheckboxField, NumberField, SelectField } from "@/shared/components/form-fields";
 import { PageHeader } from "@/shared/components/page-header";
-import { useCreatePeriod, usePeriods } from "../hooks/use-period-queries";
+import { useCreatePeriod, usePeriods, useRemovePeriod } from "../hooks/use-period-queries";
 import type { PeriodListItem } from "../models/period.model";
 import { MONTHS, nextPeriod } from "../utils/schedule-form";
 import { FitTable } from "@onepunch/ui/components/fit-table/fit-table";
@@ -24,6 +26,7 @@ export default function PeriodList() {
   const navigate = useNavigate();
   const { data, isLoading } = usePeriods();
   const create = useCreatePeriod();
+  const remove = useRemovePeriod();
   const [adding, setAdding] = useState(false);
   const initial = useMemo<Form>(() => ({ ...nextPeriod(data?.[0]), copySchedules: true }), [data]);
   const canCopy = (data ?? []).some((p) => p.scheduledZones > 0);
@@ -54,6 +57,21 @@ export default function PeriodList() {
               },
             },
             { title: "Status", dataIndex: "isLocked", render: (v: boolean) => (v ? <Tag icon={<LockOutlined />}>Locked</Tag> : <Tag color="blue">Open</Tag>) },
+            {
+              title: "", key: "x", width: 56,
+              render: (_, row) => row.canRemove && (
+                <PermissionGate permission="waterworks:Billing Schedule:Delete">
+                  {/* The row opens the month when clicked; the button and its confirmation must not.
+                      The inner span is what the confirmation opens beside: IconAction passes no ref on. */}
+                  <span onClick={(e) => e.stopPropagation()}>
+                    <ConfirmAction verb="Remove" subject="billing period" name={row.name} onConfirm={() => remove.mutate(row.id)}
+                      consequence={row.scheduledZones > 0 ? "Its zones' dates are removed too." : undefined}>
+                      <span><IconAction title="Remove" icon={<DeleteOutlined />} danger write loading={remove.isPending && remove.variables === row.id} /></span>
+                    </ConfirmAction>
+                  </span>
+                </PermissionGate>
+              ),
+            },
           ]}
         />
       </Card>

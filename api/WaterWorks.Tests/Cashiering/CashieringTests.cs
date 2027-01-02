@@ -270,6 +270,51 @@ public class CashieringTests
         await closed.Should().ThrowAsync<RuleException>();
     }
 
+    [Fact]
+    public async Task UndoingAReversal_MakesThePaymentCountAgain_AndItCanBeReversedAgain()
+    {
+        var c = await SetUpAsync();
+        await using var _ = c.L;
+        await c.L.Cashiering.OpenSessionAsync(new OpenSessionRequest(0m), default);
+        var payment = await c.L.Cashiering.ReceiveAsync(Pay(c, 200m), default);
+        await c.L.Cashiering.ReverseAsync(payment.Id, new ReversePaymentRequest("Mistake"), default);
+        (await c.L.Cashiering.GetMySessionAsync(default))!.ExpectedCash.Should().Be(0m);
+
+        var noReason = () => c.L.Cashiering.UndoReversalAsync(payment.Id, new UndoReversalRequest(" "), default);
+        await noReason.Should().ThrowAsync<RuleException>().WithMessage("The reason is required.");
+        var restored = await c.L.Cashiering.UndoReversalAsync(payment.Id, new UndoReversalRequest("Reversed the wrong receipt"), default);
+
+        (restored.Status, restored.ReceiptNumber, restored.BalanceAfter, restored.ReversedAt, restored.ReversalReason).Should().Be(("Posted", payment.ReceiptNumber, 278m, null, null));
+        (await c.L.Cashiering.GetDueAsync(c.Ana.Id, default)).OpenItems.Select(i => i.Open).Should().Equal([278m], "the opening balance is paid again");
+        var session = (await c.L.Cashiering.GetMySessionAsync(default))!;
+        (session.CashCollected, session.CashReversed, session.ExpectedCash).Should().Be((200m, 0m, 200m));
+        (await c.L.Consumers.GetAsync(c.Ana.Id, true, default)).Ledger!.Where(l => l.Kind == "Reversal").Should().HaveCount(2, "nothing is deleted from the ledger");
+        var twice = () => c.L.Cashiering.UndoReversalAsync(payment.Id, new UndoReversalRequest("Again"), default);
+        await twice.Should().ThrowAsync<RuleException>().WithMessage("OR 00000001 is not reversed.");
+
+        (await c.L.Cashiering.ReverseAsync(payment.Id, new ReversePaymentRequest("Bounced after all"), default)).BalanceAfter.Should().Be(478m);
+        (await c.L.Cashiering.GetDueAsync(c.Ana.Id, default)).OpenItems.Select(i => i.Open).Should().Equal(100m, 378m);
+        (await c.L.Cashiering.UndoReversalAsync(payment.Id, new UndoReversalRequest("No, it was fine"), default)).BalanceAfter.Should().Be(278m);
+        (await c.L.Cashiering.GetDueAsync(c.Ana.Id, default)).OpenItems.Select(i => i.Open).Should().Equal(278m);
+    }
+
+    [Fact]
+    public async Task AReversalInAClosedSession_CanBeUndoneOnlyWhenNoCashWasCounted()
+    {
+        var c = await SetUpAsync();
+        await using var _ = c.L;
+        await c.L.Cashiering.OpenSessionAsync(new OpenSessionRequest(0m), default);
+        var cash = await c.L.Cashiering.ReceiveAsync(Pay(c, 100m), default);
+        var check = await c.L.Cashiering.ReceiveAsync(Pay(c, 50m, channel: c.Check, reference: "CHK-1"), default);
+        await c.L.Cashiering.ReverseAsync(cash.Id, new ReversePaymentRequest("Mistake"), default);
+        await c.L.Cashiering.ReverseAsync(check.Id, new ReversePaymentRequest("Mistake"), default);
+        await c.L.Cashiering.CloseSessionAsync(new CloseSessionRequest(0m, null), default);
+
+        var late = () => c.L.Cashiering.UndoReversalAsync(cash.Id, new UndoReversalRequest("Oops"), default);
+        await late.Should().ThrowAsync<RuleException>().WithMessage("*closed*Receive the payment again*");
+        (await c.L.Cashiering.UndoReversalAsync(check.Id, new UndoReversalRequest("Oops"), default)).BalanceAfter.Should().Be(428m);
+    }
+
     // ── Closing the day ────────────────────────────────────────────────────────────────────────────
 
     [Fact]

@@ -102,7 +102,7 @@ public sealed class EarlyPaymentBook
     /// <summary>The fully paid charges of one ledger: the day each was covered, setting the credits in date order against the oldest charges.</summary>
     public static IReadOnlyDictionary<Guid, Settlement> Settlements(IReadOnlyList<LedgerRow> ledger)
     {
-        var reversed = ledger.Where(l => l.ReversesEntryId is not null).Select(l => l.ReversesEntryId!.Value).ToHashSet();
+        var reversed = LedgerReversals.Undone(ledger);
         var counted = ledger.Where(l => l.ReversesEntryId is null && !reversed.Contains(l.Id)).OrderBy(l => l.EntryDate).ThenBy(l => l.CreatedAt).ThenBy(l => l.Id).ToList();
         var credits = new Queue<LedgerRow>(counted.Where(l => l.Credit > 0));
 

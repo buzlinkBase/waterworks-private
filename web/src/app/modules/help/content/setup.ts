@@ -179,6 +179,7 @@ export const SETUP_ARTICLES: HelpArticle[] = [
           { text: "Check the copied dates and change any that fall on a holiday or weekend." },
         ],
         tips: [
+          "Added the wrong month? Press Remove on its row. It shows only while the month is open and has no readings, bills or water production.",
           "The penalty date is the last day to pay without a late charge. What is unpaid at the end of it is charged on the next bill, even if it is paid before that bill is made.",
           "Keep the penalty date before the next month's bill date. Otherwise the late charge waits one more bill.",
         ],

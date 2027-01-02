@@ -30,7 +30,7 @@ public class EarlyPaymentTests
 
     /// <summary>The incentives credited on Ana's ledger that were not taken back.</summary>
     private static async Task<IReadOnlyList<decimal>> CreditsAsync(PenaltyTests.Setup s) =>
-        await s.L.Db.LedgerEntries.AsNoTracking().Where(l => l.ConsumerId == s.Ana.Id && l.Kind == LedgerEntryKind.EarlyPayment && !s.L.Db.LedgerEntries.Any(r => r.ReversesEntryId == l.Id))
+        await s.L.Db.LedgerEntries.AsNoTracking().Where(l => l.ConsumerId == s.Ana.Id && l.Kind == LedgerEntryKind.EarlyPayment).NotReversed(s.L.Db)
             .OrderBy(l => l.Id).Select(l => l.Credit).ToListAsync();
 
     [Fact]
@@ -190,6 +190,39 @@ public class EarlyPaymentTests
         var extra = await PayAsync(s, 50m);
         await s.L.Cashiering.ReverseAsync(extra.Id, new ReversePaymentRequest("Wrong account"), default);
         (await CreditsAsync(s)).Should().Equal(7.56m);
+    }
+
+    [Fact]
+    public async Task UndoingAReversal_GivesTheCreditBack_EvenAfterTheDeadline()
+    {
+        var s = await PenaltyTests.SetUpAsync(none: true);
+        await using var _ = s.L;
+        await Rules(s.L).SaveAsync(null, Rule(), default);
+        var payment = await PayAsync(s, 378m);
+        await s.L.Cashiering.ReverseAsync(payment.Id, new ReversePaymentRequest("Mistake"), default);
+        (await CreditsAsync(s)).Should().BeEmpty();
+        s.L.Time.Advance(TimeSpan.FromDays(30));
+
+        var restored = await s.L.Cashiering.UndoReversalAsync(payment.Id, new UndoReversalRequest("Wrong receipt"), default);
+
+        (restored.EarlyPaymentCredit, restored.BalanceAfter).Should().Be((7.56m, -7.56m));
+        (await CreditsAsync(s)).Should().Equal(7.56m);
+    }
+
+    [Fact]
+    public async Task UndoingAReversal_GivesNoSecondCredit_WhenTheBillWasPaidAgain()
+    {
+        var s = await PenaltyTests.SetUpAsync(none: true);
+        await using var _ = s.L;
+        await Rules(s.L).SaveAsync(null, Rule(), default);
+        var payment = await PayAsync(s, 378m);
+        await s.L.Cashiering.ReverseAsync(payment.Id, new ReversePaymentRequest("Mistake"), default);
+        await PayAsync(s, 378m);
+
+        await s.L.Cashiering.UndoReversalAsync(payment.Id, new UndoReversalRequest("Both are real"), default);
+
+        (await CreditsAsync(s)).Should().Equal(7.56m);
+        (await s.L.Cashiering.GetDueAsync(s.Ana.Id, default)).Balance.Should().Be(-385.56m);
     }
 
     [Fact]

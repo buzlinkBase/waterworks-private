@@ -110,9 +110,16 @@ public class CashieringApiTests : IClassFixture<ApiFactory>
         (await Ok(cashier.GetAsync("/api/v1/cashiering/payments"))).GetProperty("total").GetInt32().Should().Be(1);
         (await Ok(manager.GetAsync("/api/v1/cashiering/sessions"))).GetArrayLength().Should().Be(2);
         (await Ok(cashier.GetAsync("/api/v1/cashiering/sessions"))).GetArrayLength().Should().Be(1);
+        // The API runs on the real clock: a day either side covers the change of date.
+        var today = DateTime.UtcNow.Date;
+        var collections = $"/api/v1/cashiering/collections?from={today.AddDays(-1):yyyy-MM-dd}&to={today.AddDays(1):yyyy-MM-dd}";
         var reversed = await Ok(manager.PostAsJsonAsync($"/api/v1/cashiering/payments/{id}/reverse", new { reason = "Wrong account" }));
         reversed.GetProperty("status").GetString().Should().Be("Reversed");
-        (await Ok(manager.GetAsync("/api/v1/cashiering/collections?from=2026-12-01&to=2026-12-31"))).GetProperty("total").GetDecimal().Should().Be(0m);
+        (await Ok(manager.GetAsync(collections))).GetProperty("total").GetDecimal().Should().Be(0m);
+        (await cashier.PostAsJsonAsync($"/api/v1/cashiering/payments/{id}/undo-reversal", new { reason = "x" })).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        var restored = await Ok(manager.PostAsJsonAsync($"/api/v1/cashiering/payments/{id}/undo-reversal", new { reason = "Wrong receipt" }));
+        restored.GetProperty("status").GetString().Should().Be("Posted");
+        (await Ok(manager.GetAsync(collections))).GetProperty("total").GetDecimal().Should().Be(100m);
     }
 
     [Fact]

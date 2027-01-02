@@ -24,10 +24,15 @@ public sealed record SheetRow(
     string? MeterNo, string? MeterSize, Guid? AssignmentId, bool HasMeter,
     decimal? PreviousReading, decimal? AverageConsumption,
     Guid? ReadingId, decimal? CurrentReading, decimal? Consumption, string State, IReadOnlyList<string> Flags,
-    string? Remarks, string? UnreadReason, string? RejectionReason);
+    string? Remarks, string? UnreadReason, string? RejectionReason,
+    /// <summary>Barangay, zone and route. Filled when the rows come from a search, which covers every route.</summary>
+    string? RouteName = null);
 
 public sealed record SheetPeriod(Guid Id, string Name, bool IsLocked);
 public sealed record ReadingSheet(SheetPeriod Period, Guid RouteId, string RouteName, IReadOnlyList<SheetRow> Rows);
+
+/// <summary>The consumers a search found. <see cref="More"/>: others matched too and were left out.</summary>
+public sealed record ReadingFind(SheetPeriod Period, IReadOnlyList<SheetRow> Rows, bool More);
 
 public sealed record CaptureEntry(Guid ConsumerId, decimal? CurrentReading, DateOnly? ReadOn, string? Remarks, string? UnreadReason, Guid? ClientUuid);
 public sealed record CaptureRequest(Guid BillingPeriodId, IReadOnlyList<CaptureEntry> Entries);

@@ -46,7 +46,7 @@ export default function ApprovalWorkflowsPage() {
                   <RowActions>
                     <IconAction title={w.waiting > 0 ? "Requests are waiting on it: switch it off and add a new one" : "Edit"} icon={<EditOutlined />} write disabled={w.waiting > 0} onClick={() => void navigate({ to: "/approvals/workflows/$id", params: { id: w.id } })} />
                     <ConfirmAction verb="Delete" subject="workflow" onConfirm={() => remove.mutate(w.id)}>
-                      <IconAction title={w.waiting > 0 ? "Requests are waiting on it" : "Delete"} icon={<DeleteOutlined />} danger write disabled={w.waiting > 0} />
+                      <span><IconAction title={w.waiting > 0 ? "Requests are waiting on it" : "Delete"} icon={<DeleteOutlined />} danger write disabled={w.waiting > 0} /></span>
                     </ConfirmAction>
                   </RowActions>
                 </PermissionGate>

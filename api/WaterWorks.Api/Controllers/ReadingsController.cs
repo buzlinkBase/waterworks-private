@@ -26,6 +26,11 @@ public class ReadingsController(IReadingService readings, IPeriodService periods
     public async Task<ActionResult<ReadingSheet>> Sheet([FromQuery] Guid periodId, [FromQuery] Guid routeId, CancellationToken token) =>
         Ok(await readings.GetSheetAsync(periodId, routeId, token));
 
+    /// <summary>Finds consumers to read on any route, by account number, name or meter number.</summary>
+    [HttpGet("find"), RequirePermission("waterworks:Reading:View")]
+    public async Task<ActionResult<ReadingFind>> Find([FromQuery] Guid periodId, [FromQuery] string? search, CancellationToken token) =>
+        Ok(await readings.FindAsync(periodId, search, token));
+
     [HttpPost("capture"), RequirePermission("waterworks:Reading:Capture")]
     public async Task<ActionResult<IReadOnlyList<CaptureOutcome>>> Capture(CaptureRequest request, CancellationToken token) =>
         Ok(await readings.CaptureAsync(request, token));

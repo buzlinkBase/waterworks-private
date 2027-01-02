@@ -227,6 +227,16 @@ public class BillerPaymentTests
         (await l.Receivables.GetDueAsync(ben.Id, default)).Balance.Should().Be(-150m);
         var twice = () => l.Cashiering.ReverseAsync(posted.Id, new ReversePaymentRequest("Again"), default);
         await twice.Should().ThrowAsync<RuleException>().WithMessage("EP-000001 was already reversed.");
+
+        // The reference now pays Ben's account: it can't pay Ana's too.
+        var undo = () => l.Cashiering.UndoReversalAsync(posted.Id, new UndoReversalRequest("Oops"), default);
+        await undo.Should().ThrowAsync<RuleException>().WithMessage("*was uploaded again as EP-000002*");
+        var bens = (await l.Cashiering.SearchPaymentsAsync(new PaymentQuery(Search: "EP-000002"), true, default)).Items.Single();
+        await l.Cashiering.ReverseAsync(bens.Id, new ReversePaymentRequest("It was Ana's"), default);
+        (await undo()).Status.Should().Be("Posted");
+        (await l.Receivables.GetDueAsync(c.Ana.Id, default)).Balance.Should().Be(328m);
+        var again = () => l.Billers.CommitAsync(File(Row(2, ben.AccountNo, reference: "X1")), default);
+        await again.Should().ThrowAsync<RuleException>("the reference is taken again");
     }
 
     [Fact]

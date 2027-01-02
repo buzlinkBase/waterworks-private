@@ -42,3 +42,4 @@ export const useOpenSession = () => useCashierMutation((openingFloat: number) =>
 export const useCloseSession = () => useCashierMutation((v: { countedCash: number; notes: string | null }) => cashieringApi.close(v.countedCash, v.notes));
 export const useReceive = () => useCashierMutation((body: ReceiveRequest) => cashieringApi.receive(body));
 export const useReverse = () => useCashierMutation((v: { id: string; reason: string }) => cashieringApi.reverse(v.id, v.reason));
+export const useUndoReversal = () => useCashierMutation((v: { id: string; reason: string }) => cashieringApi.undoReversal(v.id, v.reason));

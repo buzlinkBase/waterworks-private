@@ -42,6 +42,7 @@ public enum PaymentStatus
 /// <summary>
 /// One payment, received at the counter with its official receipt number, or loaded from a payment app's file. The ledger has the matching
 /// credit. A payment is never edited or deleted: a mistake is reversed, which writes the opposite entry.
+/// A reversal made by mistake is undone the same way, and the payment is Posted again.
 /// </summary>
 [Audited]
 public class Payment : BaseEntity

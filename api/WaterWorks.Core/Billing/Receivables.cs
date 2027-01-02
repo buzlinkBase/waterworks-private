@@ -18,13 +18,13 @@ public sealed record ConsumerDue(Guid ConsumerId, decimal Balance, decimal Advan
 /// Works out which charges are still unpaid, from the ledger alone. Everything paid (payments, opening credits) is
 /// set against the oldest charges first; what is left of a charge is still open, and what is left of the credits is
 /// held in advance. An entry that was reversed drops out together with the entry that reversed it, so reversing a
-/// payment makes the charges it had paid open again, with their original dates.
+/// payment makes the charges it had paid open again, with their original dates. Undoing that reversal makes it count again.
 /// </summary>
 public static class Receivables
 {
     public static ConsumerDue Compute(Guid consumerId, IReadOnlyList<LedgerRow> ledger)
     {
-        var reversed = ledger.Where(l => l.ReversesEntryId is not null).Select(l => l.ReversesEntryId!.Value).ToHashSet();
+        var reversed = LedgerReversals.Undone(ledger);
         bool Counts(LedgerRow l) => l.ReversesEntryId is null && !reversed.Contains(l.Id);
 
         var charges = ledger.Where(l => Counts(l) && l.Debit > 0).OrderBy(l => l.EntryDate).ThenBy(l => l.CreatedAt).ThenBy(l => l.Id).ToList();

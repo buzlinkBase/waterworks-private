@@ -338,6 +338,42 @@ public class ReadingTests
     }
 
     [Fact]
+    public async Task Find_LooksOnEveryRoute_ByAccountNameOrMeter_AmongActiveConsumers()
+    {
+        var s = await SetUpAsync(initial: 100m);
+        await using var _ = s.L;
+        var far = await s.L.AddRouteAsync("San Roque", "Zone 9", "Route Z");
+        var ben = await s.L.AddConsumerAsync("Ben Anason", far, "ZZ-77");
+        var closed = await s.L.AddConsumerAsync("Anabel", far);
+        (await s.L.Db.Consumers.FindAsync(closed.Id))!.ConsumerState = ConsumerStatus.Closed;
+        await s.L.Db.SaveChangesAsync();
+        await CaptureOneAsync(s.L, s.Dec.Id, Read(s.Ana.Id, 130m));
+        async Task<IReadOnlyList<SheetRow>> Find(string? text) => (await s.L.Readings.FindAsync(s.Dec.Id, text, default)).Rows;
+
+        var both = await Find("Ana");
+        both.Select(r => r.Name).Should().Equal("Ana", "Ben Anason");
+        (both[0].PreviousReading, both[0].CurrentReading, both[0].State).Should().Be((100m, 130m, "Entered"));
+        both[1].RouteName.Should().Be("San Roque · Zone 9 · Route Z");
+        (await Find(" Z-7 ")).Single().ConsumerId.Should().Be(ben.Id);
+        (await Find("M-1")).Single().ConsumerId.Should().Be(s.Ana.Id);
+        (await Find("nobody")).Should().BeEmpty();
+        (await Find(" ")).Should().BeEmpty("nothing was asked for");
+    }
+
+    [Fact]
+    public async Task Find_StopsAtFifty_AndSaysThereAreMore()
+    {
+        var s = await SetUpAsync(initial: 100m);
+        await using var _ = s.L;
+        for (var i = 0; i < 50; i++) await s.L.AddConsumerAsync($"Cruz {i}", s.Route);
+        var exact = await s.L.Readings.FindAsync(s.Dec.Id, "Cruz", default);
+        (exact.Rows.Count, exact.More).Should().Be((50, false));
+        await s.L.AddConsumerAsync("Cruz 50", s.Route);
+        var many = await s.L.Readings.FindAsync(s.Dec.Id, "Cruz", default);
+        (many.Rows.Count, many.More).Should().Be((50, true));
+    }
+
+    [Fact]
     public async Task TheSheet_ShowsWhatWasAlreadyEntered()
     {
         var s = await SetUpAsync(initial: 100m);
@@ -453,5 +489,7 @@ public class ReadingTests
         (await b.Readings.SearchAsync(new ReadingQuery(), default)).Total.Should().Be(0);
         var sheet = () => b.Readings.GetSheetAsync(period.Id, route.Id, default);
         await sheet.Should().ThrowAsync<NotFoundException>();
+        var own = await b.Periods.CreateAsync(2026, 12, default);
+        (await b.Readings.FindAsync(own.Id, "Ana", default)).Rows.Should().BeEmpty();
     }
 }

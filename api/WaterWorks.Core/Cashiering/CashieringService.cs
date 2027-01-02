@@ -27,6 +27,9 @@ public interface ICashieringService
     /// <summary><paramref name="canBackdate"/>: the caller holds the permission to date a payment before today.</summary>
     Task<PaymentDto> ReceiveAsync(ReceivePaymentRequest request, CancellationToken token, bool canBackdate = true);
     Task<PaymentDto> ReverseAsync(Guid paymentId, ReversePaymentRequest request, CancellationToken token);
+
+    /// <summary>Takes back a reversal made by mistake: the payment counts again, with its receipt number and its own date.</summary>
+    Task<PaymentDto> UndoReversalAsync(Guid paymentId, UndoReversalRequest request, CancellationToken token);
     Task<PaymentDto> GetPaymentAsync(Guid paymentId, CancellationToken token);
     Task<PagedResult<PaymentDto>> SearchPaymentsAsync(PaymentQuery query, bool allCashiers, CancellationToken token);
     Task<CollectionReport> GetCollectionsAsync(DateOnly from, DateOnly to, CancellationToken token);
@@ -278,6 +281,46 @@ public sealed class CashieringService(
         return await GetPaymentAsync(paymentId, token);
     }
 
+    public async Task<PaymentDto> UndoReversalAsync(Guid paymentId, UndoReversalRequest request, CancellationToken token)
+    {
+        var reason = Text.Required(request.Reason, "The reason", 200);
+        var payment = await db.Payments.Include(p => p.Channel).FirstOrDefaultAsync(p => p.Id == paymentId, token) ?? throw new NotFoundException("The payment");
+        var uploaded = payment.CashSessionId is null;
+        var number = uploaded ? payment.ReceiptNumber : $"OR {payment.ReceiptNumber}";
+        if (payment.PaymentState != PaymentStatus.Reversed) throw new RuleException($"{number} is not reversed.");
+
+        // The refund leaves the drawer it was taken from. Once that drawer was counted, its figures are final.
+        if (payment.Channel.IsCash && payment.ReversedInSessionId is { } drawer && !await db.CashSessions.AnyAsync(s => s.Id == drawer && s.SessionState == CashSessionStatus.Open, token))
+            throw new RuleException($"The session {number} was reversed in is closed and its cash was counted, so the reversal can't be undone. Receive the payment again instead.");
+
+        if (uploaded)
+        {
+            // Reversing freed the app's reference, so it may have been uploaded again since.
+            var key = BillerPaymentService.KeyOf(payment.ChannelId, payment.Reference ?? "");
+            if (await db.Payments.AsNoTracking().Where(p => p.IdempotencyKey == key).Select(p => p.ReceiptNumber).FirstOrDefaultAsync(token) is { } other)
+                throw new RuleException($"{payment.Channel.Name} reference {payment.Reference} was uploaded again as {other}. Reverse that payment first.");
+            payment.IdempotencyKey = key;
+        }
+
+        // The reversal is itself reversed: both drop out, and the payment's own entry stands again.
+        var reversal = await db.LedgerEntries.AsNoTracking().Where(l => l.ReversesEntryId == payment.LedgerEntryId).NotReversed(db).SingleAsync(token);
+        var undo = new LedgerEntry
+        {
+            Id = Guid.CreateVersion7(), ConsumerId = payment.ConsumerId, EntryDate = Today, Kind = LedgerEntryKind.Reversal, Credit = payment.Amount,
+            Description = $"Reversal of {number} undone: {reason}", Reference = payment.ReceiptNumber, ReversesEntryId = reversal.Id,
+        };
+        db.LedgerEntries.Add(undo);
+        db.LedgerEntries.AddRange(await EarlyPaymentCredits.RestoredByAsync(db, undo, token));
+        // The ledger and the audit trail keep who reversed it and why.
+        payment.PaymentState = PaymentStatus.Posted;
+        payment.ReversedAt = null;
+        payment.ReversedBy = null;
+        payment.ReversedInSessionId = null;
+        payment.ReversalReason = null;
+        await uow.CommitChangesAsync("", token);
+        return await GetPaymentAsync(paymentId, token);
+    }
+
     // ── Reading back ───────────────────────────────────────────────────────────────────────────────
 
     public async Task<PaymentDto> GetPaymentAsync(Guid paymentId, CancellationToken token)
@@ -297,7 +340,7 @@ public sealed class CashieringService(
                 && !db.PaymentAllocations.Any(a => a.LedgerEntryId == l.Id && a.PaymentId != payment.Id && a.Payment.PaymentState == PaymentStatus.Posted && a.Payment.CreatedAt > payment.CreatedAt))
             .Select(l => l.Reference!).ToListAsync(token);
         return await db.LedgerEntries.AsNoTracking()
-            .Where(l => l.ConsumerId == payment.ConsumerId && l.Kind == LedgerEntryKind.EarlyPayment && l.Reference != null && bills.Contains(l.Reference) && !db.LedgerEntries.Any(r => r.ReversesEntryId == l.Id))
+            .Where(l => l.ConsumerId == payment.ConsumerId && l.Kind == LedgerEntryKind.EarlyPayment && l.Reference != null && bills.Contains(l.Reference)).NotReversed(db)
             .SumAsync(l => l.Credit, token);
     }
 

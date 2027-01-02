@@ -62,6 +62,11 @@ public class CashieringController(ICashieringService cashiering, IBillSettingsSe
     public async Task<ActionResult<PaymentDto>> Reverse(Guid id, ReversePaymentRequest request, CancellationToken token) =>
         Ok(await cashiering.ReverseAsync(id, request, token));
 
+    /// <summary>Takes back a reversal made by mistake. Who may reverse may also undo it.</summary>
+    [HttpPost("payments/{id:guid}/undo-reversal"), RequirePermission("waterworks:Cashiering:Reverse")]
+    public async Task<ActionResult<PaymentDto>> UndoReversal(Guid id, UndoReversalRequest request, CancellationToken token) =>
+        Ok(await cashiering.UndoReversalAsync(id, request, token));
+
     /// <summary>The official receipt as a PDF (a reversed payment's copy is marked cancelled).</summary>
     [HttpGet("payments/{id:guid}/receipt"), RequirePermission("waterworks:Cashiering:View")]
     public async Task<IActionResult> Receipt(Guid id, CancellationToken token)

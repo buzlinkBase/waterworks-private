@@ -10,6 +10,9 @@ public interface IReadingService
     /// <summary>The reading sheet of a route for a period: every active consumer in reading order, with what to compare against.</summary>
     Task<ReadingSheet> GetSheetAsync(Guid periodId, Guid routeId, CancellationToken token);
 
+    /// <summary>The same rows for the active consumers of any route whose account number, name or meter number has the text. Only the first ones of many.</summary>
+    Task<ReadingFind> FindAsync(Guid periodId, string? search, CancellationToken token);
+
     /// <summary>Saves readings (one or a whole route). An entry that can't be saved is reported and the rest still are.</summary>
     Task<IReadOnlyList<CaptureOutcome>> CaptureAsync(CaptureRequest request, CancellationToken token);
 
@@ -42,6 +45,7 @@ public sealed class ReadingService(IUnitOfWorkService uow, ICurrentUser user, Ti
 {
     private readonly WaterWorksContext db = uow.Context;
 
+    private const int MaxFound = 50;
     private DateOnly Today => LocalClock.Today(clock);
     private static int Ordinal(int year, int month) => year * 12 + month;
 
@@ -54,16 +58,36 @@ public sealed class ReadingService(IUnitOfWorkService uow, ICurrentUser user, Ti
 
         var consumers = await db.Consumers.AsNoTracking().Where(c => c.RouteId == routeId && c.ConsumerState == ConsumerStatus.Active)
             .OrderBy(c => c.Sequence).ThenBy(c => c.AccountNo).ToListAsync(token);
+        return new ReadingSheet(new SheetPeriod(period.Id, period.Name, period.IsLocked), route.Id, route.Name, await RowsAsync(period, consumers, _ => null, token));
+    }
+
+    public async Task<ReadingFind> FindAsync(Guid periodId, string? search, CancellationToken token)
+    {
+        var period = await db.BillingPeriods.AsNoTracking().FirstOrDefaultAsync(p => p.Id == periodId, token) ?? throw new NotFoundException("The billing period");
+        var sheetPeriod = new SheetPeriod(period.Id, period.Name, period.IsLocked);
+        if (Text.Clean(search) is not { } text) return new ReadingFind(sheetPeriod, [], false);
+
+        var found = await db.Consumers.AsNoTracking().Include(c => c.Route).ThenInclude(r => r.Zone).ThenInclude(z => z.Barangay)
+            .Where(c => c.ConsumerState == ConsumerStatus.Active)
+            .Where(c => c.AccountNo.Contains(text) || c.Name.Contains(text) || db.MeterAssignments.Any(a => a.ConsumerId == c.Id && a.ToDate == null && a.Meter.MeterNo.Contains(text)))
+            .OrderBy(c => c.Route.Zone.SortOrder).ThenBy(c => c.Route.Zone.Name).ThenBy(c => c.Route.SortOrder).ThenBy(c => c.Route.Name).ThenBy(c => c.Sequence).ThenBy(c => c.AccountNo)
+            .Take(MaxFound + 1).ToListAsync(token);
+        var rows = await RowsAsync(period, found.Take(MaxFound).ToList(), c => $"{c.Route.Zone.Barangay.Name} · {c.Route.Zone.Name} · {c.Route.Name}", token);
+        return new ReadingFind(sheetPeriod, rows, found.Count > MaxFound);
+    }
+
+    private async Task<List<SheetRow>> RowsAsync(BillingPeriod period, List<Consumer> consumers, Func<Consumer, string?> routeOf, CancellationToken token)
+    {
         var ids = consumers.Select(c => c.Id).ToList();
 
         var assignments = (await db.MeterAssignments.AsNoTracking().Include(a => a.Meter).Where(a => ids.Contains(a.ConsumerId) && a.ToDate == null).ToListAsync(token))
             .GroupBy(a => a.ConsumerId).ToDictionary(g => g.Key, g => g.First());
-        var readings = (await db.Readings.AsNoTracking().Where(r => r.BillingPeriodId == periodId && ids.Contains(r.ConsumerId)).ToListAsync(token))
+        var readings = (await db.Readings.AsNoTracking().Where(r => r.BillingPeriodId == period.Id && ids.Contains(r.ConsumerId)).ToListAsync(token))
             .ToDictionary(r => r.ConsumerId);
         var previous = await PreviousReadingsAsync(assignments.Values.ToList(), Ordinal(period.Year, period.Month), token);
         var averages = await AveragesAsync(ids, Ordinal(period.Year, period.Month), token);
 
-        var rows = consumers.Select(c =>
+        return consumers.Select(c =>
         {
             assignments.TryGetValue(c.Id, out var a);
             readings.TryGetValue(c.Id, out var r);
@@ -71,9 +95,8 @@ public sealed class ReadingService(IUnitOfWorkService uow, ICurrentUser user, Ti
                 c.Id, c.AccountNo, c.Name, c.Address, c.Sequence, a?.Meter.MeterNo, a?.Meter.Size, a?.Id, a is not null,
                 a is null ? null : previous.GetValueOrDefault(a.Id), averages.GetValueOrDefault(c.Id),
                 r?.Id, r?.CurrentReading, r?.Consumption, r?.ReadingState.ToString() ?? "None", FlagNames(r?.Flags ?? ReadingFlags.None),
-                r?.Remarks, r?.UnreadReason, r?.RejectionReason);
+                r?.Remarks, r?.UnreadReason, r?.RejectionReason, routeOf(c));
         }).ToList();
-        return new ReadingSheet(new SheetPeriod(period.Id, period.Name, period.IsLocked), route.Id, route.Name, rows);
     }
 
     // ── Capture ────────────────────────────────────────────────────────────────────────────────────

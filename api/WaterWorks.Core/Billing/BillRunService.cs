@@ -503,7 +503,7 @@ public sealed class BillRunService(IUnitOfWorkService uow, INumberSeriesService 
             var lines = ledger[bill.ConsumerId].ToList();
             var own = EntriesOf(bill, lines);
             var postedAt = own.Count > 0 ? own.Min(l => l.CreatedAt) : bill.PostedAt ?? DateTime.MaxValue;
-            var undone = lines.Where(l => l.ReversesEntryId is not null).Select(l => l.ReversesEntryId!.Value).ToHashSet();
+            var undone = LedgerReversals.Undone(lines);
             bool Since(LedgerEntryKind kind) => lines.Any(l => l.Kind == kind && l.CreatedAt > postedAt && !undone.Contains(l.Id));
 
             if (others[bill.ConsumerId].Any(b => b.Id != bill.Id && b.BillDate > bill.BillDate)) return "a later bill was made. Remove the later bill first.";
