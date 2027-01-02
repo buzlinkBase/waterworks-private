@@ -42,6 +42,85 @@ public class ReadingTests
         outcome.Flags.Should().BeEmpty();
     }
 
+    private static async Task CorrectStartAsync(Setup s, decimal reading, DateOnly? on = null) =>
+        await s.L.Meters.CorrectInstallationAsync((await s.L.Db.MeterAssignments.AsNoTracking().SingleAsync()).Id, new CorrectInstallationRequest(on ?? Install, reading), default);
+
+    [Fact]
+    public async Task CorrectingTheStartingReading_WorksOutTheReadingsNotYetApprovedAgain()
+    {
+        var s = await SetUpAsync(initial: 78951m);
+        await using var _ = s.L;
+        (await CaptureOneAsync(s.L, s.Nov.Id, Read(s.Ana.Id, 7900m))).Flags.Should().Contain("BelowPrevious");
+        await CaptureOneAsync(s.L, s.Dec.Id, Read(s.Ana.Id, 7912m));
+
+        await CorrectStartAsync(s, 7895m);
+
+        (await s.L.Db.MeterAssignments.AsNoTracking().SingleAsync()).InitialReading.Should().Be(7895m);
+        var rows = await s.L.Db.Readings.AsNoTracking().OrderBy(r => r.CurrentReading).ToListAsync();
+        rows.Select(r => (r.PreviousReading, r.Consumption, r.Flags)).Should().Equal((7895m, 5m, ReadingFlags.None), (7900m, 12m, ReadingFlags.None));
+    }
+
+    [Fact]
+    public async Task TheStartingReading_CannotChange_WhileAReadingFromItIsApproved()
+    {
+        var s = await SetUpAsync(initial: 100m);
+        await using var _ = s.L;
+        var id = (await CaptureOneAsync(s.L, s.Dec.Id, Read(s.Ana.Id, 112m))).ReadingId!.Value;
+        await s.L.Readings.ApproveAsync([id], default);
+
+        await FluentActions.Awaiting(() => CorrectStartAsync(s, 90m)).Should().ThrowAsync<RuleException>().WithMessage("*December 2026 is already approved*");
+        s.L.Db.ChangeTracker.Clear();
+        await s.L.Readings.RejectAsync([id], "Wrong start", default);
+        await CorrectStartAsync(s, 90m);
+
+        (await CaptureOneAsync(s.L, s.Dec.Id, Read(s.Ana.Id, 112m))).Consumption.Should().Be(22m);
+    }
+
+    [Fact]
+    public async Task TheInstalledDate_CanBeCorrected_EvenWhenAReadingIsApproved_ButNotPastIt()
+    {
+        var s = await SetUpAsync(initial: 100m);
+        await using var _ = s.L;
+        var entry = new CaptureEntry(s.Ana.Id, 112m, new DateOnly(2026, 12, 5), null, null, null);
+        await s.L.Readings.ApproveAsync([(await CaptureOneAsync(s.L, s.Dec.Id, entry)).ReadingId!.Value], default);
+
+        await CorrectStartAsync(s, 100m, new DateOnly(2026, 11, 20));
+
+        (await s.L.Db.MeterAssignments.AsNoTracking().SingleAsync()).FromDate.Should().Be(new DateOnly(2026, 11, 20));
+        await FluentActions.Awaiting(() => CorrectStartAsync(s, 100m, new DateOnly(2026, 12, 6))).Should().ThrowAsync<RuleException>().WithMessage("*already read on Dec 5, 2026*");
+        await FluentActions.Awaiting(() => CorrectStartAsync(s, 100m, new DateOnly(2026, 12, 20))).Should().ThrowAsync<RuleException>().WithMessage("*future*");
+    }
+
+    [Fact]
+    public async Task TheInstalledDate_CannotBeBeforeTheLastMeterCameOff()
+    {
+        var s = await SetUpAsync(initial: 100m);
+        await using var _ = s.L;
+        var first = await s.L.Db.MeterAssignments.AsNoTracking().SingleAsync();
+        await s.L.Meters.UnassignAsync(first.Id, new UnassignMeterRequest(new DateOnly(2026, 12, 1), 100m), default);
+        var next = await s.L.Meters.SaveAsync(null, new MeterRequest("M-2", null, null, null), default);
+        await s.L.Meters.AssignAsync(s.Ana.Id, new AssignMeterRequest(next.Id, new DateOnly(2026, 12, 10), 0m), default);
+        var second = await s.L.Db.MeterAssignments.AsNoTracking().SingleAsync(a => a.ToDate == null);
+
+        Task Correct(DateOnly on) => s.L.Meters.CorrectInstallationAsync(second.Id, new CorrectInstallationRequest(on, 0m), default);
+
+        await FluentActions.Awaiting(() => Correct(new DateOnly(2026, 11, 30))).Should().ThrowAsync<RuleException>().WithMessage("*before Dec 1, 2026*");
+        await Correct(new DateOnly(2026, 12, 1));
+    }
+
+    [Fact]
+    public async Task TheStartingReading_IsRefused_WhenNegative_TooFine_OrTheMeterIsOff()
+    {
+        var s = await SetUpAsync(initial: 100m);
+        await using var _ = s.L;
+
+        await FluentActions.Awaiting(() => CorrectStartAsync(s, -1m)).Should().ThrowAsync<RuleException>().WithMessage("*negative*");
+        await FluentActions.Awaiting(() => CorrectStartAsync(s, 1.2345m)).Should().ThrowAsync<RuleException>().WithMessage("*three decimals*");
+        var assignment = await s.L.Db.MeterAssignments.SingleAsync();
+        await s.L.Meters.UnassignAsync(assignment.Id, new UnassignMeterRequest(new DateOnly(2026, 12, 1), 100m), default);
+        await FluentActions.Awaiting(() => CorrectStartAsync(s, 90m)).Should().ThrowAsync<RuleException>().WithMessage("*already removed*");
+    }
+
     [Fact]
     public async Task TheNextReading_StartsFromTheLastOne_NotFromTheMeterStart()
     {

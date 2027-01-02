@@ -16,9 +16,19 @@ export const SETUP_ARTICLES: HelpArticle[] = [
         steps: [
           { text: "Add each barangay.", link: { label: "Structure", to: "/structure" } },
           { text: "Add the zones of each barangay. A zone is read, billed and cut on its own days." },
-          { text: "Add the routes of each zone, in the order a reader walks them." },
+          { text: "Add the routes of each zone." },
         ],
         tips: ["Plan zones around reading days: all consumers read on the same days belong in one zone."],
+      },
+      {
+        heading: "Put them in walking order",
+        steps: [
+          { text: "Give each zone and route an order number. Lists, reading sheets, printed bills and disconnection notices follow it.", link: { label: "Structure", to: "/structure" } },
+          { text: "In Routes, press Arrange consumers on a route. Drag the consumers into the order the reader walks them, or type a place number. To go on to another route, choose it at the top or use the arrows beside it." },
+          { text: "The map beside the list joins the consumers in the order you set and redraws as you move them. A line that crosses back and forth shows someone out of place: click their number to find them in the list." },
+          { text: "Press Reverse direction if the reader now starts from the other end, then Save order." },
+        ],
+        tips: ["Numbers go 10, 20, 30. To put a new connection between two neighbors, choose the first of them under After which consumer when you add it."],
       },
     ],
     related: ["setup-periods"],
@@ -36,7 +46,7 @@ export const SETUP_ARTICLES: HelpArticle[] = [
       {
         heading: "Keep the lists",
         steps: [
-          { text: "Check the classifications. Residential, Commercial and Government are there to start; rename or add your own." },
+          { text: "Check the classifications. Residential, Commercial, Industrial and Government are there to start; rename or add your own." },
           { text: "Add the meter brands you use." },
           { text: "Check the payment apps. GCash, Maya, Bayad and M Lhuillier are there to start; add any other where consumers pay you as a biller." },
           { text: "Check the fee types: what a new connection can be charged for, or a deposit held for it. Their amounts are set in Charges, in the Connection fees section.", link: { label: "Connection fees", to: "/charges/connection-fees" } },
@@ -52,7 +62,7 @@ export const SETUP_ARTICLES: HelpArticle[] = [
     audience: "setup",
     chapter: "Setup",
     summary: "The tariff: what a consumption costs, per classification.",
-    purpose: ["The rate decides the water charge on every bill. A change of tariff is a new rate set from a date, so old bills can always be explained."],
+    purpose: ["The rate decides the water charge on every bill. A change of tariff is a new rate set from a date, so old bills can always be explained.", "A location starts with an example, Starting water rates, with a price list for Residential, Commercial, Industrial and Government. Put your approved prices in it before the first bill."],
     permission: "waterworks:Rates:View",
     paths: ["/rates"],
     sections: [
@@ -88,7 +98,7 @@ export const SETUP_ARTICLES: HelpArticle[] = [
         heading: "Three kinds of charge, and E-VAT",
         steps: [
           { text: "Surcharges: add-on charges such as garbage or sewer. A fixed amount, or a percentage of the water charge with an optional minimum and maximum." },
-          { text: "Penalties: late-payment charges on an overdue earlier bill. You can have several, each with its own name, percentage or fixed amount, grace days, how often it repeats, cap, dates and classification." },
+          { text: "Penalties: late-payment charges on an overdue earlier bill. Every location starts with one, 5% of what is unpaid, charged once; change it or turn it off. You can have several, each with its own name, percentage or fixed amount, grace days, how often it repeats, cap, dates and classification." },
           { text: "Discount types: senior citizen, PWD, solo parent, lifeline, or your own. Percent or fixed, a consumption limit, the documents needed, how long an approval lasts, and whether it combines with other discounts." },
         ],
       },
@@ -100,19 +110,21 @@ export const SETUP_ARTICLES: HelpArticle[] = [
           { text: "Set the first bill date it is for. Bills dated earlier earn nothing." },
         ],
         body: [
-          "The incentive comes off the consumer's next bill, on its own line. The cashier and payment partners collect the full amount of the bill that was paid. With 2%, a bill with a 378.00 water charge paid early takes 7.56 off the next one.",
+          "Every location starts with one: 5% of the water charge for a bill paid in full at least 5 days before its due date. Change it or turn it off here. The statement's Remarks show what the bill can earn, and its notes the last day to pay.",
+          "The cashier and payment partners collect the full amount of the bill. The payment that settles it in time credits the incentive to the account at once, and the next bill is that much lower. With 2%, a bill with a 378.00 water charge paid early earns 7.56. A bill covered by money paid in advance gets it as a line of the next bill instead.",
           "Months ahead is checked for each bill. With 1 month, a consumer who pays in advance on January 10 earns it on every bill that payment covers in full and that is due on or after February 10.",
         ],
         tips: [
           "The bill has to be paid in full, together with anything older. A bill settled only by a credit memo earns nothing.",
           "Each bill earns one incentive: the one that gives the most.",
-          "If the payment is reversed before the next bill is posted, the incentive is not given. After posting, correct it with a debit memo.",
+          "Leave enough days between the bill date and the due date. A bill dated only 2 days before it is due, with a 5-day rule, earns the incentive only if it is paid on its bill date.",
+          "Reversing the payment takes its credit back too. An incentive given as a line of a posted bill is corrected with a debit memo.",
           "Reports, Early payment incentives lists what was given.",
         ],
       },
       {
         heading: "E-VAT",
-        body: ["Every location starts with E-VAT, 12% of the water charge after discounts, on the bill of every consumer. Seniors and PWD pay it too, on their discounted charge.", "Change the rate, or turn it off if the location is VAT exempt, in the E-VAT section. To leave one consumer out, edit that consumer and tick Exempt from VAT under Billing: the bill then shows E-VAT (exempt) at 0.00."],
+        body: ["Every location starts with E-VAT, 12% of the water charge after discounts, on the bill of every consumer. Seniors and PWD pay it too, on their discounted charge, unless you turn on No E-VAT on their discount type. E-VAT comes back when the discount ends, or on a bill over its consumption limit.", "Change the rate, or turn it off if the location is VAT exempt, in the E-VAT section. To leave one consumer out for good, edit that consumer and tick Exempt from VAT under Billing: the bill then shows E-VAT (exempt) at 0.00."],
       },
       {
         heading: "Adding one",
@@ -162,7 +174,13 @@ export const SETUP_ARTICLES: HelpArticle[] = [
         heading: "Plan the month",
         steps: [
           { text: "Add the period for the month.", link: { label: "Billing periods", to: "/periods" } },
-          { text: "Open it and set each zone's dates, and who reads it." },
+          { text: "For the first month, open it and set each zone's dates, and who reads it." },
+          { text: "For the months after, leave the copy box ticked when you add the period. Every zone gets its last dates and reader, moved to the new month." },
+          { text: "Check the copied dates and change any that fall on a holiday or weekend." },
+        ],
+        tips: [
+          "The penalty date is the last day to pay without a late charge. What is unpaid at the end of it is charged on the next bill, even if it is paid before that bill is made.",
+          "Keep the penalty date before the next month's bill date. Otherwise the late charge waits one more bill.",
         ],
       },
       {

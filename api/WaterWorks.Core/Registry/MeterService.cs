@@ -13,6 +13,9 @@ public interface IMeterService
     Task<MeterListItem> SaveAsync(Guid? id, MeterRequest request, CancellationToken token);
     Task AssignAsync(Guid consumerId, AssignMeterRequest request, CancellationToken token);
 
+    /// <summary>Corrects an installation date or a starting reading that was typed wrong, until a bill or a charge has counted from it.</summary>
+    Task CorrectInstallationAsync(Guid assignmentId, CorrectInstallationRequest request, CancellationToken token);
+
     /// <summary>Takes the meter off and charges the usage since the last bill. No later bill could: the next meter counts from its own reading.</summary>
     Task UnassignAsync(Guid assignmentId, UnassignMeterRequest request, CancellationToken token);
     Task<TakeOffPreview> PreviewUnassignAsync(Guid assignmentId, DateOnly? on, decimal? reading, CancellationToken token);
@@ -20,7 +23,7 @@ public interface IMeterService
     Task<IReadOnlyList<MeterConditionItem>> HistoryAsync(Guid id, CancellationToken token);
 }
 
-public sealed class MeterService(IUnitOfWorkService uow, ICurrentUser user, TimeProvider clock) : IMeterService
+public sealed class MeterService(IUnitOfWorkService uow, ICurrentUser user, TimeProvider clock, IReadingService readings) : IMeterService
 {
     private readonly WaterWorksContext db = uow.Context;
 
@@ -82,6 +85,48 @@ public sealed class MeterService(IUnitOfWorkService uow, ICurrentUser user, Time
         });
         meter.MeterState = MeterStatus.Installed;
         await uow.CommitChangesAsync("", token);
+    }
+
+    public async Task CorrectInstallationAsync(Guid assignmentId, CorrectInstallationRequest request, CancellationToken token)
+    {
+        var assignment = await db.MeterAssignments.FirstOrDefaultAsync(a => a.Id == assignmentId, token) ?? throw new NotFoundException("The meter assignment");
+        if (assignment.ToDate is not null) throw new RuleException("This meter was already removed, so its installation can't change.");
+        if (request.InitialReading < 0) throw new RuleException("The starting reading can't be negative.");
+        if (decimal.Round(request.InitialReading, 3) != request.InitialReading) throw new RuleException("A reading can have at most three decimals.");
+        var (oldDate, oldReading) = (assignment.FromDate, assignment.InitialReading);
+        if (request.InitialReading == oldReading && request.FromDate == oldDate) return;
+        if (request.FromDate != oldDate) await CheckInstalledOnAsync(assignment, request.FromDate, token);
+
+        // Money already counted from it: a cut, a move that settled the old place, or a final bill.
+        if (await db.DisconnectionOrders.AnyAsync(o => o.MeterAssignmentId == assignmentId && o.FinalReading != null, token))
+            throw new RuleException("The usage of this meter was already charged at a disconnection, so its installation can't change. Correct the charge with a credit or debit memo.");
+        if (await db.ConnectionTransfers.AnyAsync(t => t.ConsumerId == assignment.ConsumerId && t.LastUsage != null && t.NewMeterId == null && t.MovedOn == assignment.FromDate, token))
+            throw new RuleException("This meter started here at the reading charged when the connection moved, so its installation can't change. Correct the charge with a credit or debit memo.");
+        if (await db.Bills.AnyAsync(b => b.BillState != BillStatus.Draft && db.Readings.Any(r => r.Id == b.ReadingId && r.MeterAssignmentId == assignmentId), token))
+            throw new RuleException("A posted bill already counted from this installation, so it can't change. Correct the bill with a credit or debit memo.");
+
+        assignment.FromDate = request.FromDate;
+        assignment.InitialReading = request.InitialReading;
+        if (request.InitialReading != oldReading) await readings.RecountAsync(assignment, token); // the date alone changes no usage
+        // The application keeps a copy of what was typed when the meter was installed.
+        var application = await db.ServiceApplications.FirstOrDefaultAsync(a => a.ConsumerId == assignment.ConsumerId && a.MeterId == assignment.MeterId && a.InstalledOn == oldDate, token);
+        if (application is not null) { application.InstalledOn = request.FromDate; application.InitialReading = request.InitialReading; }
+        try { await uow.CommitChangesAsync("", token); }
+        catch (DbUpdateConcurrencyException) { throw new RuleException("Someone else just changed this meter or its readings. Reload the page."); }
+    }
+
+    /// <summary>The meter can't have been installed in the future, after it was read here, or while it or this consumer's last meter was still elsewhere.</summary>
+    private async Task CheckInstalledOnAsync(MeterAssignment assignment, DateOnly on, CancellationToken token)
+    {
+        if (on > LocalClock.Today(clock)) throw new RuleException("The installation can't be dated in the future.");
+        var read = await db.Readings.Where(r => r.MeterAssignmentId == assignment.Id && r.CurrentReading != null && r.ReadOn != null
+            && (r.ReadingState == ReadingStatus.Entered || r.ReadingState == ReadingStatus.Approved)).MinAsync(r => r.ReadOn, token);
+        if (read is { } first && on > first) throw new RuleException($"This meter was already read on {Day(first)}, so it can't have been installed after that.");
+        var removed = await db.MeterAssignments.Where(a => a.Id != assignment.Id && a.ToDate != null && a.FromDate <= assignment.FromDate
+            && (a.ConsumerId == assignment.ConsumerId || a.MeterId == assignment.MeterId)).MaxAsync(a => a.ToDate, token);
+        if (removed is { } last && on < last) throw new RuleException($"The installation can't be before {Day(last)}, when this consumer's last meter, or this meter at its last consumer, was taken off.");
+
+        static string Day(DateOnly d) => d.ToString("MMM d, yyyy", System.Globalization.CultureInfo.InvariantCulture);
     }
 
     public async Task<MeterListItem> SetConditionAsync(Guid id, MeterConditionRequest request, CancellationToken token)

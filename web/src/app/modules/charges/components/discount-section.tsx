@@ -81,7 +81,7 @@ export function DiscountModal({ editing, onClose, preset }: { editing: { id?: st
   const currency = useCurrency();
   const { data: presets } = usePresets();
   const { data: allSurcharges } = useSurcharges();
-  // E-VAT can't be waived by a discount, only by marking the consumer exempt.
+  // E-VAT has its own switch, No E-VAT.
   const surcharges = allSurcharges?.filter((s) => !s.isVat);
   const save = useSaveDiscountType();
   const savePreset = useSavePreset();
@@ -158,8 +158,11 @@ export function DiscountModal({ editing, onClose, preset }: { editing: { id?: st
                 <Form.Item label="Combined with other discounts" extra="Off: never added to another discount. The consumer gets whichever makes the lower bill. Use this for senior and PWD.">
                   <Switch checked={d.canStack} onChange={(v) => set({ canStack: v })} />
                 </Form.Item>
+                <Form.Item label="No E-VAT" extra="On: a bill given this discount is not charged E-VAT. It is charged again when the discount ends or the bill is over its limit. Can be changed for one consumer in their application.">
+                  <Switch checked={d.exemptsVat} onChange={(v) => set({ exemptsVat: v })} />
+                </Form.Item>
               </div>
-              <Form.Item label="Also waives these charges" extra="A consumer given this discount is not charged them, for example a garbage fee. E-VAT is always charged unless the consumer is marked VAT exempt.">
+              <Form.Item label="Also waives these charges" extra="A consumer given this discount is not charged them, for example a garbage fee.">
                 <Select mode="multiple" allowClear placeholder="None" value={(d.waivedSurchargeIds ?? []).filter((id) => (surcharges ?? []).some((s) => s.id === id))}
                   onChange={(v) => set({ waivedSurchargeIds: v })} options={(surcharges ?? []).map((s) => ({ value: s.id, label: s.name }))} />
               </Form.Item>

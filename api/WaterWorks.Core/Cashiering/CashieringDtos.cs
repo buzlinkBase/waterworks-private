@@ -19,7 +19,9 @@ public sealed record CloseSessionRequest(decimal CountedCash, string? Notes);
 public sealed record ConsumerHit(Guid Id, string AccountNo, string Name, string? Address, string State, string? MeterNo, decimal Balance);
 
 /// <summary>An unpaid item. BillId is the bill it came from (its charge or its penalties); null for anything else, such as an opening balance.</summary>
-public sealed record OpenItemDto(Guid LedgerEntryId, DateOnly Date, string Description, string? Reference, decimal Charged, decimal Open, Guid? BillId);
+/// <param name="EarlyDiscount">What its bill earns when all of it is paid by <paramref name="EarlyUntil"/>. 0 when it can't be earned any more.</param>
+public sealed record OpenItemDto(Guid LedgerEntryId, DateOnly Date, string Description, string? Reference, decimal Charged, decimal Open, Guid? BillId,
+    bool IsPenalty = false, decimal EarlyDiscount = 0m, DateOnly? EarlyUntil = null);
 
 /// <summary>What a consumer owes at the counter: unpaid items oldest first, credit held in advance, and the balance.</summary>
 public sealed record DueDto(Guid ConsumerId, string AccountNo, string Name, string? Address, string State, decimal Balance, decimal AdvanceCredit, IReadOnlyList<OpenItemDto> OpenItems);
@@ -37,7 +39,9 @@ public sealed record PaymentDto(
     DateOnly TransactionDate, decimal Amount, decimal AdvanceAmount, string? Reference, string? PayorName, string Status, string ReceivedBy,
     DateTime ReceivedAt, IReadOnlyList<AllocationDto> Allocations, decimal? BalanceAfter, DateTime? ReversedAt, string? ReversalReason, bool Repeated,
     /// <summary>Made through a payment app: its number is not an official receipt's.</summary>
-    bool IsBiller = false);
+    bool IsBiller = false,
+    /// <summary>The early payment discount this payment earned, credited for the next bill. Filled when the payment is shown on its own.</summary>
+    decimal EarlyPaymentCredit = 0m);
 
 public sealed record ReversePaymentRequest(string? Reason);
 

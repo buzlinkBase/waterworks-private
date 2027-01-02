@@ -15,7 +15,7 @@ function useDiscountMutation<TVars, TResult>(run: (vars: TVars) => Promise<TResu
 
 export const useEnroll = () => useDiscountMutation(discountApi.enroll);
 export const useSetDocuments = () => useDiscountMutation((v: { id: string; documents: string[] }) => discountApi.setDocuments(v.id, v.documents));
-export const useSetDetails = () => useDiscountMutation((v: { id: string; idNumber: string | null; beneficiaryName: string | null }) => discountApi.setDetails(v.id, v));
+export const useSetDetails = () => useDiscountMutation((v: { id: string; idNumber: string | null; beneficiaryName: string | null; vatExempt: boolean | null }) => discountApi.setDetails(v.id, v));
 export const useApprove = () => useDiscountMutation((v: { id: string; validFrom: string | null; validTo: string | null; note: string | null }) => discountApi.approve(v.id, v));
 export const useReject = () => useDiscountMutation((v: { id: string; reason: string }) => discountApi.reject(v.id, v.reason));
 export const useRevoke = () => useDiscountMutation((v: { id: string; reason: string }) => discountApi.revoke(v.id, v.reason));

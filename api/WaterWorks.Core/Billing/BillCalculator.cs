@@ -12,9 +12,9 @@ public sealed record UsagePart(string Label, decimal Consumption);
 /// <summary>
 /// A surcharge as the bill needs it: a fixed amount, a percentage of the water charge (with an optional floor and ceiling), or an amount
 /// for each cubic metre. <paramref name="Id"/> is what a discount names when it waives the surcharge. <paramref name="Exempt"/>: this
-/// consumer doesn't pay it, and the bill says so with a line of 0.00.
+/// consumer doesn't pay it, and the bill says so with a line of 0.00. <paramref name="IsVat"/>: a discount may exempt the bill from it.
 /// </summary>
-public sealed record SurchargeInput(string Name, decimal Amount, SurchargeMethod Method = SurchargeMethod.Fixed, decimal? Min = null, decimal? Max = null, Guid? Id = null, ChargeBase Base = ChargeBase.Water, bool Exempt = false);
+public sealed record SurchargeInput(string Name, decimal Amount, SurchargeMethod Method = SurchargeMethod.Fixed, decimal? Min = null, decimal? Max = null, Guid? Id = null, ChargeBase Base = ChargeBase.Water, bool Exempt = false, bool IsVat = false);
 
 /// <summary>A charge set for this consumer, already worked out for this bill: its line reads, for example, "Installment (3 of 6)".</summary>
 public sealed record ConsumerChargeInput(Guid Id, string Description, decimal Amount);
@@ -71,9 +71,10 @@ public sealed class SurchargeStep : IBillStep
     {
         var lines = new List<ComputedLine>();
         var waived = ChargePlan.Waived(input);
+        var vatExempt = ChargePlan.VatExempt(input);
         foreach (var s in input.Surcharges ?? [])
         {
-            if (s.Exempt) { lines.Add(new ComputedLine(BillLineKind.Surcharge, $"{s.Name} (exempt)", 1, 0m, 0m)); continue; }
+            if (s.Exempt || (s.IsVat && vatExempt)) { lines.Add(new ComputedLine(BillLineKind.Surcharge, $"{s.Name} (exempt)", 1, 0m, 0m)); continue; }
             if (s.Id is { } id && waived.Contains(id)) continue;
             if (s.Method == SurchargeMethod.Fixed) { lines.Add(new ComputedLine(BillLineKind.Surcharge, s.Name, 1, s.Amount, s.Amount)); continue; }
             if (s.Method == SurchargeMethod.PerCubicMeter)

@@ -62,6 +62,7 @@ public class CashieringApiTests : IClassFixture<ApiFactory>
         session.GetProperty("status").GetString().Should().Be("Open");
 
         var hits = await Ok(c.GetAsync("/api/v1/cashiering/lookup?search=Reyes"));
+        (await Ok(c.GetAsync("/api/v1/cashiering/consumers"))).GetRawText().Should().Contain("Reyes");
         hits[0].GetProperty("balance").GetDecimal().Should().Be(250m);
         var due = await Ok(c.GetAsync($"/api/v1/cashiering/consumers/{consumerId}/due"));
         due.GetProperty("openItems")[0].GetProperty("open").GetDecimal().Should().Be(250m);
@@ -94,6 +95,7 @@ public class CashieringApiTests : IClassFixture<ApiFactory>
 
         (await viewer.PostAsJsonAsync("/api/v1/cashiering/session/open", new { openingFloat = 0 })).StatusCode.Should().Be(HttpStatusCode.Forbidden);
         (await viewer.GetAsync("/api/v1/cashiering/lookup?search=Reyes")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await viewer.GetAsync("/api/v1/cashiering/consumers")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
         (await cashier.GetAsync("/api/v1/cashiering/collections?from=2026-12-18&to=2026-12-18")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
 
         await Ok(cashier.PostAsJsonAsync("/api/v1/cashiering/session/open", new { openingFloat = 0 }));

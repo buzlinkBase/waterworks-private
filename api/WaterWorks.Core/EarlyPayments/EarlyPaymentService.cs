@@ -17,7 +17,7 @@ public interface IEarlyPaymentService
     Task<EarlyPaymentDto> SaveAsync(Guid? id, EarlyPaymentRequest request, CancellationToken token);
 }
 
-/// <summary>The location's early payment incentives. None until the location adds one.</summary>
+/// <summary>The location's early payment incentives. A new location starts with one (see SeedDefaults).</summary>
 public sealed class EarlyPaymentService(IUnitOfWorkService uow) : IEarlyPaymentService
 {
     private const int MaxDays = 60;

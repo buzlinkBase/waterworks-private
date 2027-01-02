@@ -58,6 +58,16 @@ public class DocumentTests
         full.Length.Should().BeGreaterThan(first.Length, "more lines, more content");
     }
 
+    [Fact]
+    public void AStatement_ListsTheEarlyPaymentDiscount_InsideTheAdvance()
+    {
+        var bill = Bill(previousBalance: -50m);
+        var with = BillPdf.Render([bill with { Remarks = new BillRemarks(0m, null, 0m, null, 19.10m, "November 2026") }], Options);
+
+        Encoding.ASCII.GetString(with, 0, 5).Should().Be("%PDF-");
+        with.Length.Should().BeGreaterThan(BillPdf.Render([bill], Options).Length);
+    }
+
     [Theory]
     [InlineData(100, 100, 0, 0, 0, 478)]  // owes from before
     [InlineData(0, 0, 0, 0, 0, 378)]

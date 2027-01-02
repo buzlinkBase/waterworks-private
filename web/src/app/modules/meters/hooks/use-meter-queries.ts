@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { meterApi } from "../services/meter.api";
-import type { MeterQuery, MeterRequest, RemoveMeterRequest } from "../models/meter.model";
+import type { CorrectInstallationRequest, MeterQuery, MeterRequest, RemoveMeterRequest } from "../models/meter.model";
 
 export const METER_QUERY_KEY = ["waterworks", "meters"] as const;
 
@@ -28,6 +28,19 @@ export function useSaveMeter() {
 /** What taking the meter off would charge. Asked fresh each time: a new reading or bill changes it. */
 export const useRemoveMeterPreview = (assignmentId: string | null, on: string | null, reading: number | null, enabled: boolean) =>
   useQuery({ queryKey: [...METER_QUERY_KEY, "remove-preview", assignmentId, on, reading], queryFn: () => meterApi.removePreview(assignmentId!, on, reading), enabled: enabled && !!assignmentId, retry: false, staleTime: 0, gcTime: 0 });
+
+/** Corrects the date a meter was installed and the reading it started from. Readings not approved yet are worked out again. */
+export function useCorrectInstallation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ assignmentId, body }: { assignmentId: string; body: CorrectInstallationRequest }) => meterApi.correctInstallation(assignmentId, body),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["waterworks", "readings"] });
+      void queryClient.invalidateQueries({ queryKey: ["waterworks", "consumers"] });
+      void queryClient.invalidateQueries({ queryKey: ["waterworks", "applications"] });
+    },
+  });
+}
 
 export function useRemoveMeter() {
   const queryClient = useQueryClient();

@@ -63,6 +63,9 @@ public class AnalyticsTests
         ApprovalInstance Ask(ApprovalState state, params ApprovalAction[] actions) => new() { Type = ApprovalType.Memo, RequestId = Guid.CreateVersion7(), State = state, Title = "Memo", Detail = "x", RequestedBy = "Cy", RequestedAt = new DateTime(2026, 11, 10, 2, 0, 0, DateTimeKind.Utc), Actions = [.. actions] };
         db.ApprovalInstances.AddRange(Ask(ApprovalState.InProgress), Ask(ApprovalState.Approved, new ApprovalAction { Kind = ApprovalActionKind.Approved, ActorName = "Dee" }), Ask(ApprovalState.Declined, new ApprovalAction { Kind = ApprovalActionKind.Declined, ActorName = "Dee" }));
         await db.SaveChangesAsync();
+        // Saving stamps the real day, which is not in the quarter.
+        (await db.BillDisputes.SingleAsync()).CreatedAt = new DateTime(2026, 12, 10, 2, 0, 0, DateTimeKind.Utc);
+        await db.SaveChangesAsync();
         return c;
     }
 
@@ -82,7 +85,7 @@ public class AnalyticsTests
         var c = await BusyAsync(existing);
         await using var _ = c.L;
         // These open the list of what they are worked out from, or nothing.
-        HashSet<string> loose = ["payers", "average", "price", "efficiency", "rate", "days", "off", "lastYear", "owing", "owingThen"], silent = ["average", "price", "efficiency", "lastYear", "owing", "owingThen", "payers"];
+        HashSet<string> loose = ["payers", "average", "price", "efficiency", "rate", "days", "off", "lastYear", "owing", "owingThen", "largest", "averageUse", "averageBill"], silent = ["average", "price", "efficiency", "lastYear", "owing", "owingThen", "payers"];
         var checkedRows = 0;
         foreach (var area in Enum.GetValues<AnalyticsArea>())
         {
@@ -103,7 +106,7 @@ public class AnalyticsTests
                 {
                     var at = s.Key.IndexOf(':');
                     var list = at < 0 ? await Open(c.L, area, s.Key, null, p.Period) : await Open(c.L, area, s.Key[..at], s.Key[(at + 1)..], p.Period);
-                    if (!loose.Contains(s.Key)) Same(list, p.Values[s.Key], s.Unit, $"{s.Key} in {p.Period}");
+                    if (!loose.Contains(s.Key.Split(':')[0])) Same(list, p.Values[s.Key], s.Unit, $"{s.Key} in {p.Period}");
                 }
             foreach (var b in page.Breakdowns)
                 foreach (var row in b.Rows)
@@ -243,6 +246,58 @@ public class AnalyticsTests
 
         var approvals = await Page(c.L, AnalyticsArea.Approvals);
         (Kpi(approvals, "sent"), Kpi(approvals, "rate"), Kpi(approvals, "pending")).Should().Be((3m, 50m, 1m));
+    }
+
+    [Fact]
+    public async Task Classifications_AreComparedByConsumers_Water_Billing_AndDebts()
+    {
+        var c = await BusyAsync();
+        await using var _ = c.L;
+        var db = c.L.Db;
+        var (route, residential) = (await db.Routes.SingleAsync(), await c.L.ResidentialAsync());
+        var shop = new Classification { Id = Guid.CreateVersion7(), Code = "SHOP", Name = "Shops" };
+        db.Classifications.Add(shop);
+        Consumer Of(string number, ConsumerStatus state) => new() { Id = Guid.CreateVersion7(), AccountNo = number, Name = number, RouteId = route.Id, ClassificationId = shop.Id, ConsumerState = state };
+        var open = Of("S-1", ConsumerStatus.Active);
+        db.Consumers.AddRange(open, Of("S-2", ConsumerStatus.Closed), Of("S-3", ConsumerStatus.Applicant));
+        db.LedgerEntries.Add(new LedgerEntry { Id = Guid.CreateVersion7(), ConsumerId = open.Id, EntryDate = October, Kind = LedgerEntryKind.Bill, Description = "Old", Debit = 82m });
+        await db.SaveChangesAsync();
+
+        var r = await Page(c.L, AnalyticsArea.Classifications);
+
+        r.Kpis.Single(k => k.Key == "largest").Label.Should().Be($"Largest: {residential.Name}");
+        (Kpi(r, "consumers"), Kpi(r, "largest"), Kpi(r, "owed")).Should().Be((3m, 66.7m, 410m), "a closed account and an applicant have no connection");
+        Rows(r, "share").Select(s => s.Label).Should().Equal(residential.Name, "Shops");
+        Rows(r, "share")[0].Values.Should().BeEquivalentTo(new Dictionary<string, decimal> { ["consumers"] = 66.7m, ["use"] = 100, ["billed"] = 100, ["owed"] = 80 });
+        Rows(r, "share")[1].Values.Should().BeEquivalentTo(new Dictionary<string, decimal> { ["consumers"] = 33.3m, ["use"] = 0, ["billed"] = 0, ["owed"] = 20 });
+        Rows(r, "classification")[0].Values.Should().BeEquivalentTo(new Dictionary<string, decimal> { ["consumers"] = 2, ["share"] = 66.7m, ["active"] = 1, ["off"] = 1, ["offRate"] = 50 });
+        Rows(r, "zone").Single().Values.Should().Contain($"in:{residential.Id}", 2m).And.Contain($"in:{shop.Id}", 1m);
+        At(r, "2026-12", $"averageUse:{residential.Id}").Should().Be(21m);
+        (await Open(c.L, AnalyticsArea.Classifications, "largest")).Total.Should().Be(2);
+    }
+
+    /// <summary>Six have a color each. With more, the smallest share "Others", and opening it lists just theirs.</summary>
+    [Fact]
+    public async Task ManyClassifications_ShareOthers()
+    {
+        var c = await BusyAsync();
+        await using var _ = c.L;
+        var (db, route) = (c.L.Db, await c.L.Db.Routes.SingleAsync());
+        foreach (var n in Enumerable.Range(1, 7))
+        {
+            var kind = new Classification { Id = Guid.CreateVersion7(), Code = $"K{n}", Name = $"Kind {n}" };
+            db.Classifications.Add(kind);
+            db.Consumers.AddRange(Enumerable.Range(0, n + 2).Select(i => new Consumer { Id = Guid.CreateVersion7(), AccountNo = $"K{n}-{i}", Name = "X", RouteId = route.Id, ClassificationId = kind.Id }));
+        }
+        await db.SaveChangesAsync();
+
+        var r = await Page(c.L, AnalyticsArea.Classifications);
+
+        r.SeriesDefinitions.Where(s => s.Key.StartsWith("bills:")).Select(s => s.Label).Should().Equal("Kind 7", "Kind 6", "Kind 5", "Kind 4", "Kind 3", "Others");
+        At(r, "2026-12", "bills:other").Should().Be(1m, "Ana's residential bill is of one of the smallest");
+        (await Open(c.L, AnalyticsArea.Classifications, "bills", "other", "2026-12")).Total.Should().Be(1);
+        Rows(r, "zone").Single().Values["in:other"].Should().Be(2 + 3 + 4);
+        Rows(r, "share").Should().HaveCount(8, "the breakdown names them all");
     }
 
     [Fact]

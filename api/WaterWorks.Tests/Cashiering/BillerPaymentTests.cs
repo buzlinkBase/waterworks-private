@@ -40,6 +40,35 @@ public class BillerPaymentTests
     }
 
     [Fact]
+    public async Task TheTemplate_OffersTheConsumers_AndFillsInTheNameOfTheAccount()
+    {
+        await using var l = await Location.CreateAsync();
+        var route = await l.AddRouteAsync();
+        var (ben, ana, ana2, closed) = (await l.AddConsumerAsync("Ben Cruz", route), await l.AddConsumerAsync("Ana Reyes", route), await l.AddConsumerAsync("ANA REYES", route), await l.AddConsumerAsync("Closed Cora", route));
+        (await l.Db.Consumers.SingleAsync(c => c.Id == closed.Id)).ConsumerState = ConsumerStatus.Closed;
+        await l.Db.SaveChangesAsync();
+        await using var other = await Location.CreateAsync();
+
+        using var workbook = new XLWorkbook(new MemoryStream(await l.Billers.TemplateAsync(default)));
+        var (sheet, lists) = (workbook.Worksheet(1), workbook.Worksheet("Lists"));
+        string[] Column(int n) => lists.Column(n).CellsUsed().Select(c => c.GetString()).ToArray();
+
+        sheet.DataValidations.Select(v => sheet.Cell(1, v.Ranges.First().FirstColumn().ColumnNumber()).GetString()).Should().BeEquivalentTo("Payment app", "Account no.", "Consumer name");
+        sheet.DataValidations.Should().OnlyContain(v => v.Value.Length <= 255, "Excel refuses a longer one");
+        Column(2).Should().Equal(ben.AccountNo, ana.AccountNo, ana2.AccountNo);
+        Column(4).Should().HaveCount(2, "a name two consumers share is offered once").And.EndWith("Ben Cruz");
+        Column(6).Should().Equal([ana.AccountNo, ana2.AccountNo, ben.AccountNo], "the accounts of one name sit together");
+
+        sheet.Cell("C2").GetString().Should().BeEmpty();
+        sheet.Cell("B2").SetValue(ben.AccountNo);
+        sheet.Cell("B3").SetValue("999999");
+        workbook.RecalculateAllFormulas();
+        (sheet.Cell("C2").GetString(), sheet.Cell("C3").GetString()).Should().Be(("Ben Cruz", ""));
+        sheet.Cell("B2").Clear(XLClearOptions.Contents); sheet.Cell("B3").Clear(XLClearOptions.Contents);
+        WaterWorks.Tests.Import.TemplateCopy.Keep(workbook, "biller-payments");
+    }
+
+    [Fact]
     public async Task AnUpload_PaysTheOldestFirst_WithItsOwnNumbers_AndNoCashSession()
     {
         var c = await CashieringTests.SetUpAsync();

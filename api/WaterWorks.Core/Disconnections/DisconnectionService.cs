@@ -273,7 +273,7 @@ public sealed class DisconnectionService(IUnitOfWorkService uow, INumberSeriesSe
             .Select(p => new { p.ConsumerId, p.PromisedOn }).ToListAsync(token)).ToLookup(p => p.ConsumerId, p => p.PromisedOn);
 
         var result = new List<NoticeDto>();
-        foreach (var c in consumers.OrderBy(c => c.Route.Zone.Name).ThenBy(c => c.Route.Name).ThenBy(c => c.Sequence).ThenBy(c => c.AccountNo))
+        foreach (var c in consumers.OrderBy(c => c.Route.Zone.SortOrder).ThenBy(c => c.Route.Zone.Name).ThenBy(c => c.Route.SortOrder).ThenBy(c => c.Route.Name).ThenBy(c => c.Sequence).ThenBy(c => c.AccountNo))
         {
             var due = Receivables.Compute(c.Id, ledger[c.Id].ToList());
             var kinds = ledger[c.Id].ToDictionary(r => r.Id, r => r.Kind);
@@ -298,7 +298,7 @@ public sealed class DisconnectionService(IUnitOfWorkService uow, INumberSeriesSe
         var orders = await db.DisconnectionOrders.AsNoTracking().Include(o => o.Consumer).ThenInclude(c => c.Route).ThenInclude(r => r.Zone)
             .Where(o => o.OrderState == DisconnectionStatus.Approved && o.Consumer.ConsumerState == ConsumerStatus.Active).ToListAsync(token);
         var stops = new List<CrewStop>();
-        foreach (var o in orders.OrderBy(o => o.Consumer.Route.Zone.Name).ThenBy(o => o.Consumer.Route.Name).ThenBy(o => o.Consumer.Sequence).ThenBy(o => o.Consumer.AccountNo))
+        foreach (var o in orders.OrderBy(o => o.Consumer.Route.Zone.SortOrder).ThenBy(o => o.Consumer.Route.Zone.Name).ThenBy(o => o.Consumer.Route.SortOrder).ThenBy(o => o.Consumer.Route.Name).ThenBy(o => o.Consumer.Sequence).ThenBy(o => o.Consumer.AccountNo))
         {
             var c = o.Consumer;
             var charge = await FinalCharge.WorkOutAsync(db, c, Today, null, token);

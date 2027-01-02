@@ -14,4 +14,9 @@ export const locationApi = {
   setup(): Promise<LocationStatus> {
     return httpClient.postUnwrapped<LocationStatus>(`${ENDPOINT}/setup`);
   },
+
+  /** Deletes all the location has and sets it up again. Answers only when the API runs as Development. */
+  purgeAndReseed(): Promise<{ deleted: number; status: LocationStatus }> {
+    return httpClient.postUnwrapped(`${buildApiUrl(API_PREFIX.waterworks ?? "", "development")}/purge-and-reseed`);
+  },
 };

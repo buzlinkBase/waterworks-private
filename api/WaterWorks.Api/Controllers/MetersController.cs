@@ -31,6 +31,14 @@ public class MetersController(IMeterService meters) : ControllerBase
     public async Task<ActionResult<IReadOnlyList<MeterConditionItem>>> History(Guid id, CancellationToken token) =>
         Ok(await meters.HistoryAsync(id, token));
 
+    /// <summary>Corrects the date a meter was installed and the reading it started from, until a bill or a charge has counted from it.</summary>
+    [HttpPut("assignments/{assignmentId:guid}/installation"), RequirePermission("waterworks:Meter:Edit")]
+    public async Task<IActionResult> CorrectInstallation(Guid assignmentId, CorrectInstallationRequest request, CancellationToken token)
+    {
+        await meters.CorrectInstallationAsync(assignmentId, request, token);
+        return NoContent();
+    }
+
     /// <summary>What taking the meter off would charge: the usage since the last bill.</summary>
     [HttpGet("assignments/{assignmentId:guid}/remove-preview"), RequirePermission("waterworks:Meter:Edit")]
     public async Task<ActionResult<TakeOffPreview>> PreviewRemove(Guid assignmentId, [FromQuery] DateOnly? on, [FromQuery] decimal? reading, CancellationToken token) =>

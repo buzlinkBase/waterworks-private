@@ -6,6 +6,8 @@ import { IconAction } from "@onepunch/ui/components/icon-action/icon-action";
 import { RowActions } from "@/shared/components/row-actions";
 import { PermissionGate } from "@onepunch/ui/components/permission-gate/permission-gate";
 import { DecisionButtons, declineWord } from "@/app/modules/approvals/components/decision-buttons";
+import { AfterConsumerSelect } from "@/app/modules/structure/components/after-consumer-select";
+import { isHalf, LocationFields, NO_COORDINATES } from "@/app/modules/map/components/location-fields";
 import { AddMeter } from "@/app/modules/meters/components/add-meter";
 import { WithAdd } from "@/shared/components/with-add";
 import { useFreeMeters } from "@/app/modules/meters/hooks/use-meter-queries";
@@ -56,20 +58,27 @@ function InspectModal({ application: a, open, onClose }: ModalProps) {
   const [passed, setPassed] = useState(true);
   const [notes, setNotes] = useState("");
   const [on, setOn] = useState<dayjs.Dayjs | null>(null);
-  const [lat, setLat] = useState<number | null>(null);
-  const [lng, setLng] = useState<number | null>(null);
+  const [at, setAt] = useState(NO_COORDINATES);
+  /** Undefined until the inspector changes it: the application's own neighbor then stays. */
+  const [afterId, setAfterId] = useState<string | null | undefined>();
   return (
     <Modal open={open} title={`Inspect ${a.applicationNumber} · ${a.applicantName}`} okText="Save inspection" onCancel={onClose} destroyOnHidden
-      afterClose={() => { setPassed(true); setNotes(""); setOn(null); setLat(null); setLng(null); }}
-      okButtonProps={{ disabled: !notes.trim(), loading: inspect.isPending }}
-      onOk={async () => { await inspect.mutateAsync({ id: a.id, body: { passed, notes: notes.trim(), inspectedOn: on?.format("YYYY-MM-DD") ?? null, latitude: lat, longitude: lng } }); onClose(); }}>
+      afterClose={() => { setPassed(true); setNotes(""); setOn(null); setAt(NO_COORDINATES); setAfterId(undefined); }}
+      okButtonProps={{ disabled: !notes.trim() || isHalf(at), loading: inspect.isPending }}
+      onOk={async () => { await inspect.mutateAsync({ id: a.id, body: { passed, notes: notes.trim(), inspectedOn: on?.format("YYYY-MM-DD") ?? null, latitude: at.lat, longitude: at.lng, place: passed && afterId !== undefined ? { afterConsumerId: afterId } : null } }); onClose(); }}>
       <Form layout="vertical">
         <Form.Item label="Result"><Radio.Group optionType="button" value={passed} onChange={(e) => setPassed(e.target.value)} options={[{ value: true, label: "Passed" }, { value: false, label: "Failed" }]} /></Form.Item>
         <Form.Item label="What was found" extra="A failed inspection ends the application."><Input.TextArea autoFocus rows={3} maxLength={1000} value={notes} onChange={(e) => setNotes(e.target.value)} /></Form.Item>
+        {passed && (
+          <PermissionGate permission="waterworks:Consumer:View">
+            <Form.Item label="After which consumer (optional)" extra={`The neighbor on ${a.routeName} the meter reader visits just before this one. Leave blank to put it last.`}>
+              <AfterConsumerSelect routeId={a.routeId} value={afterId === undefined ? a.afterConsumerId : afterId} onChange={setAfterId} />
+            </Form.Item>
+          </PermissionGate>
+        )}
         <div className="grid gap-3 sm:grid-cols-3">
           <Form.Item label="Inspected on" extra="Today if empty."><DatePicker className="w-full" value={on} onChange={setOn} disabledDate={(d) => d.isAfter(dayjs(), "day")} /></Form.Item>
-          <Form.Item label="Latitude"><InputNumber className="w-full" min={-90} max={90} precision={6} value={lat} onChange={setLat} /></Form.Item>
-          <Form.Item label="Longitude"><InputNumber className="w-full" min={-180} max={180} precision={6} value={lng} onChange={setLng} /></Form.Item>
+          <LocationFields value={at} onChange={setAt} routeId={a.routeId} />
         </div>
       </Form>
     </Modal>
@@ -134,10 +143,8 @@ function InstallModal({ application: a, open, onClose }: ModalProps) {
               loading={free.isLoading} notFoundContent="No free meter found. Add one first." />
           </WithAdd>
         </Form.Item>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Form.Item label="Reading when installed"><InputNumber className="w-full" min={0} precision={3} value={reading} onChange={setReading} /></Form.Item>
-          <Form.Item label="Installed on" extra="Today if empty."><DatePicker className="w-full" value={on} onChange={setOn} disabledDate={(d) => d.isAfter(dayjs(), "day")} /></Form.Item>
-        </div>
+        <Form.Item label="Reading when installed"><InputNumber className="w-full!" min={0} precision={3} value={reading} onChange={setReading} /></Form.Item>
+        <Form.Item label="Installed on" extra="Today if empty."><DatePicker className="w-full" value={on} onChange={setOn} disabledDate={(d) => d.isAfter(dayjs(), "day")} /></Form.Item>
         <Checkbox checked disabled>The account is activated in the next step.</Checkbox>
       </Form>
     </Modal>

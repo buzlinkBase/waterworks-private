@@ -26,6 +26,7 @@ import {
   findNavItem,
   SETTINGS_PATH,
   WATERWORKS_NAV,
+  type NavItem,
 } from "./navigation";
 import { useMigration } from "@/app/modules/migration/hooks/use-migration";
 import { TENANT_HUB_OPTIONS } from "./tenant-hub-options";
@@ -42,6 +43,16 @@ import { useNavShortcutsStore, useUserShortcuts } from "@/core/stores/nav-shortc
 const LOGOUT_REVOKE_WAIT_MS = 1500;
 
 type MenuItem = Required<MenuProps>["items"][number];
+
+/** A group's pages as menu entries, under their section headings when they have them. */
+function toMenuItems(items: NavItem[]): MenuItem[] {
+  const entry = (item: NavItem) => ({ key: item.path, icon: item.icon, label: item.label });
+  const sections = [...new Set(items.map((i) => i.section))];
+  return sections.flatMap((section): MenuItem[] => {
+    const pages = items.filter((i) => i.section === section).map(entry);
+    return section ? [{ key: `section:${section}`, type: "group", label: section, children: pages }] : pages;
+  });
+}
 
 /** Water Works' frame: the same side menu and header as every One Punch app. */
 export function MainLayout() {
@@ -111,7 +122,7 @@ export function MainLayout() {
 
   const menuItems = useMemo<MenuProps["items"]>(() => {
     const groups = visibleGroups.flatMap((g): MenuItem[] => {
-      const pages = g.items.map((item) => ({ key: item.path, icon: item.icon, label: item.label }));
+      const pages = toMenuItems(g.items);
       if (g.flat) return pages;
       return [{ key: g.label, icon: g.icon, label: g.label, children: pages }];
     });

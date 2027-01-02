@@ -1,7 +1,7 @@
 import { useLayoutEffect, useMemo } from "react";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider } from "@tanstack/react-router";
-import { ConfigProvider, notification } from "antd";
+import { App as AntdApp, ConfigProvider, notification } from "antd";
 import { InfoCircleOutlined } from "@ant-design/icons";
 import { queryClient } from "@onepunch/core/query-client";
 import {
@@ -40,7 +40,10 @@ export default function App() {
     >
       <QueryClientProvider client={queryClient}>
         <NotificationProvider placement="top" />
-        <RouterProvider router={router} />
+        {/* Without this, App.useApp() in a page gives empty objects: modal.confirm and message fail. */}
+        <AntdApp component={false}>
+          <RouterProvider router={router} />
+        </AntdApp>
       </QueryClientProvider>
     </ConfigProvider>
   );

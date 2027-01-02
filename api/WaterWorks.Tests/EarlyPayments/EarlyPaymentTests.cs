@@ -28,18 +28,26 @@ public class EarlyPaymentTests
     private static async Task<IReadOnlyList<decimal>> IncentivesAsync(Location l, RunSummary run) =>
         (await PenaltyTests.OnlyBillAsync(l, run)).Lines.Where(x => x.Kind == BillLineKind.EarlyPayment).Select(x => x.Amount).ToList();
 
+    /// <summary>The incentives credited on Ana's ledger that were not taken back.</summary>
+    private static async Task<IReadOnlyList<decimal>> CreditsAsync(PenaltyTests.Setup s) =>
+        await s.L.Db.LedgerEntries.AsNoTracking().Where(l => l.ConsumerId == s.Ana.Id && l.Kind == LedgerEntryKind.EarlyPayment && !s.L.Db.LedgerEntries.Any(r => r.ReversesEntryId == l.Id))
+            .OrderBy(l => l.Id).Select(l => l.Credit).ToListAsync();
+
     [Fact]
-    public async Task ABillPaidEarly_TakesTheIncentiveOffTheNextBill_AndOnlyOnce()
+    public async Task ABillPaidEarly_IsCreditedWithThePayment_AndLowersTheNextBill_Once()
     {
         var s = await PenaltyTests.SetUpAsync(none: true);
         await using var _ = s.L;
         await Rules(s.L).SaveAsync(null, Rule(), default);
-        await PayAsync(s, 378m);
+        var payment = await PayAsync(s, 378m);
+        (payment.EarlyPaymentCredit, payment.BalanceAfter).Should().Be((7.56m, -7.56m));
+        (await s.L.Db.LedgerEntries.SingleAsync(l => l.Kind == LedgerEntryKind.EarlyPayment)).Should().Match<LedgerEntry>(l =>
+            l.Credit == 7.56m && l.Reference == "B-00000001" && l.EntryDate == new DateOnly(2026, 12, 18) && l.Description == "Early payment incentive for bill B-00000001");
 
         var january = await PenaltyTests.BillMonthAsync(s, 2027, 1, 131m);
         var bill = await PenaltyTests.OnlyBillAsync(s.L, january);
-        bill.Lines.Single(l => l.Kind == BillLineKind.EarlyPayment).Should().Match<BillLineDto>(l => l.Amount == -7.56m && l.Description == "Early payment incentive for bill B-00000001");
-        bill.CurrentCharges.Should().Be(150m - 7.56m);
+        bill.Lines.Should().NotContain(l => l.Kind == BillLineKind.EarlyPayment, "it was credited already");
+        (bill.CurrentCharges, bill.PreviousBalance, bill.TotalDue, bill.Remarks!.EarlyCredited).Should().Be((150m, -7.56m, 142.44m, 7.56m));
 
         await s.L.BillRuns.PostAsync(january.Id, default);
         (await s.L.Cashiering.GetDueAsync(s.Ana.Id, default)).Balance.Should().Be(142.44m);
@@ -47,9 +55,45 @@ public class EarlyPaymentTests
         var february = await PenaltyTests.BillMonthAsync(s, 2027, 2, 141m);
         (await IncentivesAsync(s.L, february)).Should().BeEmpty("December was already rewarded, and January is unpaid");
 
-        var report = await new ReportService(s.L.Uow, s.L.Time).RunAsync("early-payments", new ReportQuery(From: new DateOnly(2027, 1, 1), To: new DateOnly(2027, 1, 31)), default);
+        var report = await new ReportService(s.L.Uow, s.L.Time).RunAsync("early-payments", new ReportQuery(From: new DateOnly(2026, 12, 1), To: new DateOnly(2027, 1, 31)), default);
         report.Rows.Should().ContainSingle();
         report.Totals![^1].Should().Be(7.56m);
+
+        var ledger = await new ReportService(s.L.Uow, s.L.Time).RunAsync("consumer-ledger", new ReportQuery(ConsumerId: s.Ana.Id, From: new DateOnly(2026, 12, 1), To: new DateOnly(2027, 1, 31)), default);
+        var column = ledger.Columns.ToList().IndexOf("Early payment discount");
+        ledger.Rows.Select(r => r[column]).Should().Equal(7.56m, 0m);
+        ledger.Totals![column].Should().Be(7.56m);
+    }
+
+    [Fact]
+    public async Task AtTheCounter_APenaltyIsMarked_AndItsBillEarnsNothingUntilItIsPaidToo()
+    {
+        var s = await PenaltyTests.SetUpAsync();
+        await using var _ = s.L;
+        await Rules(s.L).SaveAsync(null, Rule(from: new DateOnly(2027, 1, 1)), default);
+        await s.L.BillRuns.PostAsync((await PenaltyTests.BillMonthAsync(s, 2027, 1, 131m)).Id, default);
+
+        var until = new DateOnly(2027, 1, 18);
+        (await s.L.Cashiering.GetDueAsync(s.Ana.Id, default)).OpenItems.Select(i => (i.Open, i.IsPenalty, i.EarlyDiscount, i.EarlyUntil))
+            .Should().BeEquivalentTo(new (decimal, bool, decimal, DateOnly?)[] { (378m, false, 0m, null), (150m, false, 3m, until), (37.80m, true, 3m, until) });
+
+        (await PayAsync(s, 528m)).EarlyPaymentCredit.Should().Be(0m);
+        (await s.L.Cashiering.GetDueAsync(s.Ana.Id, default)).OpenItems.Sum(i => i.Open).Should().Be(37.80m);
+        s.L.Time.Advance(TimeSpan.FromDays(32));
+        (await s.L.Cashiering.GetDueAsync(s.Ana.Id, default)).OpenItems.Should().OnlyContain(i => i.EarlyDiscount == 0m && i.EarlyUntil == null, "January 18 has passed");
+    }
+
+    [Fact]
+    public async Task TheDiscountOfAnOlderBill_PaysThePenaltyLeftOpen()
+    {
+        var s = await PenaltyTests.SetUpAsync();
+        await using var _ = s.L;
+        await Rules(s.L).SaveAsync(null, Rule(value: 10m), default);
+        await s.L.BillRuns.PostAsync((await PenaltyTests.BillMonthAsync(s, 2027, 1, 131m)).Id, default);
+
+        var paid = await PayAsync(s, 528m);
+        (paid.EarlyPaymentCredit, paid.BalanceAfter).Should().Be((37.80m, 0m));
+        (await s.L.Cashiering.GetDueAsync(s.Ana.Id, default)).OpenItems.Should().BeEmpty();
     }
 
     [Theory]
@@ -62,7 +106,90 @@ public class EarlyPaymentTests
         await using var _ = s.L;
         await Rules(s.L).SaveAsync(null, Rule(lead: days), default);
         await PayAsync(s, amount);
-        (await IncentivesAsync(s.L, await PenaltyTests.BillMonthAsync(s, 2027, 1, 131m))).Should().HaveCount(expected);
+        (await CreditsAsync(s)).Should().HaveCount(expected);
+        (await IncentivesAsync(s.L, await PenaltyTests.BillMonthAsync(s, 2027, 1, 131m))).Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(0, 1)] // paid on December 18, the day it is dated
+    [InlineData(1, 0)] // a day later
+    public async Task ABillMadeTooCloseToItsDueDate_EarnsItOnItsBillDate(int daysLater, int expected)
+    {
+        var s = await PenaltyTests.SetUpAsync(none: true);
+        await using var _ = s.L;
+        await Rules(s.L).SaveAsync(null, Rule(lead: 5), default);
+        var bill = await s.L.Db.Bills.SingleAsync();
+        bill.BillDate = new DateOnly(2026, 12, 18); // due the 20th: five days before is the 15th
+        await s.L.Db.SaveChangesAsync();
+
+        var remarks = (await s.L.BillRuns.GetBillAsync(bill.Id, default)).Remarks!;
+        (remarks.EarlyDiscount, remarks.EarlyUntil).Should().Be((7.56m, new DateOnly(2026, 12, 18)));
+        s.L.Time.Advance(TimeSpan.FromDays(daysLater));
+        await PayAsync(s, 378m);
+        (await CreditsAsync(s)).Should().HaveCount(expected);
+    }
+
+    [Fact]
+    public async Task InParts_TheLastPaymentEarnsIt_AndReversingEitherTakesItBack_UntilItIsPaidAgain()
+    {
+        var s = await PenaltyTests.SetUpAsync(none: true);
+        await using var _ = s.L;
+        await Rules(s.L).SaveAsync(null, Rule(), default);
+        var first = await PayAsync(s, 374m);
+        first.EarlyPaymentCredit.Should().Be(0m);
+        (await PayAsync(s, 4m)).EarlyPaymentCredit.Should().Be(7.56m);
+        (await PayAsync(s, 10m)).EarlyPaymentCredit.Should().Be(0m, "the bill was settled before it");
+
+        // The 10.00 and the 7.56 credit don't stand in for the 374.00.
+        await s.L.Cashiering.ReverseAsync(first.Id, new ReversePaymentRequest("Bounced"), default);
+        (await CreditsAsync(s)).Should().BeEmpty();
+        (await s.L.Cashiering.GetDueAsync(s.Ana.Id, default)).Balance.Should().Be(364m);
+
+        (await PayAsync(s, 364m)).EarlyPaymentCredit.Should().Be(7.56m);
+        (await CreditsAsync(s)).Should().Equal(7.56m);
+    }
+
+    [Fact]
+    public async Task TheSamePaymentSentTwice_IsCreditedOnce()
+    {
+        var s = await PenaltyTests.SetUpAsync(none: true);
+        await using var _ = s.L;
+        await Rules(s.L).SaveAsync(null, Rule(), default);
+        await s.L.Cashiering.OpenSessionAsync(new OpenSessionRequest(0m), default);
+        var request = new ReceivePaymentRequest(s.Ana.Id, s.Cash.Id, 378m, null, null, null, "same-key");
+        await s.L.Cashiering.ReceiveAsync(request, default);
+
+        var again = await s.L.Cashiering.ReceiveAsync(request, default);
+
+        (again.Repeated, again.EarlyPaymentCredit).Should().Be((true, 7.56m));
+        (await CreditsAsync(s)).Should().Equal(7.56m);
+    }
+
+    [Theory]
+    [InlineData("378", 1)]
+    [InlineData("377.99", 0)]
+    public async Task AnUploadedPayment_IsCreditedToo_WhenItSettlesTheBill(string amount, int expected)
+    {
+        var s = await PenaltyTests.SetUpAsync(none: true);
+        await using var _ = s.L;
+        await Rules(s.L).SaveAsync(null, Rule(), default);
+
+        var result = await s.L.Billers.CommitAsync(Cashiering.BillerPaymentTests.File(Cashiering.BillerPaymentTests.Row(2, s.Ana.AccountNo, amount)), default);
+
+        result.Imported.Should().Be(1);
+        (await CreditsAsync(s)).Should().HaveCount(expected);
+    }
+
+    [Fact]
+    public async Task ReversingAPaymentTheBillDidNotNeed_KeepsTheCredit()
+    {
+        var s = await PenaltyTests.SetUpAsync(none: true);
+        await using var _ = s.L;
+        await Rules(s.L).SaveAsync(null, Rule(), default);
+        await PayAsync(s, 378m);
+        var extra = await PayAsync(s, 50m);
+        await s.L.Cashiering.ReverseAsync(extra.Id, new ReversePaymentRequest("Wrong account"), default);
+        (await CreditsAsync(s)).Should().Equal(7.56m);
     }
 
     [Fact]
@@ -73,6 +200,7 @@ public class EarlyPaymentTests
         await Rules(s.L).SaveAsync(null, Rule(from: new DateOnly(2026, 12, 9)), default);
         await Rules(s.L).SaveAsync(null, Rule(name: "Off", enabled: false), default);
         await PayAsync(s, 378m);
+        (await CreditsAsync(s)).Should().BeEmpty();
         (await IncentivesAsync(s.L, await PenaltyTests.BillMonthAsync(s, 2027, 1, 131m))).Should().BeEmpty();
 
         var memo = new EarlyPaymentRule { Method = EarlyPaymentMethod.Flat, Value = 10m };
@@ -88,8 +216,10 @@ public class EarlyPaymentTests
         await Rules(s.L).SaveAsync(null, Rule(EarlyPaymentTiming.MonthsAhead, 1, value: 5m, name: "Advance payment incentive"), default);
         await PayAsync(s, 378m + 1000m); // December 18: December, and advance for the next bills
 
+        (await CreditsAsync(s)).Should().Equal(3.78m); // December was paid early, not a month ahead
+
         var january = await PenaltyTests.BillMonthAsync(s, 2027, 1, 131m);
-        (await IncentivesAsync(s.L, january)).Should().Equal(-3.78m); // December was paid early, not a month ahead
+        (await IncentivesAsync(s.L, january)).Should().BeEmpty();
         await s.L.BillRuns.PostAsync(january.Id, default);
 
         var february = await PenaltyTests.BillMonthAsync(s, 2027, 2, 141m);
@@ -97,7 +227,7 @@ public class EarlyPaymentTests
     }
 
     [Fact]
-    public async Task APaymentReversedAfterTheDraft_StopsThePosting_UntilTheBillsAreMadeAgain()
+    public async Task APaymentReversedAfterTheDraft_TakesItsCreditBack_AndThePostedBillCountsIt()
     {
         var s = await PenaltyTests.SetUpAsync(none: true);
         await using var _ = s.L;
@@ -106,11 +236,9 @@ public class EarlyPaymentTests
         var january = await PenaltyTests.BillMonthAsync(s, 2027, 1, 131m);
         await s.L.Cashiering.ReverseAsync(payment.Id, new ReversePaymentRequest("Bounced"), default);
 
-        var post = () => s.L.BillRuns.PostAsync(january.Id, default);
-        await post.Should().ThrowAsync<RuleException>().WithMessage("*out of date*");
-        var again = await s.L.BillRuns.GenerateAsync(new GenerateRequest(january.PeriodId, BillRunScope.Location, null), default);
-        (await IncentivesAsync(s.L, again)).Should().BeEmpty();
-        await s.L.BillRuns.PostAsync(again.Id, default);
+        (await CreditsAsync(s)).Should().BeEmpty();
+        await s.L.BillRuns.PostAsync(january.Id, default);
+        (await PenaltyTests.OnlyBillAsync(s.L, january)).TotalDue.Should().Be(528m);
     }
 
     [Fact]

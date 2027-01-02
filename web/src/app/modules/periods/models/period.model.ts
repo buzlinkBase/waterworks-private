@@ -20,4 +20,7 @@ export interface ScheduleRequest {
   readingFrom: string; readingTo: string; billDate: string; dueDate: string; penaltyDate: string; disconnectionDate: string;
 }
 
+/** `copySchedules` gives every zone its previous schedule, moved to this month. */
+export interface CreatePeriodRequest { year: number; month: number; copySchedules: boolean }
+
 export interface CopyForwardResult { created: number; needDates: string[] }

@@ -188,7 +188,12 @@ public sealed partial class ConsumerImportService(IUnitOfWorkService uow, INumbe
         else if (p.Name.Length > 200) errors.Add("Name is longer than 200 characters.");
         p.Address = Limit(row.Address, "Address", 300, errors);
         p.ContactNo = Limit(row.ContactNo, "Contact number", 50, errors);
-        p.Email = Limit(row.Email, "Email", 200, errors);
+        p.Email = Limit(row.Email, "Email", Text.EmailLength, errors);
+        if (p.Email is not null && !Text.IsEmail(p.Email))
+        {
+            p.Warnings.Add($"Email '{p.Email}' is not valid, so it is left blank.");
+            p.Email = null;
+        }
         p.CareOf = Limit(row.CareOf, "Care of", 200, errors);
 
         p.AccountNo = Text.Clean(row.AccountNo);
@@ -518,7 +523,7 @@ public sealed partial class ConsumerImportService(IUnitOfWorkService uow, INumbe
                     ConsumerState = p.State, Latitude = p.Latitude, Longitude = p.Longitude,
                     Notes = p.Notes, PenaltyExempt = p.PenaltyExempt, VatExempt = p.VatExempt, FlatRateAmount = p.FlatRate,
                 };
-                consumer.Sequence = p.Sequence > 0 ? p.Sequence : nextSequence[place.RouteId] = nextSequence.GetValueOrDefault(place.RouteId) + 1;
+                consumer.Sequence = p.Sequence > 0 ? p.Sequence : nextSequence[place.RouteId] = WalkingOrder.Next(nextSequence.GetValueOrDefault(place.RouteId));
                 if (p.Sequence > nextSequence.GetValueOrDefault(place.RouteId)) nextSequence[place.RouteId] = p.Sequence;
                 db.Consumers.Add(consumer);
                 consumerId = consumer.Id;
@@ -595,6 +600,8 @@ public sealed partial class ConsumerImportService(IUnitOfWorkService uow, INumbe
         private readonly Dictionary<Guid, Guid> _barangayOfZone = new();
         private readonly HashSet<string> _barangayCodes, _brandCodes;
         private readonly Dictionary<Guid, HashSet<string>> _zoneCodes, _routeCodes;
+        /// <summary>The highest order number in use under each barangay (zones) and each zone (routes).</summary>
+        private readonly Dictionary<Guid, int> _lastOrder = new();
 
         private StructureBuilder(WaterWorksContext db, Created created, HashSet<string> bc, HashSet<string> mc, Dictionary<Guid, HashSet<string>> zc, Dictionary<Guid, HashSet<string>> rc)
         { _db = db; _created = created; _barangayCodes = bc; _brandCodes = mc; _zoneCodes = zc; _routeCodes = rc; }
@@ -608,14 +615,23 @@ public sealed partial class ConsumerImportService(IUnitOfWorkService uow, INumbe
             var rc = (await db.Routes.Select(r => new { r.ZoneId, r.Code }).ToListAsync(token))
                 .GroupBy(r => r.ZoneId).ToDictionary(g => g.Key, g => g.Select(r => r.Code).ToHashSet(StringComparer.OrdinalIgnoreCase));
             var builder = new StructureBuilder(db, created, bc, mc, zc, rc);
-            foreach (var z in await db.Zones.AsNoTracking().Select(z => new { z.Id, z.BarangayId }).ToListAsync(token)) builder._barangayOfZone[z.Id] = z.BarangayId;
-            foreach (var r in await db.Routes.AsNoTracking().Select(r => new { r.Id, r.ZoneId }).ToListAsync(token))
+            foreach (var z in await db.Zones.AsNoTracking().Select(z => new { z.Id, z.BarangayId, z.SortOrder }).ToListAsync(token))
+            {
+                builder._barangayOfZone[z.Id] = z.BarangayId;
+                builder._lastOrder[z.BarangayId] = Math.Max(z.SortOrder, builder._lastOrder.GetValueOrDefault(z.BarangayId));
+            }
+            foreach (var r in await db.Routes.AsNoTracking().Select(r => new { r.Id, r.ZoneId, r.SortOrder }).ToListAsync(token))
+            {
                 builder._existingRoutes[r.Id] = new Place(r.Id, r.ZoneId, builder._barangayOfZone[r.ZoneId]);
+                builder._lastOrder[r.ZoneId] = Math.Max(r.SortOrder, builder._lastOrder.GetValueOrDefault(r.ZoneId));
+            }
             return builder;
         }
 
         /// <summary>Where a consumer sits. Only keys, never navigation properties: an existing parent must not be re-attached.</summary>
         public sealed record Place(Guid RouteId, Guid ZoneId, Guid BarangayId);
+
+        private int NextOrder(Guid parent) => _lastOrder[parent] = WalkingOrder.Next(_lastOrder.GetValueOrDefault(parent));
 
         public Place Route(RowPlan p)
         {
@@ -623,7 +639,7 @@ public sealed partial class ConsumerImportService(IUnitOfWorkService uow, INumbe
             if (_routes.TryGetValue(p.Route.NewKey!, out var known)) return known;
 
             var (zoneId, barangayId) = Zone(p);
-            var route = new Route { Id = Guid.CreateVersion7(), ZoneId = zoneId, Name = p.Route.NewName!, Code = Unique(p.Route.NewName!, _routeCodes, zoneId) };
+            var route = new Route { Id = Guid.CreateVersion7(), ZoneId = zoneId, Name = p.Route.NewName!, Code = Unique(p.Route.NewName!, _routeCodes, zoneId), SortOrder = NextOrder(zoneId) };
             _db.Routes.Add(route);
             var place = new Place(route.Id, zoneId, barangayId);
             _routes[p.Route.NewKey!] = place;
@@ -637,7 +653,7 @@ public sealed partial class ConsumerImportService(IUnitOfWorkService uow, INumbe
             if (_zones.TryGetValue(p.Zone.NewKey!, out var known)) return known;
 
             var barangayId = Barangay(p);
-            var zone = new Zone { Id = Guid.CreateVersion7(), BarangayId = barangayId, Name = p.Zone.NewName!, Code = Unique(p.Zone.NewName!, _zoneCodes, barangayId) };
+            var zone = new Zone { Id = Guid.CreateVersion7(), BarangayId = barangayId, Name = p.Zone.NewName!, Code = Unique(p.Zone.NewName!, _zoneCodes, barangayId), SortOrder = NextOrder(barangayId) };
             _db.Zones.Add(zone);
             _barangayOfZone[zone.Id] = barangayId;
             _zones[p.Zone.NewKey!] = (zone.Id, barangayId);

@@ -36,6 +36,8 @@ export interface DiscountTypeRequest {
   code: string; name: string; method: DiscountMethod; value: number; maxConsumption: number | null; requiredDocuments: string[]; validityMonths: number; isActive: boolean;
   appliesTo: DiscountBase; sortOrder: number; canStack: boolean; maxAmountPerBill: number | null; labelTemplate: string | null; effectiveFrom: string | null; effectiveTo: string | null;
   legalBasis: string | null; requiresIdNumber: boolean; consumptionRule: DiscountConsumptionRule; waivedSurchargeIds: string[];
+  /** A bill given this discount is not charged E-VAT. */
+  exemptsVat: boolean;
 }
 export interface DiscountType extends DiscountTypeRequest { id: string }
 
@@ -69,12 +71,12 @@ export const BLANK_SURCHARGE: SurchargeRequest = {
 export const BLANK_DISCOUNT: DiscountTypeRequest = {
   code: "", name: "", method: "Percent", value: 5, maxConsumption: null, requiredDocuments: [], validityMonths: 12, isActive: true,
   appliesTo: "WaterCharge", sortOrder: 0, canStack: true, maxAmountPerBill: null, labelTemplate: null, effectiveFrom: null, effectiveTo: null,
-  legalBasis: null, requiresIdNumber: false, consumptionRule: "OnlyIfBillAtMost", waivedSurchargeIds: [],
+  legalBasis: null, requiresIdNumber: false, consumptionRule: "OnlyIfBillAtMost", waivedSurchargeIds: [], exemptsVat: false,
 };
 
 /** A discount from the server or a saved preset, with the fields newer than it filled in (a preset saved before they existed has none, or null). */
 export const normalizeDiscount = (d: DiscountTypeRequest): DiscountTypeRequest => ({
-  ...BLANK_DISCOUNT, ...d, consumptionRule: d.consumptionRule ?? "OnlyIfBillAtMost", waivedSurchargeIds: d.waivedSurchargeIds ?? [],
+  ...BLANK_DISCOUNT, ...d, consumptionRule: d.consumptionRule ?? "OnlyIfBillAtMost", waivedSurchargeIds: d.waivedSurchargeIds ?? [], exemptsVat: d.exemptsVat ?? false,
 });
 
 /** A surcharge from the server or a saved preset, with the fields newer than it filled in. */

@@ -6,7 +6,7 @@ import { PermissionGate } from "@onepunch/ui/components/permission-gate/permissi
 import { IconAction } from "@onepunch/ui/components/icon-action/icon-action";
 import { ActiveTag } from "@/shared/components/active-tag";
 import { EditModal } from "@/shared/components/edit-modal";
-import { SelectField, SwitchField, TextField } from "@/shared/components/form-fields";
+import { NumberField, SelectField, SwitchField, TextField } from "@/shared/components/form-fields";
 import { useBarangays, useSaveZone, useZones } from "../hooks/use-structure-queries";
 import { AddBarangay } from "./add-config";
 import type { ZoneDto } from "../models/structure.model";
@@ -17,6 +17,7 @@ const schema = z.object({
   code: z.string().trim().min(1, "Code is required").max(16, "At most 16 characters"),
   name: z.string().trim().min(1, "Name is required").max(100, "At most 100 characters"),
   isActive: z.boolean(),
+  sortOrder: z.number().int().min(1, "At least 1").max(100_000, "At most 100,000").nullable(),
 });
 type Form = z.infer<typeof schema>;
 
@@ -28,8 +29,8 @@ export function ZoneTab() {
   const [editing, setEditing] = useState<ZoneDto | "new" | null>(null);
   const options = useMemo(() => (barangays ?? []).filter((b) => b.isActive || (editing && editing !== "new" && editing.barangayId === b.id)).map((b) => ({ value: b.id, label: b.name })), [barangays, editing]);
   const initial: Form = editing && editing !== "new"
-    ? { barangayId: editing.barangayId, code: editing.code, name: editing.name, isActive: editing.isActive }
-    : { barangayId: barangayFilter ?? "", code: "", name: "", isActive: true };
+    ? { barangayId: editing.barangayId, code: editing.code, name: editing.name, isActive: editing.isActive, sortOrder: editing.sortOrder }
+    : { barangayId: barangayFilter ?? "", code: "", name: "", isActive: true, sortOrder: null };
 
   return (
     <>
@@ -51,6 +52,7 @@ export function ZoneTab() {
           { title: "Code", dataIndex: "code", width: 120 },
           { title: "Zone", dataIndex: "name" },
           { title: "Routes", dataIndex: "routeCount", width: 100, align: "right" },
+          { title: "Order", dataIndex: "sortOrder", width: 80, align: "right" },
           { title: "Status", dataIndex: "isActive", width: 120, render: (v: boolean) => <ActiveTag active={v} /> },
           {
             title: "", key: "edit", width: 56,
@@ -80,6 +82,8 @@ export function ZoneTab() {
               renderAdd={(choose) => <AddBarangay onCreated={choose} />} />
             <TextField control={control} name="code" label="Code" required maxLength={16} />
             <TextField control={control} name="name" label="Name" required maxLength={100} />
+            <NumberField control={control} name="sortOrder" label="Order" min={1} max={100000} precision={0} placeholder="Last"
+              hint="Its place among the zones of the barangay, in lists and printed bills. Leave gaps (10, 20, 30) to put one in between later." />
             <SwitchField control={control} name="isActive" label="Status" />
           </>
         )}

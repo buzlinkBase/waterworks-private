@@ -4,7 +4,7 @@ using WaterWorks.Core.Setup;
 namespace WaterWorks.Api.Messaging;
 
 /// <summary>
-/// Gives a location its starting data (settings, classifications, fee types, number series, payment channels, E-VAT)
+/// Gives a location its starting data (settings, classifications, water rates, fee types, number series, payment channels, E-VAT, late charge, early payment discount)
 /// outside a request: what "Set up this location" does. A location already set up is left as it is.
 /// </summary>
 public sealed class LocationInitializer(IServiceScopeFactory scopes)

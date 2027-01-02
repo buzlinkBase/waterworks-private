@@ -12,7 +12,7 @@ public class AnalyticsController(IAnalyticsService analytics) : ControllerBase
     [HttpGet("dashboard"), RequirePermission("waterworks:Water Reports:View")]
     public async Task<ActionResult<DashboardDto>> Dashboard(CancellationToken token) => Ok(await analytics.DashboardAsync(token));
 
-    /// <summary>One page of charts: billing, collections, receivables, water, service, corrections or approvals.</summary>
+    /// <summary>One page of charts: billing, collections, receivables, water, service, corrections, approvals or classifications.</summary>
     [HttpGet("{area}"), RequirePermission("waterworks:Water Reports:View")]
     public async Task<ActionResult<AnalyticsResult>> Get(AnalyticsArea area, [FromQuery] AnalyticsQuery query, CancellationToken token) => Ok(await analytics.GetAsync(area, query, token));
 

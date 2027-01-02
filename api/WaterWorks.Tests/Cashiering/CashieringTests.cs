@@ -361,6 +361,26 @@ public class CashieringTests
     }
 
     [Fact]
+    public async Task ShowAll_ListsEveryConsumerAPageAtATime_AndTheSearchNarrowsIt()
+    {
+        var c = await SetUpAsync();
+        await using var _ = c.L;
+        for (var i = 1; i <= 11; i++)
+            c.L.Db.Consumers.Add(new Consumer { AccountNo = $"ZZ-{i:00}", Name = $"Extra {i:00}", ClassificationId = c.Ana.ClassificationId, RouteId = c.Ana.RouteId });
+        await c.L.Db.SaveChangesAsync();
+        var everyone = await c.L.Db.Consumers.OrderBy(x => x.AccountNo).Select(x => x.AccountNo).ToListAsync();
+
+        var first = await c.L.Cashiering.BrowseAsync(null, 1, default);
+        var second = await c.L.Cashiering.BrowseAsync(" ", 2, default);
+
+        first.Total.Should().Be(everyone.Count);
+        first.Items.Should().HaveCount(10);
+        first.Items.Concat(second.Items).Select(h => h.AccountNo).Should().Equal(everyone.Take(20));
+        first.Items.Concat(second.Items).Single(h => h.Id == c.Ana.Id).Balance.Should().Be(478m);
+        (await c.L.Cashiering.BrowseAsync("Extra", 2, default)).Should().Match<PagedResult<ConsumerHit>>(p => p.Total == 11 && p.Items.Single().Name == "Extra 11");
+    }
+
+    [Fact]
     public async Task ACashierSeesOnlyTheirOwnPayments_AManagerSeesThemAll()
     {
         var c = await SetUpAsync();
@@ -417,6 +437,7 @@ public class CashieringTests
 
         (await b.Cashiering.SearchPaymentsAsync(new PaymentQuery(), true, default)).Total.Should().Be(0);
         (await b.Cashiering.LookupAsync("Reyes", default)).Should().BeEmpty();
+        (await b.Cashiering.BrowseAsync(null, 1, default)).Total.Should().Be(0);
         var read = () => b.Cashiering.GetPaymentAsync(payment.Id, default);
         await read.Should().ThrowAsync<NotFoundException>();
         var pay = () => b.Cashiering.ReceiveAsync(Pay(c, 5m), default);

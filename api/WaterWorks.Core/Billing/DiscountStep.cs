@@ -7,13 +7,13 @@ namespace WaterWorks.Core.Billing;
 /// <summary>
 /// A discount that is valid for a consumer on the bill date, as the bill needs it. The first five values
 /// are all a plain discount needs; the rest are how the location shaped it. <see cref="Waives"/> are the
-/// surcharges a consumer holding the discount is not charged (a garbage fee, for example; never VAT).
+/// surcharges a consumer holding the discount is not charged (a garbage fee, for example). <see cref="ExemptsVat"/>: nor VAT.
 /// </summary>
 public sealed record DiscountInput(
     string Name, DiscountMethod Method, decimal Value, decimal? MaxConsumption, DateOnly? ValidTo,
     string? Code = null, DiscountBase AppliesTo = DiscountBase.WaterCharge, bool CanStack = true,
     decimal? MaxAmountPerBill = null, string? LabelTemplate = null,
-    DiscountConsumptionRule ConsumptionRule = DiscountConsumptionRule.OnlyIfBillAtMost, IReadOnlyList<Guid>? Waives = null);
+    DiscountConsumptionRule ConsumptionRule = DiscountConsumptionRule.OnlyIfBillAtMost, IReadOnlyList<Guid>? Waives = null, bool ExemptsVat = false);
 
 /// <summary>
 /// Takes the valid discounts off the bill, each as its own negative line, in the order the location set. A
@@ -140,6 +140,9 @@ public static class ChargePlan
     /// <summary>The surcharges this consumer is not charged because a discount they are given waives them.</summary>
     public static HashSet<Guid> Waived(BillInput input) => Given(input).SelectMany(d => d.Waives ?? []).ToHashSet();
 
+    /// <summary>A discount given on this bill leaves VAT off it.</summary>
+    public static bool VatExempt(BillInput input) => Given(input).Any(d => d.ExemptsVat);
+
     /// <summary>
     /// The water charge after the discounts that come off the water charge alone (what a surcharge "on the water charge after
     /// discounts" is taken from). Discounts that also come off the surcharges are left out, so there is no circle to work out.
@@ -172,7 +175,7 @@ public sealed class DiscountBook
         _byConsumer[consumerId].Where(x => x.Enrollment.ValidFrom <= date && x.Enrollment.ValidTo >= date).Where(x => (x.Type.EffectiveFrom is null || x.Type.EffectiveFrom <= date) && (x.Type.EffectiveTo is null || x.Type.EffectiveTo >= date)).OrderBy(x => x.Type.SortOrder).ThenBy(x => x.Type.Name);
 
     public IReadOnlyList<DiscountInput> For(Guid consumerId, DateOnly billDate) =>
-        ValidOn(consumerId, billDate).Select(x => new DiscountInput(x.Type.Name, x.Type.Method, x.Type.Value, x.Type.MaxConsumption, x.Enrollment.ValidTo, x.Type.Code, x.Type.AppliesTo, x.Type.CanStack, x.Type.MaxAmountPerBill, x.Type.LabelTemplate, x.Type.ConsumptionRule, x.Type.Waivers.Select(w => w.SurchargeId).ToList())).ToList();
+        ValidOn(consumerId, billDate).Select(x => new DiscountInput(x.Type.Name, x.Type.Method, x.Type.Value, x.Type.MaxConsumption, x.Enrollment.ValidTo, x.Type.Code, x.Type.AppliesTo, x.Type.CanStack, x.Type.MaxAmountPerBill, x.Type.LabelTemplate, x.Type.ConsumptionRule, x.Type.Waivers.Select(w => w.SurchargeId).ToList(), x.Enrollment.VatExempt ?? x.Type.ExemptsVat)).ToList();
 
     /// <summary>True when a discount applied to this bill ends within the warning window: time to renew.</summary>
     public bool EndsSoon(Guid consumerId, DateOnly billDate) =>

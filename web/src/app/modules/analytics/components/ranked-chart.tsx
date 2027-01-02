@@ -17,7 +17,7 @@ export function RankedChart({ rows, columns, currency, open }: Props) {
   return (
     <>
       <Legend series={columns} colors={theme.series} />
-      <ResponsiveContainer width="100%" height={rows.length * (columns.length > 1 ? 44 : 32) + 32}>
+      <ResponsiveContainer width="100%" height={rows.length * (columns.length > 1 ? 12 + 16 * columns.length : 32) + 32}>
         <BarChart layout="vertical" data={rows.map((r) => ({ key: r.key, ...r.values }))} margin={{ top: 0, right: 64, bottom: 0, left: 0 }} barGap={2} className="cursor-pointer">
           <CartesianGrid horizontal={false} stroke={theme.grid} />
           <XAxis type="number" tickLine={false} axisLine={false} tick={{ fill: theme.text, fontSize: 12 }} allowDecimals={unit !== "Count"} tickFormatter={(v: number) => formatAxis(v, unit, currency)} />

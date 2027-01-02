@@ -38,7 +38,7 @@ export function ScheduleModal({ periodId, periodName, zone, onClose }: Props) {
             <Col span={12}><DateField control={control} name="readingTo" label="Reading ends" required /></Col>
             <Col span={12}><DateField control={control} name="billDate" label="Bill date" required /></Col>
             <Col span={12}><DateField control={control} name="dueDate" label="Due date" required /></Col>
-            <Col span={12}><DateField control={control} name="penaltyDate" label="Penalty date" required hint="Unpaid bills are charged a penalty from this day." /></Col>
+            <Col span={12}><DateField control={control} name="penaltyDate" label="Penalty date" required hint="The last day to pay without a late charge. A bill paid after it is charged on the next bill." /></Col>
             <Col span={12}><DateField control={control} name="disconnectionDate" label="Disconnection date" required /></Col>
           </Row>
         </>

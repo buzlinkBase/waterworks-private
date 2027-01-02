@@ -25,7 +25,7 @@ public interface IPenaltyService
 
 /// <summary>
 /// The location's late-payment penalties: any number of named types, each with its own amount, grace days, repeat
-/// rule, window and scope. None until the location adds and enables one.
+/// rule, window and scope. A new location starts with one (see SeedDefaults).
 /// </summary>
 public sealed class PenaltyService(IUnitOfWorkService uow) : IPenaltyService
 {

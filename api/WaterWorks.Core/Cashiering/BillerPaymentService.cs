@@ -47,6 +47,8 @@ public sealed partial class BillerPaymentService(IUnitOfWorkService uow, INumber
         if (apps.Count == 0) throw new RuleException("There is no active payment app. Add one under Master data first.");
         using var file = new TemplateWorkbook("Payments", Headers, ReferenceNo, Account);
         file.Choice(App, apps);
+        var consumers = await db.Consumers.AsNoTracking().Where(c => c.ConsumerState != ConsumerStatus.Closed).Select(c => new { c.AccountNo, c.Name }).ToListAsync(token);
+        file.AccountAndName(Account, ConsumerName, consumers.Select(c => (c.AccountNo, c.Name)).ToList());
         return file.Save();
     }
 
@@ -225,12 +227,19 @@ public sealed partial class BillerPaymentService(IUnitOfWorkService uow, INumber
         var batchId = Guid.CreateVersion7();
         var receipts = await numbers.NextManyAsync(NumberSeriesCodes.ElectronicPayment, plan.Valid.Count, token);
         var entities = new List<object>();
+        var payments = new List<LedgerEntry>();
         foreach (var (row, receipt) in plan.Valid.Zip(receipts))
-            entities.AddRange(PaymentPosting.Post(new Payment
+        {
+            var posted = PaymentPosting.Post(new Payment
             {
                 ConsumerId = row.Consumer!.Id, ChannelId = row.Channel!.Id, TransactionDate = row.Date, Amount = row.Amount, ReceiptNumber = receipt,
                 Reference = row.Reference, PayorName = row.PayorName, IdempotencyKey = row.Key!, ReceivedBy = user.Name ?? "Staff", ReceivedByUserId = userId, ImportBatchId = batchId,
-            }, row.Due.OpenItems, $"Payment · {row.Channel.Name} {receipt}").Rows);
+            }, row.Due.OpenItems, $"Payment · {row.Channel.Name} {receipt}");
+            entities.AddRange(posted.Rows);
+            payments.Add(posted.Entry);
+        }
+        // Saved with the payments: a bill settled early earns its discount now.
+        entities.AddRange(await EarlyPaymentCredits.EarnedByAsync(db, payments, token));
 
         var result = new BillerPaymentResult(batchId, false, plan.Rows.Count, plan.Valid.Count, plan.Invalid, 0, plan.Problems, plan.Total, plan.ByApp, receipts[0], receipts[^1]);
         entities.Add(new ImportBatch

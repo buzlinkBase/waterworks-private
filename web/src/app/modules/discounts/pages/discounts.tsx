@@ -52,7 +52,7 @@ function Enrollments({ onNew }: { onNew: () => void }) {
         locale={{ emptyText: "No enrollments found." }}
         columns={[
           { title: "Consumer", key: "c", render: (_, r) => `${r.consumerName} · ${r.accountNo}${r.beneficiaryName ? ` (for ${r.beneficiaryName})` : ""}` },
-          { title: "Discount", dataIndex: "typeName" },
+          { title: "Discount", dataIndex: "typeName", render: (v: string, r) => <>{v}{r.noVat && <Tag className="ml-2">No E-VAT</Tag>}</> },
           { title: "ID number", dataIndex: "idNumber", render: (v: string | null) => v ?? "—" },
           { title: "Status", dataIndex: "status", render: (v: EnrollmentStatus, r) => <Tag color={STATUS_COLOR[v]} title={r.decisionReason ?? undefined}>{v}</Tag> },
           { title: "Valid", key: "v", render: (_, r) => (r.validFrom ? `${formatDate(r.validFrom)} – ${formatDate(r.validTo)}` : "—") },

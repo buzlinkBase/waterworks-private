@@ -1,7 +1,7 @@
 import httpClient from "@onepunch/core/http/http-client";
 import { API_PREFIX, buildApiUrl } from "@/core/http/api-url.util";
 import type {
-  BarangayDto, BarangayRequest, RouteDto, RouteRequest, ZoneDto, ZoneRequest,
+  BarangayDto, BarangayRequest, RouteDto, RouteRequest, RouteWalk, ZoneDto, ZoneRequest,
 } from "../models/structure.model";
 
 const ENDPOINT = buildApiUrl(API_PREFIX.waterworks ?? "", "structure");
@@ -18,4 +18,7 @@ export const structureApi = {
   routes: (zoneId?: string) => httpClient.getUnwrapped<RouteDto[]>(`${ENDPOINT}/routes`, { params: { zoneId } }),
   saveRoute: (id: string | null, body: RouteRequest) =>
     id ? httpClient.putUnwrapped<RouteDto>(`${ENDPOINT}/routes/${id}`, body) : httpClient.postUnwrapped<RouteDto>(`${ENDPOINT}/routes`, body),
+
+  walk: (routeId: string) => httpClient.getUnwrapped<RouteWalk>(`${ENDPOINT}/routes/${routeId}/walk`),
+  arrange: (routeId: string, consumerIds: string[]) => httpClient.putUnwrapped<RouteWalk>(`${ENDPOINT}/routes/${routeId}/walk`, { consumerIds }),
 };

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Card, Input, Modal, Select, Tag, Tooltip } from "antd";
 import { CloseCircleOutlined } from "@ant-design/icons";
+import { useSearch } from "@tanstack/react-router";
 import { Button } from "@onepunch/ui/components/button/button";
 import { PermissionGate } from "@onepunch/ui/components/permission-gate/permission-gate";
 import { IconAction } from "@onepunch/ui/components/icon-action/icon-action";
@@ -20,7 +21,8 @@ const STATUS_COLOR: Record<AdjustmentStatus, string> = { Pending: "gold", Partly
 export default function Adjustments() {
   const currency = useCurrency();
   const [search, setSearch] = useState("");
-  const [status, setStatus] = useState<AdjustmentStatus | undefined>();
+  const asked = (useSearch({ strict: false }) as { status?: string }).status;
+  const [status, setStatus] = useState<AdjustmentStatus | undefined>(asked && asked in STATUS_COLOR ? asked as AdjustmentStatus : undefined);
   const [kind, setKind] = useState<MemoKind | undefined>();
   const [page, setPage] = useState(1);
   const [asking, setAsking] = useState(false);

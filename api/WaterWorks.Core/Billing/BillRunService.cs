@@ -71,7 +71,7 @@ public sealed class BillRunService(IUnitOfWorkService uow, INumberSeriesService 
         var consumers = await InScope(db.Consumers.AsNoTracking(), request.Scope, request.ScopeId)
             .Where(c => c.ConsumerState == ConsumerStatus.Active)
             .Include(c => c.Classification).Include(c => c.Route).ThenInclude(r => r.Zone).ThenInclude(z => z.Barangay)
-            .OrderBy(c => c.Route.Zone.Barangay.Name).ThenBy(c => c.Route.Zone.Name).ThenBy(c => c.Route.Name).ThenBy(c => c.Sequence).ThenBy(c => c.AccountNo)
+            .OrderBy(c => c.Route.Zone.Barangay.Name).ThenBy(c => c.Route.Zone.SortOrder).ThenBy(c => c.Route.Zone.Name).ThenBy(c => c.Route.SortOrder).ThenBy(c => c.Route.Name).ThenBy(c => c.Sequence).ThenBy(c => c.AccountNo)
             .ToListAsync(token);
         var ids = consumers.Select(c => c.Id).ToList();
         var zoneIds = consumers.Select(c => c.ZoneId).Distinct().ToList();
@@ -268,7 +268,7 @@ public sealed class BillRunService(IUnitOfWorkService uow, INumberSeriesService 
         if (run.BillingPeriod.IsLocked) throw new RuleException($"{run.BillingPeriod.Name} is locked. Reopen the month (with a reason) before posting more bills.");
         var drafts = await db.Bills.Include(b => b.Lines).Include(b => b.CoveredMonths).Include(b => b.Consumer)
             .Where(b => b.BillRunId == runId && b.BillState == BillStatus.Draft)
-            .OrderBy(b => b.BarangayName).ThenBy(b => b.ZoneName).ThenBy(b => b.RouteName).ThenBy(b => b.Consumer.Sequence).ThenBy(b => b.AccountNo)
+            .OrderBy(b => b.BarangayName).ThenBy(b => b.Consumer.Route.Zone.SortOrder).ThenBy(b => b.ZoneName).ThenBy(b => b.Consumer.Route.SortOrder).ThenBy(b => b.RouteName).ThenBy(b => b.Consumer.Sequence).ThenBy(b => b.AccountNo)
             .ToListAsync(token);
         if (drafts.Count == 0) throw new RuleException("There are no draft bills to post. Generate the bills first.");
 
@@ -567,13 +567,16 @@ public sealed class BillRunService(IUnitOfWorkService uow, INumberSeriesService 
         if (query.State is { } state) q = q.Where(b => b.BillState == state);
 
         var total = await q.CountAsync(token);
-        var rows = await q.OrderBy(b => b.BarangayName).ThenBy(b => b.ZoneName).ThenBy(b => b.RouteName).ThenBy(b => b.Consumer.Sequence).ThenBy(b => b.AccountNo)
+        var rows = await q.OrderBy(b => b.BarangayName).ThenBy(b => b.Consumer.Route.Zone.SortOrder).ThenBy(b => b.ZoneName).ThenBy(b => b.Consumer.Route.SortOrder).ThenBy(b => b.RouteName).ThenBy(b => b.Consumer.Sequence).ThenBy(b => b.AccountNo)
             .Skip((page - 1) * size).Take(size).ToListAsync(token);
         return new PagedResult<BillListItem>(rows.Select(ToListItem).ToList(), total, page, size);
     }
 
     public async Task<IReadOnlyList<ExceptionDto>> GetExceptionsAsync(Guid runId, CancellationToken token) =>
-        (await db.BillExceptions.AsNoTracking().Where(e => e.BillRunId == runId).OrderBy(e => e.RouteName).ThenBy(e => e.AccountNo)
+        (await db.BillExceptions.AsNoTracking().Where(e => e.BillRunId == runId)
+            .OrderBy(e => db.Consumers.Where(c => c.Id == e.ConsumerId).Select(c => c.Route.Zone.SortOrder).FirstOrDefault())
+            .ThenBy(e => db.Consumers.Where(c => c.Id == e.ConsumerId).Select(c => c.Route.SortOrder).FirstOrDefault())
+            .ThenBy(e => e.RouteName).ThenBy(e => e.AccountNo)
             .Select(e => new
             {
                 Row = e,
@@ -593,7 +596,7 @@ public sealed class BillRunService(IUnitOfWorkService uow, INumberSeriesService 
     {
         if (!await db.BillRuns.AnyAsync(r => r.Id == runId, token)) throw new NotFoundException("The bill run");
         var bills = await db.Bills.AsNoTracking().Include(x => x.Lines).Include(x => x.CoveredMonths).ThenInclude(m => m.BillingPeriod).Include(x => x.BillingPeriod).AsSplitQuery().Where(b => b.BillRunId == runId)
-            .OrderBy(b => b.BarangayName).ThenBy(b => b.ZoneName).ThenBy(b => b.RouteName).ThenBy(b => b.Consumer.Sequence).ThenBy(b => b.AccountNo).ToListAsync(token);
+            .OrderBy(b => b.BarangayName).ThenBy(b => b.Consumer.Route.Zone.SortOrder).ThenBy(b => b.ZoneName).ThenBy(b => b.Consumer.Route.SortOrder).ThenBy(b => b.RouteName).ThenBy(b => b.Consumer.Sequence).ThenBy(b => b.AccountNo).ToListAsync(token);
         return await ToDetailsAsync(bills, token);
     }
 
@@ -614,7 +617,8 @@ public sealed class BillRunService(IUnitOfWorkService uow, INumberSeriesService 
             var from = new DateOnly(p.Year, p.Month, 1);
             return new PreviousBillInfo(p.BillDate, p.DueDate, from, from.AddMonths(1).AddDays(-1), p.PreviousReading, p.CurrentReading, p.Consumption);
         }
-        return bills.Select(b => ToDetail(b, PreviousOf(b))).ToList();
+        var remarks = await BillRemarksBook.LoadAsync(db, consumerIds, token);
+        return bills.Select(b => ToDetail(b, PreviousOf(b)) with { Remarks = remarks.For(b) }).ToList();
     }
 
     private static BillDetail ToDetail(Bill b, PreviousBillInfo? previous) =>
@@ -635,7 +639,7 @@ public sealed class BillRunService(IUnitOfWorkService uow, INumberSeriesService 
     public async Task<IReadOnlyList<BoardZoneRow>> GetBoardAsync(Guid periodId, CancellationToken token)
     {
         if (!await db.BillingPeriods.AnyAsync(p => p.Id == periodId, token)) throw new NotFoundException("The billing period");
-        var zones = await db.Zones.AsNoTracking().Include(z => z.Barangay).Where(z => z.IsActive).OrderBy(z => z.Barangay.Name).ThenBy(z => z.Name).ToListAsync(token);
+        var zones = await db.Zones.AsNoTracking().Include(z => z.Barangay).Where(z => z.IsActive).OrderBy(z => z.Barangay.Name).ThenBy(z => z.SortOrder).ThenBy(z => z.Name).ToListAsync(token);
         var schedules = await db.ReadingSchedules.AsNoTracking().Where(s => s.BillingPeriodId == periodId).ToDictionaryAsync(s => s.ZoneId, token);
 
         var consumers = await db.Consumers.AsNoTracking().Where(c => c.ConsumerState == ConsumerStatus.Active)

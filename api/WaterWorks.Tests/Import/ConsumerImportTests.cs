@@ -57,7 +57,7 @@ public class ConsumerImportTests
 
         var consumers = await l.Consumers.SearchAsync(new Core.Registry.ConsumerQuery(), includeBalance: true, default);
         consumers.Items.Select(c => (c.Name, c.AccountNo, c.Sequence, c.Balance)).Should().Equal(
-            ("Ana", "000001", 1, 1250.50m), ("Ben", "000002", 2, -20m), ("Cora", "000003", 3, 0m));
+            ("Ana", "000001", 10, 1250.50m), ("Ben", "000002", 20, -20m), ("Cora", "000003", 30, 0m));
         consumers.Items.First().MeterNo.Should().Be("M-1");
 
         var ben = consumers.Items.Single(c => c.Name == "Ben");
@@ -65,6 +65,19 @@ public class ConsumerImportTests
         (await l.Db.LedgerEntries.FirstAsync(e => e.ConsumerId == consumers.Items[0].Id)).EntryDate.Should().Be(new DateOnly(2026, 11, 30), "the file's cut-over date");
         (await l.Db.Meters.Include(m => m.Brand).SingleAsync(m => m.MeterNo == "M-2")).Brand!.Name.Should().Be("Itron");
         (await l.Db.MeterAssignments.SingleAsync(a => a.Meter.MeterNo == "M-1")).InitialReading.Should().Be(100);
+    }
+
+    [Fact]
+    public async Task AnEmailThatIsNotOne_IsLeftBlank_AndTheRowStillLoads()
+    {
+        await using var l = await Location.CreateAsync();
+        var request = Request([Row(2, "Ana") with { Email = " ana@example.com " }, Row(3, "Ben") with { Email = "N/A" }]);
+
+        (await l.Import.PreviewAsync(request, default)).Problems.Should().ContainSingle(p => p.Row == 3 && p.Errors.Count == 0)
+            .Which.Warnings.Should().Contain("Email 'N/A' is not valid, so it is left blank.");
+        await l.Import.CommitAsync(request, default);
+
+        (await l.Db.Consumers.OrderBy(c => c.Name).Select(c => c.Email).ToListAsync()).Should().Equal("ana@example.com", null);
     }
 
     [Fact]
@@ -88,7 +101,7 @@ public class ConsumerImportTests
     public async Task AProblemRow_StopsTheLoad_UnlessTheCallerChoosesToSkipIt()
     {
         await using var l = await Location.CreateAsync();
-        var rows = new[] { Row(2, "Ana"), Row(3, "Ben", classification: "Industrial") };
+        var rows = new[] { Row(2, "Ana"), Row(3, "Ben", classification: "Bulk") };
 
         var strict = () => l.Import.CommitAsync(Request(rows), default);
         await strict.Should().ThrowAsync<RuleException>().WithMessage("1 row(s) have problems*");
@@ -96,7 +109,7 @@ public class ConsumerImportTests
 
         var lenient = await l.Import.CommitAsync(Request(rows, skip: true, key: "k2"), default);
         (lenient.Imported, lenient.Skipped).Should().Be((1, 1));
-        lenient.Problems.Should().Contain(p => p.Row == 3 && p.Errors.Any(e => e.Contains("Unknown classification 'Industrial'")));
+        lenient.Problems.Should().Contain(p => p.Row == 3 && p.Errors.Any(e => e.Contains("Unknown classification 'Bulk'")));
     }
 
     [Fact]

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Form, Select, Spin } from "antd";
 import { EnvironmentOutlined } from "@ant-design/icons";
 import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
@@ -14,10 +14,14 @@ import { WithAdd } from "@/shared/components/with-add";
 import { useCurrency } from "@/shared/hooks/use-currency";
 import { AddClassification, AddMeterBrand } from "@/app/modules/master-data/components/add-config";
 import { AddBarangay, AddRoute, AddZone } from "@/app/modules/structure/components/add-config";
+import { AfterConsumerSelect } from "@/app/modules/structure/components/after-consumer-select";
 import { useClassifications, useMeterBrands } from "@/app/modules/master-data/hooks/use-master-data-queries";
 import { useBarangays, useRoutes, useZones } from "@/app/modules/structure/hooks/use-structure-queries";
 import { useConsumer, useSaveConsumer } from "../hooks/use-consumer-queries";
 import type { ConsumerDetail } from "../models/consumer.model";
+
+// Loaded when opened: it brings the map library.
+const LocationPicker = lazy(() => import("@/app/modules/map/components/location-picker"));
 
 const optionalText = (max: number) => z.string().trim().max(max, `At most ${max} characters`).nullable().optional();
 
@@ -96,6 +100,11 @@ function ConsumerFormBody({ consumer, ownerAccount }: { consumer: ConsumerDetail
   });
 
   const [latitude, longitude] = useWatch({ control, name: ["latitude", "longitude"] });
+  const routeId = useWatch({ control, name: "routeId" });
+  const [picking, setPicking] = useState(false);
+  /** The neighbor a new consumer is read after, kept with its route: on another route it no longer counts. */
+  const [after, setAfter] = useState<{ routeId: string; id: string } | null>(null);
+  const afterId = after && after.routeId === routeId ? after.id : null;
   const { submitCount } = formState;
   const tried = submitCount > 0;
 
@@ -146,6 +155,7 @@ function ConsumerFormBody({ consumer, ownerAccount }: { consumer: ConsumerDetail
           }
         : null,
       connectionOfId: ownerAccount?.id ?? null,
+      afterConsumerId: afterId,
     });
     await navigate({ to: "/consumers/$id", params: { id: result.id } });
   });
@@ -211,18 +221,35 @@ function ConsumerFormBody({ consumer, ownerAccount }: { consumer: ConsumerDetail
                 renderAdd={(choose) => <AddRoute zoneId={zoneId} onCreated={(id, parent) => { setZoneId(parent); choose(id); }} />} />
             </div>
             <div className="sm:col-span-3">
-              <NumberField control={control} name="sequence" label="Reading order" min={0} precision={0} placeholder="Last"
-                hint="Their place on the route. Leave blank to put them last." />
+              {consumer ? (
+                <NumberField control={control} name="sequence" label="Reading order" min={0} precision={0} placeholder="Last"
+                  hint="Consumers are numbered 10, 20, 30: type 15 to put this one between the first two. Leave blank to keep their place." />
+              ) : (
+                <Form.Item label="After which consumer" extra="The neighbor the meter reader visits just before this one. Leave blank to put them last.">
+                  <AfterConsumerSelect routeId={routeId} value={afterId} onChange={(id) => setAfter(id ? { routeId, id } : null)} />
+                </Form.Item>
+              )}
             </div>
             <div className="sm:col-span-3"><NumberField control={control} name="latitude" label="Latitude" min={-90} max={90} precision={6} stepper={false} placeholder="10.315700" /></div>
             <div className="sm:col-span-3"><NumberField control={control} name="longitude" label="Longitude" min={-180} max={180} precision={6} stepper={false} placeholder="123.885400" /></div>
-            {latitude != null && longitude != null && (
-              <div className="-mt-3 sm:col-span-6">
+            <div className="-mt-3 flex flex-wrap items-center gap-4 sm:col-span-6">
+              <Button icon={<EnvironmentOutlined />} onClick={() => setPicking(true)}>Choose on the map</Button>
+              {latitude != null && longitude != null && (
                 <Button type="link" className="px-0!" icon={<EnvironmentOutlined />} target="_blank" rel="noreferrer"
                   href={`https://www.google.com/maps/search/?api=1&query=${latitude},${longitude}`}>
                   Check on Google Maps
                 </Button>
-              </div>
+              )}
+            </div>
+            {picking && (
+              <Suspense fallback={null}>
+                <LocationPicker title="Choose the location" routeId={routeId || undefined} consumerId={consumer?.id}
+                  value={latitude != null && longitude != null ? [latitude, longitude] : null} onClose={() => setPicking(false)}
+                  onPick={([lat, lng]) => {
+                    setValue("latitude", lat, { shouldDirty: true });
+                    setValue("longitude", lng, { shouldDirty: true, shouldValidate: true });
+                  }} />
+              </Suspense>
             )}
           </FormSection>
 
@@ -231,8 +258,12 @@ function ConsumerFormBody({ consumer, ownerAccount }: { consumer: ConsumerDetail
               <NumberField control={control} name="flatRateAmount" label="Flat rate per month" min={0} precision={2} step={10} prefix={currency} placeholder="None"
                 hint="For a consumer without a meter. Leave blank to bill from readings." />
             </div>
-            <div className="sm:col-span-6"><CheckboxField control={control} name="vatExempt" text="Exempt from VAT" /></div>
-            <div className="-mt-5 sm:col-span-6"><CheckboxField control={control} name="penaltyExempt" text="Exempt from late-payment penalties" /></div>
+            <div className="sm:col-span-3 sm:col-start-1">
+              <CheckboxField control={control} name="vatExempt" text="Exempt from VAT" description="Their bills carry no VAT." />
+            </div>
+            <div className="sm:col-span-3">
+              <CheckboxField control={control} name="penaltyExempt" text="Exempt from late-payment penalties" description="No penalty is added when they pay late." />
+            </div>
           </FormSection>
 
           {!consumer && (

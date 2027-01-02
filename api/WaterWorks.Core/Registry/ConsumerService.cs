@@ -44,7 +44,7 @@ public sealed class ConsumerService(IUnitOfWorkService uow, INumberSeriesService
         if (query.State is { } s) q = q.Where(c => c.ConsumerState == s);
 
         var total = await q.CountAsync(token);
-        var rows = await q.OrderBy(c => c.Route.Zone.Barangay.Name).ThenBy(c => c.Route.Zone.Name).ThenBy(c => c.Route.Name).ThenBy(c => c.Sequence).ThenBy(c => c.AccountNo)
+        var rows = await q.OrderBy(c => c.Route.Zone.Barangay.Name).ThenBy(c => c.Route.Zone.SortOrder).ThenBy(c => c.Route.Zone.Name).ThenBy(c => c.Route.SortOrder).ThenBy(c => c.Route.Name).ThenBy(c => c.Sequence).ThenBy(c => c.AccountNo)
             .Skip((page - 1) * size).Take(size)
             .Select(c => new
             {
@@ -226,7 +226,8 @@ public sealed class ConsumerService(IUnitOfWorkService uow, INumberSeriesService
         consumer.Name = name;
         consumer.Address = Text.Optional(r.Address, "Address", 300);
         consumer.ContactNo = Text.Optional(r.ContactNo, "Contact number", 50);
-        consumer.Email = Text.Optional(r.Email, "Email", 200);
+        // One kept from before emails were checked doesn't stop the rest from being saved.
+        if (isNew || Text.Clean(r.Email) != consumer.Email) consumer.Email = Text.Email(r.Email);
         consumer.CareOf = Text.Optional(r.CareOf, "Care of", 200);
         consumer.Notes = Text.Optional(r.Notes, "Notes", 1000);
         consumer.PenaltyExempt = r.PenaltyExempt;
@@ -239,13 +240,31 @@ public sealed class ConsumerService(IUnitOfWorkService uow, INumberSeriesService
         consumer.BarangayId = route.Zone.BarangayId;
         consumer.Latitude = r.Latitude;
         consumer.Longitude = r.Longitude;
-        consumer.Sequence = r.Sequence is > 0
-            ? r.Sequence.Value
+        consumer.Sequence = r.AfterConsumerId is { } after ? await PlaceAfterAsync(consumer.Id, route.Id, after, token)
+            : r.Sequence is > 0 ? r.Sequence.Value
             : routeChanged || consumer.Sequence == 0 ? await NextSequenceAsync(route.Id, token) : consumer.Sequence;
     }
 
     private async Task<int> NextSequenceAsync(Guid routeId, CancellationToken token) =>
-        (await db.Consumers.Where(c => c.RouteId == routeId).MaxAsync(c => (int?)c.Sequence, token) ?? 0) + 1;
+        WalkingOrder.Next(await db.Consumers.Where(c => c.RouteId == routeId).MaxAsync(c => (int?)c.Sequence, token) ?? 0);
+
+    /// <summary>
+    /// A number between the neighbor and the next one on the route. When there is no room, the route is
+    /// numbered again in tens, in the same order; that is saved together with the consumer.
+    /// </summary>
+    private async Task<int> PlaceAfterAsync(Guid consumerId, Guid routeId, Guid afterId, CancellationToken token)
+    {
+        var stops = await db.Consumers.Where(c => c.RouteId == routeId && c.ConsumerState != ConsumerStatus.Closed && c.Id != consumerId)
+            .OrderBy(c => c.Sequence).ThenBy(c => c.AccountNo).ToListAsync(token);
+        var at = stops.FindIndex(c => c.Id == afterId);
+        if (at < 0) throw new RuleException("Choose the neighbor from the consumers on this route.");
+        if (at == stops.Count - 1) return await NextSequenceAsync(routeId, token);
+
+        var gap = stops[at + 1].Sequence - stops[at].Sequence;
+        if (gap >= 2) return stops[at].Sequence + gap / 2;
+        for (var i = 0; i < stops.Count; i++) stops[i].Sequence = (i <= at ? i + 1 : i + 2) * WalkingOrder.Step;
+        return (at + 2) * WalkingOrder.Step;
+    }
 
     private async Task SaveAsync(CancellationToken token)
     {

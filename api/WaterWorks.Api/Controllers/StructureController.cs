@@ -35,4 +35,11 @@ public class StructureController(IStructureService structure) : ControllerBase
 
     [HttpPut("routes/{id:guid}"), RequirePermission("waterworks:Structure:Edit")]
     public async Task<ActionResult<RouteDto>> UpdateRoute(Guid id, RouteRequest request, CancellationToken token) => Ok(await structure.SaveRouteAsync(id, request, token));
+
+    /// <summary>The route's consumers in walking order, to arrange them.</summary>
+    [HttpGet("routes/{id:guid}/walk"), RequirePermission("waterworks:Consumer:View")]
+    public async Task<ActionResult<RouteWalk>> Walk(Guid id, CancellationToken token) => Ok(await structure.GetRouteWalkAsync(id, token));
+
+    [HttpPut("routes/{id:guid}/walk"), RequirePermission("waterworks:Consumer:Edit")]
+    public async Task<ActionResult<RouteWalk>> Arrange(Guid id, ArrangeRouteRequest request, CancellationToken token) => Ok(await structure.ArrangeRouteAsync(id, request, token));
 }

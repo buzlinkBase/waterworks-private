@@ -23,14 +23,15 @@ export function PriceListEditor({ control, trigger, index, classifications, read
   const { fields, insert, remove } = useFieldArray({ control, name: `lists.${index}.tiers` });
   const tiers = useWatch({ control, name: `lists.${index}.tiers` });
   const last = fields.length - 1;
-  const [open, setOpen] = useState(true);
   const { errors } = useFormState({ control, name: `lists.${index}` });
   const hasErrors = !!errors.lists?.[index];
   const classificationId = useWatch({ control, name: `lists.${index}.classificationId` });
+  // Collapsed to its summary, except a new blank list, which is there to be filled in.
+  const [open, setOpen] = useState(!classificationId);
   const meterSize = useWatch({ control, name: `lists.${index}.meterSize` });
   const classification = classifications.find((c) => c.id === classificationId)?.name;
   const first = tiers?.[0];
-  const summary = `${classification ?? "No classification"} · ${meterSize || "any meter size"} · ${fields.length} tier${fields.length === 1 ? "" : "s"}${first ? ` · first up to ${first.upTo ?? "no limit"} m³ at ${first.rate}` : ""}`;
+  const summary = `${classification ?? "No classification"} · ${meterSize || "any meter size"} · ${fields.length} tier${fields.length === 1 ? "" : "s"}${first ? ` · first up to ${first.upTo ?? "no limit"} m³${first.fixedAmount ? ` for ${first.fixedAmount.toFixed(2)}` : ""}${first.rate || !first.fixedAmount ? ` at ${first.rate} per m³` : ""}` : ""}`;
   const FORM_ITEM = { marginBottom: 0 };
 
   return (
@@ -40,6 +41,8 @@ export function PriceListEditor({ control, trigger, index, classifications, read
       title={
         <div className="flex flex-wrap items-center gap-3 py-1">
           <Button
+            // A locked rate set disables the form, but its lists can still be opened.
+            disabled={false}
             type="text" size="small" aria-expanded={open} aria-label={open ? "Collapse this list" : "Expand this list"}
             icon={open ? <DownOutlined /> : <RightOutlined />} onClick={() => setOpen((v) => !v)}
           />

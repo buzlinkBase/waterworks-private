@@ -18,6 +18,9 @@ export interface OpenItem {
   ledgerEntryId: string; date: string; description: string; reference: string | null; charged: number; open: number;
   /** The bill it came from; null for anything else, such as an opening balance. */
   billId: string | null;
+  isPenalty: boolean;
+  /** What its bill earns when all of it is paid by `earlyUntil`; 0 when it can't be earned any more. */
+  earlyDiscount: number; earlyUntil: string | null;
 }
 export interface Due {
   consumerId: string; accountNo: string; name: string; address: string | null; state: string; balance: number; advanceCredit: number; openItems: OpenItem[];
@@ -32,6 +35,8 @@ export interface Payment {
   transactionDate: string; amount: number; advanceAmount: number; reference: string | null; payorName: string | null; status: "Posted" | "Reversed";
   receivedBy: string; receivedAt: string; allocations: { description: string; amount: number }[]; balanceAfter: number | null;
   reversedAt: string | null; reversalReason: string | null; repeated: boolean; isBiller: boolean;
+  /** The early payment discount this payment earned, credited for the next bill. */
+  earlyPaymentCredit: number;
 }
 
 export interface PaymentQuery { from?: string; to?: string; channelId?: string; search?: string; state?: "Posted" | "Reversed"; page: number; pageSize: number }

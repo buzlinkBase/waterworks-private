@@ -14,7 +14,7 @@ public class BillRunApiTests : IClassFixture<ApiFactory>
         "waterworks:Location Settings:View", "waterworks:Location Settings:Edit",
         "waterworks:Structure:View", "waterworks:Structure:Create", "waterworks:Master Data:View",
         "waterworks:Consumer:View", "waterworks:Consumer:Create", "waterworks:Meter:Create", "waterworks:Meter:Edit",
-        "waterworks:Rates:View", "waterworks:Rates:Create",
+        "waterworks:Rates:View", "waterworks:Rates:Create", "waterworks:Rates:Edit",
         "waterworks:Billing Schedule:View", "waterworks:Billing Schedule:Create", "waterworks:Billing Schedule:Edit",
         "waterworks:Reading:View", "waterworks:Reading:Capture", "waterworks:Reading:Approve",
         "waterworks:Bill Run:View", "waterworks:Bill Run:Run", "waterworks:Bill Run:Post", "waterworks:Bill Run:Release", "waterworks:Bill Run:Export",
@@ -51,7 +51,9 @@ public class BillRunApiTests : IClassFixture<ApiFactory>
         var consumerId = consumer.GetProperty("id").GetGuid();
         var meter = await Ok(m.PostAsJsonAsync("/api/v1/meters", new { meterNo = "M-1", size = "1/2" }));
         await Ok(m.PostAsJsonAsync($"/api/v1/consumers/{consumerId}/meter", new { meterId = meter.GetProperty("id"), fromDate = "2026-01-01", initialReading = 100 }));
-        await Ok(m.PostAsJsonAsync("/api/v1/rates", new
+        // Over the rates the location started with.
+        var startingRates = (await Ok(m.GetAsync("/api/v1/rates")))[0].GetProperty("id").GetGuid();
+        await Ok(m.PutAsJsonAsync($"/api/v1/rates/{startingRates}", new
         {
             name = "2026 tariff", method = "WholeUsageBracket", scope = "Location", effectiveFrom = "2026-01-01", isActive = true,
             tiers = new object[]

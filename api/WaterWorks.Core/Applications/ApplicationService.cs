@@ -102,13 +102,15 @@ public sealed class ApplicationService(
         if (!route.IsActive) throw new RuleException("This route is inactive.");
         if (request.ExistingConsumerId is { } existing && !await db.Consumers.AnyAsync(c => c.Id == existing, token)) throw new RuleException("Choose the existing consumer from the list.");
 
+        if (request.AfterConsumerId is { } after && !await IsOnRouteAsync(after, route.Id, token)) throw new RuleException("Choose the neighbor from the consumers on this route.");
+
         var app = new ServiceApplication
         {
             Id = Guid.CreateVersion7(), ApplicationNumber = await numbers.NextAsync(NumberSeriesCodes.ServiceApplication, token),
             ApplicantName = name, Address = Text.Optional(request.Address, "The address", 300), ContactNo = Text.Optional(request.ContactNo, "The contact number", 50),
-            Email = Text.Optional(request.Email, "The email", 200), ClassificationId = classification.Id, RouteId = route.Id,
+            Email = Text.Email(request.Email), ClassificationId = classification.Id, RouteId = route.Id,
             RequestedMeterSize = Text.Optional(request.RequestedMeterSize, "The meter size", 32), Notes = Text.Optional(request.Notes, "The note", 1000),
-            ExistingConsumerId = request.ExistingConsumerId, RequestedByUserId = userId, RequestedBy = user.Name ?? "Unknown",
+            ExistingConsumerId = request.ExistingConsumerId, AfterConsumerId = request.AfterConsumerId, VatExempt = request.VatExempt, RequestedByUserId = userId, RequestedBy = user.Name ?? "Unknown",
         };
         var fees = await db.ConnectionFees.AsNoTracking().Include(f => f.FeeType).Where(f => f.IsActive && (f.ClassificationId == null || f.ClassificationId == classification.Id)).OrderBy(f => f.SortOrder).ToListAsync(token);
         db.ServiceApplications.Add(app);
@@ -118,6 +120,9 @@ public sealed class ApplicationService(
         catch (DbUpdateConcurrencyException) { throw new RuleException(NumberSeriesService.ConcurrencyMessage); }
         return await GetAsync(app.Id, token);
     }
+
+    private Task<bool> IsOnRouteAsync(Guid consumerId, Guid routeId, CancellationToken token) =>
+        db.Consumers.AnyAsync(c => c.Id == consumerId && c.RouteId == routeId && c.ConsumerState != ConsumerStatus.Closed, token);
 
     public async Task<ApplicationDto> CancelAsync(Guid id, CancellationToken token)
     {
@@ -138,6 +143,13 @@ public sealed class ApplicationService(
         if (request.Longitude is < -180 or > 180) throw new RuleException("Longitude must be between -180 and 180.");
         var on = request.InspectedOn ?? Today;
         if (on > Today) throw new RuleException("The inspection can't be dated in the future.");
+
+        if (request.Place is { } place && place.AfterConsumerId != a.AfterConsumerId)
+        {
+            if (place.AfterConsumerId is { } after && !await IsOnRouteAsync(after, a.RouteId, token)) throw new RuleException("Choose the neighbor from the consumers on this route.");
+            a.AfterConsumerId = place.AfterConsumerId;
+            a.AfterConsumer = place.AfterConsumerId is { } chosen ? await db.Consumers.FirstAsync(c => c.Id == chosen, token) : null;
+        }
 
         a.InspectedOn = on; a.InspectedBy = user.Name ?? "Unknown"; a.InspectionPassed = request.Passed; a.InspectionNotes = notes;
         a.Latitude = request.Latitude; a.Longitude = request.Longitude;
@@ -165,8 +177,12 @@ public sealed class ApplicationService(
         // Creating the consumer commits on its own, so the consumer, the fees and the approval go in one transaction.
         return await uow.InTransactionAsync(async () =>
         {
-            var consumer = await consumers.CreateAsync(new ConsumerRequest(null, a.ApplicantName, a.Address, a.ContactNo, a.Email, null, a.ClassificationId, a.RouteId, null, a.Latitude, a.Longitude, null,
-                ConnectionOfId: a.ExistingConsumerId), token);
+            // The neighbor may have moved or closed since: the new account then goes last, and the approval is not held up.
+            var after = a.AfterConsumerId is { } neighbor && await IsOnRouteAsync(neighbor, a.RouteId, token) ? a.AfterConsumerId : null;
+            // Nor by an email taken before emails were checked: it stays on the application only.
+            var email = Text.IsEmail(a.Email) ? a.Email : null;
+            var consumer = await consumers.CreateAsync(new ConsumerRequest(null, a.ApplicantName, a.Address, a.ContactNo, email, null, a.ClassificationId, a.RouteId, null, a.Latitude, a.Longitude, null,
+                ConnectionOfId: a.ExistingConsumerId, AfterConsumerId: after, VatExempt: a.VatExempt), token);
             db.ChangeTracker.Clear();
             a = await LoadAsync(id, true, token);
             var created = await db.Consumers.FirstAsync(c => c.Id == consumer.Id, token);
@@ -271,7 +287,7 @@ public sealed class ApplicationService(
 
     private IQueryable<ServiceApplication> Query(bool tracking)
     {
-        var q = db.ServiceApplications.Include(a => a.Classification).Include(a => a.Route).Include(a => a.Consumer).Include(a => a.ExistingConsumer).Include(a => a.Fees).AsQueryable();
+        var q = db.ServiceApplications.Include(a => a.Classification).Include(a => a.Route).Include(a => a.Consumer).Include(a => a.ExistingConsumer).Include(a => a.AfterConsumer).Include(a => a.Fees).AsQueryable();
         return tracking ? q : q.AsNoTracking();
     }
 
@@ -326,6 +342,6 @@ public sealed class ApplicationService(
             a.InspectedOn, a.InspectedBy, a.InspectionPassed, a.InspectionNotes, a.Latitude, a.Longitude, a.DecidedBy, a.DecidedAt, a.DecisionReason,
             a.ConsumerId, a.Consumer?.AccountNo, a.MeterId, meterNo, a.InstalledOn, a.InitialReading,
             a.Fees.Sum(f => f.Amount), a.Fees.Where(f => f.IsDeposit).Sum(f => f.Amount), open, charged && open == 0, fees, waiver, infos?.GetValueOrDefault(a.Id),
-            a.ExistingConsumerId, a.ExistingConsumer?.AccountNo);
+            a.ExistingConsumerId, a.ExistingConsumer?.AccountNo, a.AfterConsumerId, a.AfterConsumer?.Name, a.VatExempt);
     }
 }

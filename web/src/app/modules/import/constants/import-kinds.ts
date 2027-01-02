@@ -138,12 +138,12 @@ export const IMPORT_KINDS: Record<ImportKindId, ImportKind> = {
   },
   discounts: {
     id: "discounts", title: "Discount types", permission: "waterworks:Discount:Manage",
-    subtitle: "A blank method is a percent; separate documents with commas. Combines says if it can be given with other discounts; blank is Yes, but No for senior and PWD. Waived charges are surcharges already in Charges, separated with commas.",
+    subtitle: "A blank method is a percent; separate documents with commas. Combines says if it can be given with other discounts; blank is Yes, but No for senior and PWD. Waived charges are surcharges already in Charges, separated with commas. No E-VAT says if a bill given the discount is not charged E-VAT; blank is No.",
     list: { label: "Charges", path: "/charges/discounts" },
     columns: [
       column("Name", required), column("Code"), column("Method"), amount, column("Most consumption", { synonyms: ["maxconsumption"] }), column("Documents", { synonyms: ["requireddocuments"] }),
       column("Months valid", { synonyms: ["validitymonths"] }), column("Legal basis"), column("Needs ID number"), column("Combines"), ...fromTo,
-      column("Limit means"), takenFrom, column("Most per bill", { synonyms: ["maxperbill"] }), column("Waived charges", { synonyms: ["waives"] }), billText,
+      column("Limit means"), takenFrom, column("Most per bill", { synonyms: ["maxperbill"] }), column("Waived charges", { synonyms: ["waives"] }), billText, column("No E-VAT", { synonyms: ["exemptsvat", "vatexempt", "novat"] }),
     ],
   },
   "consumer-discounts": {

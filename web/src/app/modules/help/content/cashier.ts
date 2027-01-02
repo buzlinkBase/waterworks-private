@@ -15,8 +15,8 @@ export const CASHIER_ARTICLES: HelpArticle[] = [
         heading: "Receive a payment",
         steps: [
           { text: "Open the Cashier counter and open your session with the opening float.", link: { label: "Cashier counter", to: "/cashiering/counter" } },
-          { text: "Find the consumer. Their open items are listed, oldest first. If you may view bills, click a bill to see its details." },
-          { text: "Enter the amount received and how it was paid (cash, check, ...). If someone else pays, give the payor." },
+          { text: "Find the consumer: type a name, account number or meter number, or press Show all to list everyone. With the keyboard: type, choose with the up and down arrows, and press Enter; Escape in the amount goes back to the search. Their open items are listed, oldest first. If you may view bills, click a bill to see its details." },
+          { text: "Tick the bills to pay, and the amount is filled in; older bills are always included. Or type the amount received. Then choose how it was paid (cash, check, ...). If someone else pays, give the payor." },
           { text: "Confirm. The payment is applied to the oldest bill first and an official receipt is given." },
         ],
         tips: ["The date defaults to today. Backdating is limited by a location setting."],
@@ -48,12 +48,13 @@ export const CASHIER_ARTICLES: HelpArticle[] = [
         heading: "Upload the payments",
         steps: [
           { text: "On the Payments page, press Upload app payments and download the template.", link: { label: "Upload app payments", to: "/import/biller-payments" } },
-          { text: "Copy each payment from the app's report: the app, account number, consumer name, amount, payment date and the app's reference number. The account number decides who is credited; the name is only checked against it. Give the bill amount, without the app's fee." },
+          { text: "Copy each payment from the app's report: the app, account number, consumer name, amount, payment date and the app's reference number. Choose the account number from its dropdown and the name is filled in, or choose the name first and the account dropdown shows only that person's accounts. The account number decides who is credited; the name is only checked against it. Give the bill amount, without the app's fee." },
           { text: "Choose the file and press Check the file. Compare the total per app with the app's report." },
           { text: "Correct the rows with problems, then post. You can also post the good rows and leave the others for later." },
         ],
         tips: [
-          "Add the consumer's name to be warned when an account number belongs to someone else.",
+          "Download the template again after adding consumers, so the dropdowns have them.",
+          "Put the name from the app's report over the one filled in to be warned when an account number belongs to someone else.",
           "A reference number posts only once per app, so uploading the same payment again is stopped.",
           "No cash session is needed, and these payments don't count in your drawer. Their numbers start with EP-, apart from the official receipts.",
         ],

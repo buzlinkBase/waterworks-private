@@ -68,7 +68,14 @@ public class ServiceApplication : BaseEntity
     public virtual Classification Classification { get; set; } = null!;
     public Guid RouteId { get; set; }
     public virtual Route Route { get; set; } = null!;
+    /// <summary>The neighbor the reader walks to just before this connection. The new account is placed after it at approval; empty puts it last.</summary>
+    public Guid? AfterConsumerId { get; set; }
+    public virtual Consumer? AfterConsumer { get; set; }
     public string? RequestedMeterSize { get; set; }
+
+    /// <summary>The account made at approval is <see cref="Consumer.VatExempt"/>.</summary>
+    public bool VatExempt { get; set; }
+
     public string? Notes { get; set; }
 
     public Guid RequestedByUserId { get; set; }

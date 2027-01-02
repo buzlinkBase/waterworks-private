@@ -5,7 +5,8 @@ using WaterWorks.Core.Periods;
 
 namespace WaterWorks.Api.Controllers;
 
-public sealed record PeriodRequest(int Year, int Month);
+/// <param name="CopySchedules">Also give every zone its previous schedule, moved to this month.</param>
+public sealed record PeriodRequest(int Year, int Month, bool CopySchedules = false);
 
 /// <summary>Billing periods (months) and the per-zone calendar of each: reading, bill, due, penalty and disconnection dates.</summary>
 [Route("api/v1/periods")]
@@ -19,7 +20,7 @@ public class PeriodsController(IPeriodService periods) : ControllerBase
     public async Task<ActionResult<PeriodDetail>> Get(Guid id, CancellationToken token) => Ok(await periods.GetAsync(id, token));
 
     [HttpPost, RequirePermission("waterworks:Billing Schedule:Create")]
-    public async Task<ActionResult<PeriodDetail>> Create(PeriodRequest request, CancellationToken token) => Ok(await periods.CreateAsync(request.Year, request.Month, token));
+    public async Task<ActionResult<PeriodDetail>> Create(PeriodRequest request, CancellationToken token) => Ok(await periods.CreateAsync(request.Year, request.Month, token, request.CopySchedules));
 
     [HttpPut("{id:guid}/schedules"), RequirePermission("waterworks:Billing Schedule:Edit")]
     public async Task<ActionResult<ScheduleDto>> SaveSchedule(Guid id, ScheduleRequest request, CancellationToken token) => Ok(await periods.SaveScheduleAsync(id, request, token));

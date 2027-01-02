@@ -8,7 +8,7 @@ import {
   redirect,
 } from "@tanstack/react-router";
 import { authStorage } from "@onepunch/core/auth/auth-storage";
-import { AREAS, REPORTS_VIEW } from "@/app/modules/analytics/constants/areas.const";
+import { AREAS, REPORTS_EXPORT, REPORTS_VIEW } from "@/app/modules/analytics/constants/areas.const";
 import type { AnalyticsArea } from "@/app/modules/analytics/models/analytics.model";
 import { APPROVE_PERMISSIONS } from "@/app/modules/approvals/models/approval.model";
 import { findImportKind } from "@/app/modules/import/constants/import-kinds";
@@ -19,10 +19,12 @@ import { NotFoundPage } from "./not-found-page";
 
 const Home = lazy(() => import("@/app/modules/home/home"));
 const Structure = lazy(() => import("@/app/modules/structure/pages/structure"));
+const ArrangeRoute = lazy(() => import("@/app/modules/structure/pages/arrange-route"));
 const MasterData = lazy(() => import("@/app/modules/master-data/pages/master-data"));
 const ConsumerList = lazy(() => import("@/app/modules/consumers/pages/consumer-list"));
 const ConsumerForm = lazy(() => import("@/app/modules/consumers/pages/consumer-form"));
 const ConsumerDetail = lazy(() => import("@/app/modules/consumers/pages/consumer-detail"));
+const ConsumerMap = lazy(() => import("@/app/modules/map/pages/consumer-map"));
 const MeterList = lazy(() => import("@/app/modules/meters/pages/meter-list"));
 const RateList = lazy(() => import("@/app/modules/rates/pages/rate-list"));
 const RateForm = lazy(() => import("@/app/modules/rates/pages/rate-form"));
@@ -39,6 +41,8 @@ const HelpCenterPage = lazy(() => import("@/app/modules/help/pages/help-center")
 const ApprovalWorkflowEditPage = lazy(() => import("@/app/modules/approvals/pages/approval-workflow-edit"));
 const DashboardPage = lazy(() => import("@/app/modules/dashboard/pages/dashboard"));
 const AnalyticsPage = lazy(() => import("@/app/modules/analytics/pages/analytics-page"));
+const ScheduledReportsPage = lazy(() => import("@/app/modules/reports/scheduled-reports"));
+const ProductionPage = lazy(() => import("@/app/modules/production/pages/production"));
 const ReportsPage = lazy(() => import("@/app/modules/reports/reports"));
 const DisputesPage = lazy(() => import("@/app/modules/disputes/disputes"));
 const AgingPage = lazy(() => import("@/app/modules/aging/aging"));
@@ -126,12 +130,15 @@ const migrationRoute = page("migration", Migration, ["waterworks:Data Import:Run
 const settingsRoute = page("settings", SettingsPage, "waterworks:Location Settings:View");
 const settingsSectionRoute = page("settings/$section", SettingsPage, "waterworks:Location Settings:View");
 const structureRoute = page("structure", Structure, "waterworks:Structure:View");
+const structureTabRoute = page("structure/$tab", Structure, "waterworks:Structure:View");
+const arrangeRouteRoute = page("structure/routes/$id/arrange", ArrangeRoute, "waterworks:Consumer:Edit");
 const masterDataRoute = page("master-data", MasterData, "waterworks:Master Data:View");
 const masterDataTabRoute = page("master-data/$tab", MasterData, "waterworks:Master Data:View");
 const consumersRoute = page("consumers", ConsumerList, "waterworks:Consumer:View");
 const consumerNewRoute = page("consumers/new", ConsumerForm, "waterworks:Consumer:Create");
 const consumerDetailRoute = page("consumers/$id", ConsumerDetail, "waterworks:Consumer:View");
 const consumerEditRoute = page("consumers/$id/edit", ConsumerForm, "waterworks:Consumer:Edit");
+const mapRoute = page("map", ConsumerMap, "waterworks:Consumer:View");
 const metersRoute = page("meters", MeterList, "waterworks:Meter:View");
 // Each import takes the permission of what it loads. The old address is the consumer import's.
 const importOldRoute = createRoute({
@@ -181,7 +188,17 @@ const helpRoute = page("help", HelpCenterPage);
 const helpArticleRoute = page("help/$articleId", HelpCenterPage);
 const penaltiesRoute = redirectTo("penalties", "penalties");
 const surchargesRoute = redirectTo("surcharges", "surcharges");
-const reportsRoute = page("reports", ReportsPage, "waterworks:Water Reports:View");
+const scheduledReportsRoute = page("reports/scheduled", ScheduledReportsPage, REPORTS_EXPORT);
+const productionRoute = page("production", ProductionPage, ["waterworks:Reading:View", "waterworks:Reading:Capture"]);
+const reportRoute = page("reports/$key", ReportsPage, REPORTS_VIEW);
+// The one page they all used to be.
+const reportsOldRoute = createRoute({
+  getParentRoute: () => layoutRoute,
+  path: "reports",
+  beforeLoad: () => {
+    throw redirect({ to: "/reports/$key", params: { key: "reading-progress" } });
+  },
+});
 const dashboardRoute = page("dashboard", DashboardPage, "waterworks:Water Reports:View");
 const analyticsRoutes = (Object.keys(AREAS) as AnalyticsArea[]).map((area) => page(`analytics/${area}`, () => <AnalyticsPage key={area} area={area} />, REPORTS_VIEW));
 // The one page they all used to be.
@@ -256,12 +273,12 @@ const routeTree = rootRoute.addChildren([
   movedToAdmin("security"),
   layoutRoute.addChildren([
     homeRoute,
-    migrationRoute, settingsRoute, settingsSectionRoute, structureRoute, masterDataRoute,
+    migrationRoute, settingsRoute, settingsSectionRoute, structureRoute, structureTabRoute, arrangeRouteRoute, masterDataRoute,
     consumersRoute, consumerNewRoute, consumerDetailRoute, consumerEditRoute,
-    metersRoute, importOldRoute, importRoute,
+    mapRoute, metersRoute, importOldRoute, importRoute,
     ratesRoute, rateNewRoute, rateDetailRoute, periodsRoute, periodDetailRoute, readingEntryRoute, readingReviewRoute,
     billingCycleRoute, billRunsRoute, billRunRoute, billLayoutRoute,
-    disconnectionsRoute, forDisconnectionRoute, depositsRoute, applicationsRoute, transfersRoute, approvalInboxRoute, approvalWorkflowsRoute, approvalWorkflowNewRoute, approvalWorkflowEditRoute, approvalDelegationsRoute, adjustmentsRoute, disputesRoute, agingRoute, surchargesRoute, reportsRoute, dashboardRoute, ...analyticsRoutes, analyticsOldRoute, discountsRoute, penaltiesRoute, chargesRoute, chargesTabRoute, masterDataTabRoute, helpRoute, helpArticleRoute, counterRoute, paymentsRoute, sessionsRoute, collectionsRoute,
+    disconnectionsRoute, forDisconnectionRoute, depositsRoute, applicationsRoute, transfersRoute, approvalInboxRoute, approvalWorkflowsRoute, approvalWorkflowNewRoute, approvalWorkflowEditRoute, approvalDelegationsRoute, adjustmentsRoute, disputesRoute, agingRoute, surchargesRoute, scheduledReportsRoute, productionRoute, reportRoute, reportsOldRoute, dashboardRoute, ...analyticsRoutes, analyticsOldRoute, discountsRoute, penaltiesRoute, chargesRoute, chargesTabRoute, masterDataTabRoute, helpRoute, helpArticleRoute, counterRoute, paymentsRoute, sessionsRoute, collectionsRoute,
   ]),
 ]);
 

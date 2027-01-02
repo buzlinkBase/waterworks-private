@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Card, Dropdown, Input, Progress, Select, Spin, Typography } from "antd";
 import type { InputRef } from "antd";
+import { Link } from "@tanstack/react-router";
 import { EyeInvisibleOutlined, LockOutlined } from "@ant-design/icons";
 import { IconAction } from "@onepunch/ui/components/icon-action/icon-action";
 import { PageHeader } from "@/shared/components/page-header";
@@ -84,6 +85,7 @@ export default function ReadingEntry() {
         <div className="flex flex-wrap items-center gap-3">
           <Select
             className="w-56" placeholder="Billing period" value={periodId} onChange={setPeriodId}
+            notFoundContent={periods?.length === 0 ? <Link to="/periods">Add a billing period</Link> : undefined}
             options={(periods ?? []).map((p) => ({ value: p.id, label: `${p.name}${p.isLocked ? " (locked)" : ""}` }))}
           />
           <Select
@@ -99,8 +101,10 @@ export default function ReadingEntry() {
         </div>
       </Card>
 
-      {!periodId || !routeId ? (
-        <Alert type="info" showIcon message={periods?.length === 0 ? "There is no billing period yet. Add one under Billing periods." : "Choose a period and a route to start reading."} />
+      {periods?.length === 0 ? (
+        <Alert type="info" showIcon message="There is no billing period yet." description={<Link to="/periods">Add the month under Billing periods.</Link>} />
+      ) : !periodId || !routeId ? (
+        <Alert type="info" showIcon message="Choose a period and a route to start reading." />
       ) : isLoading ? (
         <div className="flex h-48 items-center justify-center"><Spin /></div>
       ) : (

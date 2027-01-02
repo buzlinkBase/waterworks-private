@@ -40,6 +40,8 @@ describe("plain-words summaries", () => {
     expect(describeDiscount({ ...BLANK_DISCOUNT, maxConsumption: 30, consumptionRule: "FirstCubicMetersOnly" }, "PHP")).toContain("only on the first 30 m³");
     expect(describeDiscount({ ...BLANK_DISCOUNT, maxConsumption: 30 }, "PHP")).toContain("for bills up to 30 m³");
     expect(describeDiscount({ ...BLANK_DISCOUNT, waivedSurchargeIds: ["a"] }, "PHP", ["Garbage fee"])).toContain("not charged Garbage fee");
+    expect(describeDiscount({ ...BLANK_DISCOUNT, exemptsVat: true }, "PHP")).toContain("E-VAT is not charged");
+    expect(describeDiscount(BLANK_DISCOUNT, "PHP")).not.toContain("E-VAT");
   });
 
   it("names a date window", () => {

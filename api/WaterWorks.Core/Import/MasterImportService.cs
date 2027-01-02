@@ -7,6 +7,7 @@ using WaterWorks.Core.Discounts;
 using WaterWorks.Core.Penalties;
 using WaterWorks.Core.Readings;
 using WaterWorks.Core.Surcharges;
+using WaterWorks.Core.Registry;
 using WaterWorks.Domain.Entities;
 using WaterWorks.Infrastructure;
 
@@ -36,7 +37,7 @@ public sealed class MasterImportService(IUnitOfWorkService uow, ICurrentUser use
         [ImportKinds.Meters] = ["Meter no.", "Meter brand", "Meter size", "Remarks"],
         [ImportKinds.Surcharges] = ["Name", "Method", "Amount", "Classification", "Least amount", "Most amount", "From", "To", "Taken from"],
         [ImportKinds.Penalties] = ["Name", "Method", "Amount", "Grace days", "Repeat", "Cap percent", "Classification", "From", "To", "Least amount", "Most amount", "Bill text"],
-        [ImportKinds.Discounts] = ["Name", "Code", "Method", "Amount", "Most consumption", "Documents", "Months valid", "Legal basis", "Needs ID number", "Combines", "From", "To", "Limit means", "Taken from", "Most per bill", "Waived charges", "Bill text"],
+        [ImportKinds.Discounts] = ["Name", "Code", "Method", "Amount", "Most consumption", "Documents", "Months valid", "Legal basis", "Needs ID number", "Combines", "From", "To", "Limit means", "Taken from", "Most per bill", "Waived charges", "Bill text", "No E-VAT"],
         [ImportKinds.ConsumerDiscounts] = ["Account no.", "Name", "Discount", "ID number", "Beneficiary", "Documents", "Valid from", "Valid until", "Notes"],
         [ImportKinds.ConsumerInstallments] = ["Account no.", "Name", "What it is for", "Amount per bill", "Bills left", "Start date", "Notes"],
         [ImportKinds.ConsumerDeposits] = ["Account no.", "Name", "What it is for", "Amount", "Date received", "Receipt no.", "Notes"],
@@ -89,6 +90,7 @@ public sealed class MasterImportService(IUnitOfWorkService uow, ICurrentUser use
         file.Choice("Limit means", ConsumptionRules.Keys.ToList());
         file.Choice("Repeat", Repeats.Keys.ToList());
         file.Choice("Needs ID number", YesNo.Keys.ToList());
+        file.Choice("No E-VAT", YesNo.Keys.ToList());
         file.Choice("Combines", YesNo.Keys.ToList());
         return file.Save();
     }
@@ -213,8 +215,12 @@ public sealed class MasterImportService(IUnitOfWorkService uow, ICurrentUser use
         HashSet<string> Codes(Guid parent) => codes.TryGetValue(parent, out var set) ? set : codes[parent] = Set([]);
 
         foreach (var b in await db.Barangays.AsNoTracking().ToListAsync(token)) Know(Guid.Empty, b.Id, b.Code, b.Name, b.IsActive);
-        foreach (var z in await db.Zones.AsNoTracking().ToListAsync(token)) Know(z.BarangayId, z.Id, z.Code, z.Name, z.IsActive);
-        foreach (var r in await db.Routes.AsNoTracking().ToListAsync(token)) Know(r.ZoneId, r.Id, r.Code, r.Name, r.IsActive);
+        // The highest order number in use under each barangay (zones) and each zone (routes): new ones go after it.
+        var last = new Dictionary<Guid, int>();
+        void Numbered(Guid parent, int at) => last[parent] = Math.Max(at, last.GetValueOrDefault(parent));
+        int NextOrder(Guid parent) => last[parent] = WalkingOrder.Next(last.GetValueOrDefault(parent));
+        foreach (var z in await db.Zones.AsNoTracking().ToListAsync(token)) { Know(z.BarangayId, z.Id, z.Code, z.Name, z.IsActive); Numbered(z.BarangayId, z.SortOrder); }
+        foreach (var r in await db.Routes.AsNoTracking().ToListAsync(token)) { Know(r.ZoneId, r.Id, r.Code, r.Name, r.IsActive); Numbered(r.ZoneId, r.SortOrder); }
 
         return row =>
         {
@@ -238,8 +244,8 @@ public sealed class MasterImportService(IUnitOfWorkService uow, ICurrentUser use
 
             var barangayId = Place(Guid.Empty, barangay, "Barangay", zone is not null, (id, code) => new Barangay { Id = id, Code = code, Name = barangay });
             if (zone is null) return adds;
-            var zoneId = Place(barangayId, zone, "Zone", route is not null, (id, code) => new Zone { Id = id, BarangayId = barangayId, Code = code, Name = zone });
-            if (route is not null) Place(zoneId, route, "Route", false, (id, code) => new Route { Id = id, ZoneId = zoneId, Code = code, Name = route });
+            var zoneId = Place(barangayId, zone, "Zone", route is not null, (id, code) => new Zone { Id = id, BarangayId = barangayId, Code = code, Name = zone, SortOrder = NextOrder(barangayId) });
+            if (route is not null) Place(zoneId, route, "Route", false, (id, code) => new Route { Id = id, ZoneId = zoneId, Code = code, Name = route, SortOrder = NextOrder(zoneId) });
             return adds;
         };
     }
@@ -354,7 +360,7 @@ public sealed class MasterImportService(IUnitOfWorkService uow, ICurrentUser use
             var name = Text.Required(row.Text("Name"), "The name", 100);
             var documents = row.List("Documents");
             var waived = (row.List("Waived charges") ?? []).Select(w => !surcharges.TryGetValue(w, out var s) ? throw new RuleException($"Unknown surcharge '{w}' under Waived charges. Add it under Charges first.")
-                : s.IsVat ? throw new RuleException($"A discount can't waive {s.Name}. To exempt someone, mark that consumer VAT exempt.") : s.Id).Distinct().ToList();
+                : s.IsVat ? throw new RuleException($"A discount can't waive {s.Name}. Write Yes under No E-VAT instead.") : s.Id).Distinct().ToList();
             var type = new DiscountType { Id = Guid.CreateVersion7() };
             var request = new DiscountTypeRequest(row.Text("Code") ?? ImportCodes.Slug(name), name, row.Choice("Method", DiscountMethods, DiscountMethod.Percent), Amount(row),
                 row.Number("Most consumption"), documents, row.Whole("Months valid") ?? 12, IsActive: true,
@@ -362,7 +368,7 @@ public sealed class MasterImportService(IUnitOfWorkService uow, ICurrentUser use
                 RequiresIdNumber: row.Choice("Needs ID number", YesNo, false),
                 CanStack: row.Choice("Combines", YesNo, !NeverCombines.IsMatch($"{row.Text("Code")} {name}")),
                 AppliesTo: row.Choice("Taken from", DiscountBases, DiscountBase.WaterCharge), MaxAmountPerBill: row.Number("Most per bill"), LabelTemplate: row.Text("Bill text"),
-                ConsumptionRule: row.Choice("Limit means", ConsumptionRules, DiscountConsumptionRule.OnlyIfBillAtMost));
+                ConsumptionRule: row.Choice("Limit means", ConsumptionRules, DiscountConsumptionRule.OnlyIfBillAtMost), ExemptsVat: row.Choice("No E-VAT", YesNo, false));
             DiscountService.Apply(type, request);
             known.Claim(name);
             if (known.Has(name)) return [];

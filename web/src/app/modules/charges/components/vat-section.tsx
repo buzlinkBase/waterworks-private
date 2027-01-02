@@ -11,7 +11,7 @@ import { TryBill } from "./try-bill";
 
 const EDIT = "waterworks:Rates:Edit";
 
-/** The location's E-VAT: on or off, the rate, and what it is taken from. Who doesn't pay it is set on the consumer. */
+/** The location's E-VAT: on or off, the rate, and what it is taken from. Who doesn't pay it is set on the discount or the consumer. */
 export function VatSection() {
   const { data, isLoading, error } = useSurcharges();
   if (isLoading) return <div className="flex h-40 items-center justify-center"><Spin /></div>;
@@ -44,8 +44,8 @@ function VatForm({ vat }: { vat: Surcharge }) {
               options={[{ value: "NetWater", label: "The water charge after discounts" }, { value: "Water", label: "The water charge before discounts" }]} />
           </Form.Item>
         </Form>
-        <Alert className="mb-4" type="info" showIcon message="Every consumer pays E-VAT, seniors and PWD included."
-          description="To leave someone out, edit that consumer and set VAT to Exempt." />
+        <Alert className="mb-4" type="info" showIcon message="Every consumer pays E-VAT, unless a discount or the consumer is exempt."
+          description="To leave out everyone given a discount, such as seniors, turn on No E-VAT on that discount type. To leave out one consumer for good, edit the consumer and tick Exempt from VAT." />
         {save.error && <Alert className="mb-3" type="error" showIcon message={errorText(save.error)} />}
         {saved && <Alert className="mb-3" type="success" showIcon message="Saved. Make the month's bills again to use it in drafts; posted bills don't change." />}
         <PermissionGate permission={EDIT}>

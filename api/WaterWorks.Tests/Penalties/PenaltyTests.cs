@@ -166,6 +166,81 @@ public class PenaltyTests
         (await OnlyBillAsync(partial.L, await BillMonthAsync(partial, 2027, 1, 130m))).Lines.Single(l => l.Kind == BillLineKind.Penalty).Amount.Should().Be(20m);
     }
 
+    [Theory]
+    [InlineData(7, 378, null)]     // 25 December, the last day
+    [InlineData(8, 378, 37.80)]    // paid in full a day late
+    [InlineData(8, 178, 37.80)]    // paid in part: all of it was unpaid on the last day
+    public async Task ABillPaidAfterThePenaltyDate_IsPenalisedOnTheNextBill_OnWhatWasUnpaidThen(int days, int paid, double? penalty)
+    {
+        var s = await SetUpAsync();
+        await using var _ = s.L;
+        s.L.Time.Advance(TimeSpan.FromDays(days));
+        await PayAsync(s, paid);
+
+        var run = await BillMonthAsync(s, 2027, 1, 130m);
+        var lines = (await OnlyBillAsync(s.L, run)).Lines.Where(l => l.Kind == BillLineKind.Penalty).ToList();
+        lines.Select(l => l.Amount).Should().Equal(penalty is { } p ? [(decimal)p] : []);
+        if (penalty is not null) lines[0].Description.Should().Contain(paid == 378 ? "378.00 paid late" : "378.00 unpaid");
+
+        // Charged once: February has nothing more for December's bill.
+        await s.L.BillRuns.PostAsync(run.Id, default);
+        var feb = await OnlyBillAsync(s.L, await BillMonthAsync(s, 2027, 2, 140m));
+        feb.Lines.Where(l => l.Kind == BillLineKind.Penalty && l.Description.Contains("B-00000001")).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task ALatePayment_CountsFromTheGraceDays_AndOneReversedOrAMemoIsNotOne()
+    {
+        var grace = await SetUpAsync(Rule(grace: 5));
+        await using var _ = grace.L;
+        grace.L.Time.Advance(TimeSpan.FromDays(12)); // 30 December, the last day of grace
+        await PayAsync(grace, 378m);
+        (await OnlyBillAsync(grace.L, await BillMonthAsync(grace, 2027, 1, 130m))).Lines.Should().NotContain(l => l.Kind == BillLineKind.Penalty);
+
+        var memo = await SetUpAsync();
+        await using var _2 = memo.L;
+        memo.L.Db.LedgerEntries.Add(new LedgerEntry { ConsumerId = memo.Ana.Id, EntryDate = new DateOnly(2026, 12, 30), Kind = LedgerEntryKind.Adjustment, Description = "Credit memo", Credit = 378m });
+        await memo.L.Db.SaveChangesAsync();
+        (await OnlyBillAsync(memo.L, await BillMonthAsync(memo, 2027, 1, 130m))).Lines.Should().NotContain(l => l.Kind == BillLineKind.Penalty);
+
+        var bounced = await SetUpAsync();
+        await using var _3 = bounced.L;
+        await PayAsync(bounced, 378m); // in time, then reversed: it was never paid
+        var payment = await bounced.L.Db.Payments.SingleAsync();
+        await bounced.L.Cashiering.ReverseAsync(payment.Id, new ReversePaymentRequest("Bounced"), default);
+        (await OnlyBillAsync(bounced.L, await BillMonthAsync(bounced, 2027, 1, 130m))).Lines.Single(l => l.Kind == BillLineKind.Penalty).Amount.Should().Be(37.80m);
+    }
+
+    [Theory]
+    [InlineData(true), InlineData(false)]
+    public async Task ADisputedBill_PaidAfterThePenaltyDate_IsNotPaidLate_WhenDisputesHoldPenalties(bool hold)
+    {
+        var s = await SetUpAsync();
+        await using var _ = s.L;
+        s.L.Db.LocationSettings.Add(new LocationSetting { Key = WaterWorks.Domain.Setup.SettingKeys.DisputeHoldPenalty, Value = hold ? "true" : "false" });
+        var bill = await s.L.Db.Bills.SingleAsync();
+        s.L.Db.BillDisputes.Add(new BillDispute { BillId = bill.Id, ConsumerId = s.Ana.Id, Reason = "Too high", DisputeState = DisputeStatus.Resolved });
+        await s.L.Db.SaveChangesAsync();
+        s.L.Time.Advance(TimeSpan.FromDays(8));
+        await PayAsync(s, 378m);
+
+        (await OnlyBillAsync(s.L, await BillMonthAsync(s, 2027, 1, 130m))).Lines.Any(l => l.Kind == BillLineKind.Penalty).Should().Be(!hold);
+    }
+
+    [Fact]
+    public async Task ABillPaidLateLongAgo_IsNotPenalised_WhenTheRuleStartsLater()
+    {
+        var s = await SetUpAsync(none: true);
+        await using var _ = s.L;
+        s.L.Time.Advance(TimeSpan.FromDays(10));
+        await PayAsync(s, 378m);
+        await s.L.BillRuns.PostAsync((await BillMonthAsync(s, 2027, 1, 130m)).Id, default);
+
+        await s.L.SaveRuleAsync(Default);
+        var feb = await OnlyBillAsync(s.L, await BillMonthAsync(s, 2027, 2, 140m));
+        feb.Lines.Where(l => l.Kind == BillLineKind.Penalty).Select(l => l.Amount).Should().Equal(15m);
+    }
+
     [Fact]
     public async Task AFlatPenalty_IsTheSameAmountForEachOverdueBill()
     {

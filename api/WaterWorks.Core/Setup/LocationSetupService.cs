@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using BuzlinkRepository;
+using WaterWorks.Core.Common;
 using WaterWorks.Domain.Entities;
 using WaterWorks.Domain.Setup;
 using WaterWorks.Infrastructure;
@@ -136,6 +137,7 @@ public sealed class LocationSetupService(
     private async Task SeedSettingsAndVatAsync(CancellationToken token)
     {
         await SeedVatAsync(token);
+        await SeedLateAndEarlyAsync(token);
         var have = await db.LocationSettings.Select(x => x.Key).ToListAsync(token);
         foreach (var (key, value, description) in SeedDefaults.Settings.Where(s => !have.Contains(s.Key)))
             db.LocationSettings.Add(new LocationSetting { Key = key, Value = value, Description = description });
@@ -149,14 +151,53 @@ public sealed class LocationSetupService(
         db.Surcharges.Add(new Surcharge { Name = SeedDefaults.VatName, Method = SurchargeMethod.Percent, Amount = SeedDefaults.VatPercent, Base = ChargeBase.NetWater, IsVat = true });
     }
 
+    // A location with a rule of its own, even one turned off, has decided: it is not given another.
+    private async Task SeedLateAndEarlyAsync(CancellationToken token)
+    {
+        var today = LocalClock.Today(clock);
+        if (!await db.PenaltyRules.AnyAsync(token))
+            db.PenaltyRules.Add(new PenaltyRule
+            {
+                Name = SeedDefaults.LateChargeName, IsEnabled = true, Method = PenaltyMethod.Percent, Value = SeedDefaults.LateChargePercent,
+                Recurrence = PenaltyRecurrence.Once, EffectiveFrom = today,
+            });
+        if (!await db.EarlyPaymentRules.AnyAsync(token))
+            db.EarlyPaymentRules.Add(new EarlyPaymentRule
+            {
+                Name = SeedDefaults.EarlyDiscountName, IsEnabled = true, Timing = EarlyPaymentTiming.BeforeDueDate, Lead = SeedDefaults.EarlyDiscountDays,
+                Method = EarlyPaymentMethod.Percent, Value = SeedDefaults.EarlyDiscountPercent, EffectiveFrom = today,
+            });
+    }
+
     private async Task SeedClassificationsAsync(CancellationToken token)
     {
         // By name too: one entered by hand before the setup may have another code.
-        var have = await db.Classifications.Select(x => new { x.Code, x.Name }).ToListAsync(token);
+        var have = await db.Classifications.ToListAsync(token);
         var order = have.Count;
         foreach (var (code, name) in SeedDefaults.Classifications.Where(c => !have.Any(h => Same(h.Code, c.Code) || Same(h.Name, c.Name))))
             db.Classifications.Add(new Classification { Code = code, Name = name, SortOrder = ++order });
         await SeedFeeTypesAsync(token);
+        await SeedRatesAsync(token);
+    }
+
+    // A location with any rate set, even one turned off, has its own tariff. Bills of last year can be made with this one.
+    private async Task SeedRatesAsync(CancellationToken token)
+    {
+        if (await db.RateSets.AnyAsync(token)) return;
+        var tiers = new List<RateTier>();
+        foreach (var (code, name) in SeedDefaults.Classifications)
+        {
+            // The ones just added are not saved yet, so they are taken from the context, as the ones loaded above.
+            var classification = db.Classifications.Local.FirstOrDefault(c => Same(c.Code, code)) ?? db.Classifications.Local.FirstOrDefault(c => Same(c.Name, name));
+            if (classification is null) continue;
+            tiers.AddRange(SeedDefaults.RateTiers.Where(t => t.Classification == code)
+                .Select(t => new RateTier { Classification = classification, UpTo = t.UpTo, Rate = t.Rate, FixedAmount = t.FixedAmount }));
+        }
+        db.RateSets.Add(new RateSet
+        {
+            Name = SeedDefaults.RateSetName, Method = RateMethod.WholeUsageBracket, Scope = RateScope.Location,
+            EffectiveFrom = new DateOnly(LocalClock.Today(clock).Year - 1, 1, 1), Tiers = tiers,
+        });
     }
 
     private async Task SeedFeeTypesAsync(CancellationToken token)

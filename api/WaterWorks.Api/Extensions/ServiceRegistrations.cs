@@ -64,7 +64,9 @@ public static class ServiceRegistrations
 
         services.AddScoped<WaterWorks.Core.Readings.ICurrentUser, HttpCurrentUser>();
         services.AddWaterWorksCore();
-        builder.AddApprovalMessaging(hasBroker: builder.AddWaterWorksMessaging());
+        var hasBroker = builder.AddWaterWorksMessaging();
+        builder.AddApprovalMessaging(hasBroker);
+        builder.AddReportMessaging(hasBroker);
 
         services.AddControllers(options =>
         {

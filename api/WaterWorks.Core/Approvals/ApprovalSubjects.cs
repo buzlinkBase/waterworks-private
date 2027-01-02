@@ -12,10 +12,10 @@ public static class ApprovalSubjects
         a.AdjustmentState == AdjustmentStatus.PartlyApproved && a.FirstApprovedByUserId is { } first ? (first, a.FirstApprovedBy ?? "Unknown") : null);
 
     public static ApprovalSubject From(DiscountEnrollment e) => new(
-        ApprovalType.Discount, e.Id, $"{e.DiscountType.Name} · {e.Consumer.Name}", e.Notes ?? "Discount application", null, e.RequestedByUserId, e.RequestedBy, e.CreatedAt);
+        ApprovalType.Discount, e.Id, $"{e.DiscountType.Name} · {e.Consumer.Name}", (e.Notes ?? "Discount application") + (e.VatExempt ?? e.DiscountType.ExemptsVat ? " · No E-VAT" : ""), null, e.RequestedByUserId, e.RequestedBy, e.CreatedAt);
 
     public static ApprovalSubject From(ServiceApplication a) => new(
-        ApprovalType.Connection, a.Id, $"{a.ApplicationNumber} · {a.ApplicantName}", a.Address ?? "New connection", a.Fees.Sum(f => f.Amount), a.RequestedByUserId, a.RequestedBy, a.CreatedAt);
+        ApprovalType.Connection, a.Id, $"{a.ApplicationNumber} · {a.ApplicantName}", (a.Address ?? "New connection") + (a.VatExempt ? " · VAT exempt" : ""), a.Fees.Sum(f => f.Amount), a.RequestedByUserId, a.RequestedBy, a.CreatedAt);
 
     public static ApprovalSubject From(DisconnectionOrder o) => new(
         ApprovalType.Disconnection, o.Id, $"{o.OrderNumber} · {o.Consumer.Name}", ReasonOf(o), o.AmountDue, o.RequestedByUserId, o.RequestedBy, o.CreatedAt);

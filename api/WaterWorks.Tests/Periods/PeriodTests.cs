@@ -116,6 +116,55 @@ public class PeriodTests
     }
 
     [Fact]
+    public async Task ANewPeriod_CanTakeEachZonesPreviousSchedule()
+    {
+        await using var l = await Location.CreateAsync();
+        var one = await l.AddRouteAsync("Poblacion", "Zone 1");
+        await l.AddRouteAsync("Poblacion", "Zone 2", "Route B");
+        var december = await l.Periods.CreateAsync(2026, 12, default, copySchedules: true);
+        december.Zones.Should().OnlyContain(z => z.Schedule == null);
+        await l.Periods.SaveScheduleAsync(december.Id, Dates(one.ZoneId), default);
+
+        var january = await l.Periods.CreateAsync(2027, 1, default, copySchedules: true);
+
+        var copied = january.Zones.Single(z => z.ZoneId == one.ZoneId).Schedule!;
+        (copied.ReadingFrom, copied.BillDate, copied.ReaderName).Should().Be((new DateOnly(2027, 1, 1), new DateOnly(2027, 1, 8), "Juan"));
+        january.Zones.Single(z => z.ZoneId != one.ZoneId).Schedule.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task AnEndOfMonthDate_ComesBackAfterAShorterMonth()
+    {
+        await using var l = await Location.CreateAsync();
+        var route = await l.AddRouteAsync();
+        var december = await l.Periods.CreateAsync(2026, 12, default);
+        await l.Periods.SaveScheduleAsync(december.Id, Dates(route.ZoneId) with { DisconnectionDate = new DateOnly(2026, 12, 31) }, default);
+
+        var cuts = new List<DateOnly>();
+        for (var month = 1; month <= 5; month++)
+            cuts.Add((await l.Periods.CreateAsync(2027, month, default, copySchedules: true)).Zones.Single().Schedule!.DisconnectionDate);
+
+        cuts.Select(d => d.Day).Should().Equal(31, 28, 31, 30, 31);
+    }
+
+    [Fact]
+    public async Task ARestoredEndOfMonthDate_NeverPassesADateChangedByHand()
+    {
+        await using var l = await Location.CreateAsync();
+        var route = await l.AddRouteAsync();
+        var january = await l.Periods.CreateAsync(2027, 1, default);
+        DateOnly Jan(int day) => new(2027, 1, day);
+        await l.Periods.SaveScheduleAsync(january.Id, new ScheduleRequest(route.ZoneId, null, Jan(1), Jan(5), Jan(8), Jan(20), Jan(31), new DateOnly(2027, 2, 5)), default);
+        var february = await l.Periods.CreateAsync(2027, 2, default, copySchedules: true);
+        var s = february.Zones.Single().Schedule!;
+        await l.Periods.SaveScheduleAsync(february.Id, new ScheduleRequest(route.ZoneId, null, s.ReadingFrom, s.ReadingTo, s.BillDate, s.DueDate, s.PenaltyDate, new DateOnly(2027, 2, 28)), default);
+
+        var march = (await l.Periods.CreateAsync(2027, 3, default, copySchedules: true)).Zones.Single().Schedule!;
+
+        (march.PenaltyDate, march.DisconnectionDate).Should().Be((new DateOnly(2027, 3, 28), new DateOnly(2027, 3, 28)));
+    }
+
+    [Fact]
     public async Task ALockedPeriod_CannotHaveItsScheduleChanged_UntilUnlocked()
     {
         await using var l = await Location.CreateAsync();

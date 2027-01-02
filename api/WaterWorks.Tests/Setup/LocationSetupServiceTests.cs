@@ -54,6 +54,27 @@ public class LocationSetupServiceTests
     }
 
     [Fact]
+    public async Task EveryClassification_StartsWithAPriceList_AndALocationWithRatesKeepsItsOwn()
+    {
+        await using var l = await Location.CreateAsync(rates: true);
+        var set = (await l.Rates.ListAsync(default)).Should().ContainSingle().Subject;
+        (set.Name, set.Status, set.Scope).Should().Be((SeedDefaults.RateSetName, "Current", RateScope.Location));
+        foreach (var (code, first, at21) in new[] { ("RES", 100m, 442.89m), ("COM", 200m, 885.78m), ("IND", 200m, 885.78m), ("GOV", 100m, 442.89m) })
+        {
+            var id = (await l.Db.Classifications.SingleAsync(c => c.Code == code)).Id;
+            (await l.Rates.CalculateAsync(set.Id, new(id, null, 5m), default)).Total.Should().Be(first, code);
+            (await l.Rates.CalculateAsync(set.Id, new(id, null, 21m), default)).Total.Should().Be(at21, code);
+        }
+
+        // Its own, turned off: the next release's catch-up adds none.
+        (await l.Db.RateSets.SingleAsync()).IsActive = false;
+        (await l.Db.LocationProfiles.SingleAsync()).SeedVersion = 0;
+        await l.Db.SaveChangesAsync();
+        await Service(l.Db, l.Tenant).SetupAsync(default);
+        (await l.Db.RateSets.SingleAsync()).IsActive.Should().BeFalse();
+    }
+
+    [Fact]
     public async Task Setup_RunTwice_AddsNothingTheSecondTime()
     {
         var tenant = new FakeTenantProvider(LocationA);
@@ -77,6 +98,7 @@ public class LocationSetupServiceTests
         await sut.SetupAsync(default);
 
         // A location set up by an older release: one default missing, the old seed version recorded.
+        db.RateTiers.RemoveRange(db.RateTiers.Where(t => t.Classification.Code == "GOV"));
         db.Classifications.Remove(await db.Classifications.FirstAsync(x => x.Code == "GOV"));
         (await db.LocationProfiles.SingleAsync()).SeedVersion = 0;
         await db.SaveChangesAsync();

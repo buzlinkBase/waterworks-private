@@ -1,6 +1,7 @@
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using WaterWorks.Core.Billing;
+using WaterWorks.Core.Charges;
 using WaterWorks.Core.Common;
 using WaterWorks.Core.Discounts;
 using WaterWorks.Core.Surcharges;
@@ -84,6 +85,33 @@ public class VatTests
         Bill(20, a, Senior, b).Lines.Where(x => x.Kind == BillLineKind.Discount).Select(x => x.Description).Should().Equal("A (3%)", "B (4%)");
     }
 
+    // ── A discount that leaves VAT off ──────────────────────────────────────────────────────────────
+
+    private static BillComputation VatBill(decimal consumption, params DiscountInput[] discounts) =>
+        BillCalculator.Compute(new BillInput(consumption, RateMethod.WholeUsageBracket, [new TariffTier(null, 16.67m, 0m)], 0m, discounts,
+            Surcharges: [new SurchargeInput("E-VAT", 12m, SurchargeMethod.Percent, Base: ChargeBase.NetWater, IsVat: true), new SurchargeInput("Garbage", 100m)]));
+
+    [Fact]
+    public void ADiscountWithoutVat_TakesItOff_OnlyWhileItIsGiven()
+    {
+        Amounts(VatBill(20, Senior)).Should().Equal(333.40m, -16.67m, 38.01m, 100m);
+        var bill = VatBill(20, Senior with { ExemptsVat = true });
+        Amounts(bill).Should().Equal(333.40m, -16.67m, 0m, 100m);
+        bill.Lines[2].Description.Should().Be("E-VAT (exempt)");
+        Amounts(VatBill(35, Senior with { ExemptsVat = true })).Should().Equal(583.45m, 70.01m, 100m);
+    }
+
+    [Fact]
+    public void ADiscountOnWaterAndSurcharges_IsNotTakenFromVat_WhenItLeavesVatOff() =>
+        Amounts(VatBill(20, Senior with { ExemptsVat = true, AppliesTo = DiscountBase.WaterAndSurcharges })).Should().Equal(333.40m, -21.67m, 0m, 100m);
+
+    [Fact]
+    public void TheBestDiscount_CountsTheVatItLeavesOff()
+    {
+        Amounts(VatBill(20, Promo, Senior with { ExemptsVat = true })).Should().Equal(333.40m, -16.67m, 0m, 100m);
+        Amounts(VatBill(20, Promo, Senior)).Should().Equal(333.40m, -33.34m, 36.01m, 100m);
+    }
+
     // ── Through the location's setup and a bill run ────────────────────────────────────────────────
 
     [Fact]
@@ -100,6 +128,75 @@ public class VatTests
 
         (await ChargesAsync(l, run.Id)).Should().Equal(new Dictionary<string, decimal> { ["Ana"] = 428.79m, ["Ben"] = 451.36m });
         (await l.BillRuns.PostAsync(run.Id, default)).Posted.Should().Be(2);
+    }
+
+    [Theory]
+    [InlineData(true, null, 382.85), InlineData(false, null, 428.79), InlineData(false, true, 382.85), InlineData(true, false, 428.79)]
+    public async Task AnEnrollment_FollowsTheDiscountOnVat_UnlessItSaysOtherwise(bool type, bool? enrollment, double charges)
+    {
+        var (l, period) = await SetUpAsync();
+        await using var _ = l;
+        var request = new DiscountTypeRequest("SENIOR", "Senior citizen", DiscountMethod.Percent, 5m, 30m, null, 12, true, CanStack: false, ExemptsVat: type);
+        var saved = await l.Discounts.SaveTypeAsync(null, request, default);
+        (saved.ExemptsVat, (await l.Discounts.CloneTypeAsync(saved.Id, default)).ExemptsVat).Should().Be((type, type));
+        var ana = await l.Db.Consumers.SingleAsync(c => c.Name == "Ana");
+        var e = await l.EnrollByClerkAsync(new EnrollRequest(ana.Id, saved.Id, [], null), default);
+        e = await l.Discounts.SetDetailsAsync(e.Id, new DetailsRequest(null, null, enrollment), default);
+        (e.VatExempt, e.NoVat).Should().Be((enrollment, enrollment ?? type));
+        await l.Discounts.ApproveAsync(e.Id, new ApproveRequest(new DateOnly(2026, 1, 1), new DateOnly(2027, 6, 30)), default);
+
+        var whole = new GenerateRequest(period.Id, BillRunScope.Location, null);
+        var run = await l.BillRuns.GenerateAsync(whole, default);
+        (await ChargesAsync(l, run.Id)).Should().Equal(new Dictionary<string, decimal> { ["Ana"] = (decimal)charges, ["Ben"] = 451.36m });
+
+        if (enrollment is null)
+        {
+            await l.Discounts.SaveTypeAsync(saved.Id, request with { ExemptsVat = !type }, default);
+            var stale = () => l.BillRuns.PostAsync(run.Id, default);
+            await stale.Should().ThrowAsync<RuleException>().WithMessage("1 bill is out of date*");
+        }
+        await l.Discounts.RevokeAsync(e.Id, new DecisionRequest("Moved away"), default);
+        await l.BillRuns.GenerateAsync(whole, default);
+        (await ChargesAsync(l, run.Id))["Ana"].Should().Be(451.36m, "VAT comes back with the full charge");
+    }
+
+    [Fact]
+    public async Task AnEnrollmentThatEnded_DoesNotLeaveVatOff()
+    {
+        var (l, period) = await SetUpAsync();
+        await using var _ = l;
+        var ana = await l.Db.Consumers.SingleAsync(c => c.Name == "Ana");
+        var type = new DiscountType { Code = "SENIOR", Name = "Senior citizen", Value = 5m, ExemptsVat = true };
+        l.Db.DiscountTypes.Add(type);
+        l.Db.DiscountEnrollments.Add(new DiscountEnrollment { ConsumerId = ana.Id, DiscountType = type, EnrollmentState = EnrollmentStatus.Approved, ValidFrom = new DateOnly(2025, 1, 1), ValidTo = new DateOnly(2025, 12, 31) });
+        await l.Db.SaveChangesAsync();
+
+        var run = await l.BillRuns.GenerateAsync(new GenerateRequest(period.Id, BillRunScope.Location, null), default);
+        (await ChargesAsync(l, run.Id))["Ana"].Should().Be(451.36m);
+    }
+
+    [Fact]
+    public async Task TryABill_LeavesVatOff_WhenTheDiscountBeingEditedSaysSo()
+    {
+        await using var l = await Location.CreateAsync(vat: true);
+        var residential = (await l.ResidentialAsync()).Id;
+        // As on the setup page: 21 m³ at 21.09 is 442.89, and VAT is taken before discounts.
+        l.Db.RateSets.Add(new RateSet { Name = "Water", IsActive = true, EffectiveFrom = new DateOnly(2026, 1, 1), Tiers = [new RateTier { ClassificationId = residential, Rate = 21.09m }] });
+        var vat = await l.Db.Surcharges.SingleAsync(s => s.IsVat);
+        vat.Base = ChargeBase.Water;
+        await l.Db.SaveChangesAsync();
+        var senior = new DiscountTypeRequest("SENIOR", "Senior citizen", DiscountMethod.Percent, 5m, 30m, null, 12, true, CanStack: false);
+        var saved = await l.Discounts.SaveTypeAsync(null, senior, default);
+        var charges = new ChargesService(l.Uow, TimeProvider.System);
+        async Task<decimal[]> Try(DiscountTypeRequest? discount, SurchargeRequest? surcharge, Guid editing) =>
+            (await charges.PreviewAsync(new(residential, 21m, new DateOnly(2027, 1, 2), 0m, editing, null, discount, surcharge), default)).Lines.Select(x => x.Amount).ToArray();
+
+        (await Try(senior, null, saved.Id)).Should().Equal(442.89m, -22.14m, 53.15m);
+        (await Try(senior with { ExemptsVat = true }, null, saved.Id)).Should().Equal(442.89m, -22.14m, 0m);
+
+        // Editing the VAT itself, with the saved discount.
+        await l.Discounts.SaveTypeAsync(saved.Id, senior with { ExemptsVat = true }, default);
+        (await Try(null, new SurchargeRequest("E-VAT", 12m, null, true, SurchargeMethod.Percent), vat.Id)).Should().Equal(442.89m, -22.14m, 0m);
     }
 
     [Fact]

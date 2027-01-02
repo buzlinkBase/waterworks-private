@@ -8,6 +8,7 @@ export interface MeterListItem {
 }
 
 export interface MeterRequest { meterNo: string; brandId: string | null; size: string | null; remarks: string | null }
+export interface CorrectInstallationRequest { fromDate: string; initialReading: number }
 export interface RemoveMeterRequest { toDate: string; finalReading: number | null; defective: boolean; unreadableReason: string | null }
 /** needsReading is false for a flat rate: nothing is charged by reading. */
 export interface RemoveMeterPreview { needsReading: boolean; billedUpTo: number; lastReading: number; usage: number; lines: { description: string; amount: number }[]; amount: number }

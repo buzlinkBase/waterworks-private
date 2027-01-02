@@ -40,6 +40,11 @@ public class CashieringController(ICashieringService cashiering, IBillSettingsSe
     public async Task<ActionResult<IReadOnlyList<ConsumerHit>>> Lookup([FromQuery] string? search, CancellationToken token) =>
         Ok(await cashiering.LookupAsync(search, token));
 
+    /// <summary>"Show all" at the counter: every consumer, a page at a time.</summary>
+    [HttpGet("consumers"), RequirePermission("waterworks:Cashiering:Receive")]
+    public async Task<ActionResult<PagedResult<ConsumerHit>>> Consumers([FromQuery] string? search, CancellationToken token, [FromQuery] int page = 1) =>
+        Ok(await cashiering.BrowseAsync(search, page, token));
+
     [HttpGet("consumers/{id:guid}/due"), RequirePermission("waterworks:Cashiering:Receive")]
     public async Task<ActionResult<DueDto>> Due(Guid id, CancellationToken token) => Ok(await cashiering.GetDueAsync(id, token));
 

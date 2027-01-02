@@ -47,7 +47,9 @@ public sealed record ConsumerRequest(
     /// <summary>Only read when creating: the meter, last reading and balance an existing customer brings.</summary>
     OpeningEntryRequest? Opening = null, bool VatExempt = false,
     /// <summary>Only read when creating: an account of the same owner, to link the new one to.</summary>
-    Guid? ConnectionOfId = null);
+    Guid? ConnectionOfId = null,
+    /// <summary>Puts the consumer right after this one of the same route, in place of a <see cref="Sequence"/>.</summary>
+    Guid? AfterConsumerId = null);
 
 public sealed record OpeningEntryRequest(
     string? MeterNo, Guid? BrandId, string? MeterSize, decimal? LastReading, DateOnly? LastReadingDate, decimal? Balance, DateOnly? BalanceDate);
@@ -64,6 +66,7 @@ public sealed record MeterListItem(
 
 public sealed record MeterRequest(string? MeterNo, Guid? BrandId, string? Size, string? Remarks);
 public sealed record AssignMeterRequest(Guid MeterId, DateOnly FromDate, decimal InitialReading);
+public sealed record CorrectInstallationRequest(DateOnly FromDate, decimal InitialReading);
 /// <param name="FinalReading">Where the meter stood. Needed for a consumer billed by reading, unless <paramref name="UnreadableReason"/> says why there is none.</param>
 public sealed record UnassignMeterRequest(DateOnly ToDate, decimal? FinalReading, bool Defective = false, string? UnreadableReason = null);
 

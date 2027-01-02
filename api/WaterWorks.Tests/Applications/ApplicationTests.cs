@@ -52,6 +52,44 @@ public class ApplicationTests
         await c.L.Cashiering.ReceiveAsync(new ReceivePaymentRequest(consumerId, cash.Id, amount, null, null, null, Guid.NewGuid().ToString()), default);
     }
 
+    [Theory]
+    [InlineData(true), InlineData(false)]
+    public async Task TheVatChoiceOfAnApplication_ReachesTheAccount(bool exempt)
+    {
+        var c = await SetUpAsync();
+        await using var _ = c.L;
+        var app = await c.L.Applications.ApplyAsync(Apply(c) with { VatExempt = exempt }, default);
+        app.VatExempt.Should().Be(exempt);
+        await c.L.Applications.InspectAsync(app.Id, new InspectRequest(true, "Fine", null, null, null), default);
+        Become(c.L, Manager, "manager@example.com");
+        var approved = await c.L.Applications.ApproveAsync(app.Id, default);
+        (await c.L.Db.Consumers.SingleAsync(x => x.Id == approved.ConsumerId)).VatExempt.Should().Be(exempt);
+    }
+
+    [Fact]
+    public async Task TheEmailOfAnApplication_IsChecked_AndReachesTheAccount()
+    {
+        var c = await SetUpAsync();
+        await using var _ = c.L;
+        var bad = () => c.L.Applications.ApplyAsync(Apply(c) with { Email = "maria at example" }, default);
+        await bad.Should().ThrowAsync<RuleException>().WithMessage("*not valid*");
+
+        foreach (var old in new[] { false, true })
+        {
+            Become(c.L, Taker, "taker@example.com");
+            var app = await c.L.Applications.ApplyAsync(Apply(c) with { Email = " maria@example.com " }, default);
+            if (old) // taken before emails were checked
+            {
+                (await c.L.Db.ServiceApplications.SingleAsync(a => a.Id == app.Id)).Email = "none";
+                await c.L.Db.SaveChangesAsync();
+            }
+            await c.L.Applications.InspectAsync(app.Id, new InspectRequest(true, "Fine", null, null, null), default);
+            Become(c.L, Manager, "manager@example.com");
+            var approved = await c.L.Applications.ApproveAsync(app.Id, default);
+            (await c.L.Db.Consumers.SingleAsync(x => x.Id == approved.ConsumerId)).Email.Should().Be(old ? null : "maria@example.com");
+        }
+    }
+
     // ── Fee schedule ───────────────────────────────────────────────────────────────────────────────
 
     [Fact]
@@ -144,6 +182,67 @@ public class ApplicationTests
 
         var unknown = () => c.L.Applications.ApplyAsync(Apply(c) with { ExistingConsumerId = Guid.NewGuid() }, default);
         await unknown.Should().ThrowAsync<RuleException>().WithMessage("Choose the existing consumer*");
+    }
+
+    [Theory]
+    [InlineData(false, 15)]
+    [InlineData(true, 30)] // the neighbor closed before the approval: last on the route
+    public async Task AnApplicationAfterANeighbor_IsPlacedThere_AtApproval(bool neighborCloses, int sequence)
+    {
+        var c = await SetUpAsync();
+        await using var _ = c.L;
+        var ana = await c.L.AddConsumerAsync("Ana", c.Route);
+        await c.L.AddConsumerAsync("Ben", c.Route);
+        var app = await c.L.Applications.ApplyAsync(Apply(c) with { AfterConsumerId = ana.Id }, default);
+        (app.AfterConsumerId, app.AfterConsumerName).Should().Be((ana.Id, "Ana"));
+        if (neighborCloses)
+        {
+            (await c.L.Db.Consumers.SingleAsync(x => x.Id == ana.Id)).ConsumerState = ConsumerStatus.Closed;
+            await c.L.Db.SaveChangesAsync();
+        }
+
+        await c.L.Applications.InspectAsync(app.Id, new InspectRequest(true, "Fine", null, null, null), default);
+        Become(c.L, Manager, "manager@example.com");
+        var approved = await c.L.Applications.ApproveAsync(app.Id, default);
+
+        (await c.L.Consumers.GetAsync(approved.ConsumerId!.Value, false, default)).Sequence.Should().Be(sequence);
+    }
+
+    [Fact]
+    public async Task TheInspection_SetsClearsOrKeepsTheNeighbor()
+    {
+        var c = await SetUpAsync();
+        await using var _ = c.L;
+        var (ana, ben) = (await c.L.AddConsumerAsync("Ana", c.Route), await c.L.AddConsumerAsync("Ben", c.Route));
+        await c.L.AddConsumerAsync("Cora", c.Route);
+        var elsewhere = await c.L.AddConsumerAsync("Eve", await c.L.AddRouteAsync(route: "Route B"));
+        async Task<ApplicationDto> Inspected(RoutePlace? place)
+        {
+            var app = await c.L.Applications.ApplyAsync(Apply(c) with { AfterConsumerId = ana.Id }, default);
+            await c.L.Applications.InspectAsync(app.Id, new InspectRequest(true, "Fine", null, null, null, place), default);
+            return await c.L.Applications.GetAsync(app.Id, default);
+        }
+
+        (await Inspected(null)).AfterConsumerName.Should().Be("Ana");
+        (await Inspected(new RoutePlace(null))).AfterConsumerId.Should().BeNull();
+        var wrong = () => Inspected(new RoutePlace(elsewhere.Id));
+        await wrong.Should().ThrowAsync<RuleException>().WithMessage("Choose the neighbor*");
+
+        var moved = await Inspected(new RoutePlace(ben.Id));
+        moved.AfterConsumerName.Should().Be("Ben");
+        Become(c.L, Manager, "manager@example.com");
+        var approved = await c.L.Applications.ApproveAsync(moved.Id, default);
+        (await c.L.Consumers.GetAsync(approved.ConsumerId!.Value, false, default)).Sequence.Should().Be(25);
+    }
+
+    [Fact]
+    public async Task AnApplicationAfterSomeoneOnAnotherRoute_IsRefused()
+    {
+        var c = await SetUpAsync();
+        await using var _ = c.L;
+        var elsewhere = await c.L.AddConsumerAsync("Eve", await c.L.AddRouteAsync(route: "Route B"));
+        var apply = () => c.L.Applications.ApplyAsync(Apply(c) with { AfterConsumerId = elsewhere.Id }, default);
+        await apply.Should().ThrowAsync<RuleException>().WithMessage("Choose the neighbor*");
     }
 
     [Fact]

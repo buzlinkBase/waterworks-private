@@ -40,7 +40,7 @@ export function EarlyPaymentSection() {
     <Card>
       <div className="mb-3 flex items-start justify-between gap-4">
         <Typography.Paragraph type="secondary" className="!mb-0 max-w-2xl">
-          Rewards a bill paid in full before its due date, or months ahead. The incentive comes off the consumer's next bill. If a bill fits several, it gets the one that gives the most.
+          Rewards a bill paid in full before its due date, or months ahead. The incentive is credited when the payment is received, so the consumer's next bill is lower. If a bill fits several, it gets the one that gives the most.
         </Typography.Paragraph>
         <PermissionGate permission={EDIT}><Button type="primary" icon={<PlusOutlined />} onClick={() => setEditing({ body: blank() })}>New incentive</Button></PermissionGate>
       </div>
@@ -92,7 +92,7 @@ function EarlyPaymentModal({ editing, onClose }: { editing: { id?: string; body:
             onChange={(e) => { const timing = e.target.value as EarlyPaymentTiming; set({ timing, lead: timing === "MonthsAhead" ? 1 : 5 }); }} />
         </Form.Item>
         <div className="grid gap-x-3 sm:grid-cols-2">
-          <Form.Item label={ahead ? "Months before the due date" : "Days before the due date"} extra={ahead ? undefined : "0: on the due date still counts."}>
+          <Form.Item label={ahead ? "Months before the due date" : "Days before the due date"} extra={ahead ? undefined : "0: on the due date still counts. A bill dated later than this can still be paid early on its bill date."}>
             <InputNumber className="w-full" min={ahead ? 1 : 0} max={ahead ? 24 : 60} precision={0} value={r.lead} onChange={(v) => set({ lead: v ?? (ahead ? 1 : 0) })} />
           </Form.Item>
           <Form.Item label="Who gets it" extra="Leave empty for every consumer.">

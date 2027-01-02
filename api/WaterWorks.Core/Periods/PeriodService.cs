@@ -11,7 +11,8 @@ public interface IPeriodService
 {
     Task<IReadOnlyList<PeriodListItem>> ListAsync(CancellationToken token);
     Task<PeriodDetail> GetAsync(Guid id, CancellationToken token);
-    Task<PeriodDetail> CreateAsync(int year, int month, CancellationToken token);
+    /// <param name="copySchedules">Also schedules every active zone from its previous schedule, as <see cref="CopyForwardAsync"/> does, in the same save.</param>
+    Task<PeriodDetail> CreateAsync(int year, int month, CancellationToken token, bool copySchedules = false);
     Task<ScheduleDto> SaveScheduleAsync(Guid periodId, ScheduleRequest request, CancellationToken token);
 
     /// <summary>Gives every active zone without a schedule the previous schedule of that zone, moved to this month.</summary>
@@ -43,7 +44,7 @@ public sealed class PeriodService(IUnitOfWorkService uow, TimeProvider clock, IC
         var schedules = await db.ReadingSchedules.AsNoTracking().Where(s => s.BillingPeriodId == id).ToDictionaryAsync(s => s.ZoneId, token);
         var zones = await db.Zones.AsNoTracking().Include(z => z.Barangay)
             .Where(z => z.IsActive || db.ReadingSchedules.Any(s => s.BillingPeriodId == id && s.ZoneId == z.Id))
-            .OrderBy(z => z.Barangay.Name).ThenBy(z => z.Name).ToListAsync(token);
+            .OrderBy(z => z.Barangay.Name).ThenBy(z => z.SortOrder).ThenBy(z => z.Name).ToListAsync(token);
 
         var rows = zones.Select(z => new ZoneScheduleRow(z.Id, z.Name, z.Barangay.Name, schedules.TryGetValue(z.Id, out var s) ? ToDto(s) : null)).ToList();
         var drafts = await db.Bills.AsNoTracking().CountAsync(b => b.BillingPeriodId == id && b.BillState == BillStatus.Draft, token);
@@ -52,7 +53,7 @@ public sealed class PeriodService(IUnitOfWorkService uow, TimeProvider clock, IC
             period.UnbilledCount, period.UnbilledReason, period.CarryUnbilled);
     }
 
-    public async Task<PeriodDetail> CreateAsync(int year, int month, CancellationToken token)
+    public async Task<PeriodDetail> CreateAsync(int year, int month, CancellationToken token, bool copySchedules = false)
     {
         if (month is < 1 or > 12) throw new RuleException("The month must be 1 to 12.");
         var thisYear = clock.GetUtcNow().Year;
@@ -62,6 +63,7 @@ public sealed class PeriodService(IUnitOfWorkService uow, TimeProvider clock, IC
 
         var period = new BillingPeriod { Year = year, Month = month };
         db.BillingPeriods.Add(period);
+        if (copySchedules) await AddCopiesAsync(period, token);
         await uow.CommitChangesAsync("", token);
         return await GetAsync(period.Id, token);
     }
@@ -89,33 +91,57 @@ public sealed class PeriodService(IUnitOfWorkService uow, TimeProvider clock, IC
     {
         var period = await db.BillingPeriods.FirstOrDefaultAsync(p => p.Id == periodId, token) ?? throw new NotFoundException("The billing period");
         if (period.IsLocked) throw new RuleException($"{period.Name} is locked. Unlock it to change its schedule.");
+        var result = await AddCopiesAsync(period, token);
+        await uow.CommitChangesAsync("", token);
+        return result;
+    }
+
+    /// <summary>Adds the copied schedules to the context; the caller saves.</summary>
+    private async Task<CopyForwardResult> AddCopiesAsync(BillingPeriod period, CancellationToken token)
+    {
         var here = period.Year * 12 + period.Month;
 
-        var scheduled = await db.ReadingSchedules.Where(s => s.BillingPeriodId == periodId).Select(s => s.ZoneId).ToListAsync(token);
-        var zones = await db.Zones.Include(z => z.Barangay).Where(z => z.IsActive && !scheduled.Contains(z.Id)).OrderBy(z => z.Barangay.Name).ThenBy(z => z.Name).ToListAsync(token);
+        var scheduled = await db.ReadingSchedules.Where(s => s.BillingPeriodId == period.Id).Select(s => s.ZoneId).ToListAsync(token);
+        var zones = await db.Zones.Include(z => z.Barangay).Where(z => z.IsActive && !scheduled.Contains(z.Id)).OrderBy(z => z.Barangay.Name).ThenBy(z => z.SortOrder).ThenBy(z => z.Name).ToListAsync(token);
 
         var created = 0;
         var need = new List<string>();
         foreach (var zone in zones)
         {
-            // The latest schedule this zone had in an earlier period.
-            var previous = await db.ReadingSchedules.AsNoTracking().Include(s => s.BillingPeriod)
+            // The latest schedule this zone had in an earlier period, and the one before it.
+            var earlier = await db.ReadingSchedules.AsNoTracking().Include(s => s.BillingPeriod)
                 .Where(s => s.ZoneId == zone.Id && s.BillingPeriod.Year * 12 + s.BillingPeriod.Month < here)
-                .OrderByDescending(s => s.BillingPeriod.Year * 12 + s.BillingPeriod.Month).FirstOrDefaultAsync(token);
-            if (previous is null) { need.Add($"{zone.Name} ({zone.Barangay.Name})"); continue; }
+                .OrderByDescending(s => s.BillingPeriod.Year * 12 + s.BillingPeriod.Month).Take(2).ToListAsync(token);
+            if (earlier.Count == 0) { need.Add($"{zone.Name} ({zone.Barangay.Name})"); continue; }
 
-            var shift = here - (previous.BillingPeriod.Year * 12 + previous.BillingPeriod.Month);
+            var dates = MoveTo(here, earlier[0], earlier.ElementAtOrDefault(1));
             db.ReadingSchedules.Add(new ReadingSchedule
             {
-                BillingPeriodId = periodId, ZoneId = zone.Id, ReaderName = previous.ReaderName,
-                ReadingFrom = previous.ReadingFrom.AddMonths(shift), ReadingTo = previous.ReadingTo.AddMonths(shift),
-                BillDate = previous.BillDate.AddMonths(shift), DueDate = previous.DueDate.AddMonths(shift),
-                PenaltyDate = previous.PenaltyDate.AddMonths(shift), DisconnectionDate = previous.DisconnectionDate.AddMonths(shift),
+                BillingPeriod = period, ZoneId = zone.Id, ReaderName = earlier[0].ReaderName,
+                ReadingFrom = dates[0], ReadingTo = dates[1], BillDate = dates[2], DueDate = dates[3], PenaltyDate = dates[4], DisconnectionDate = dates[5],
             });
             created++;
         }
-        await uow.CommitChangesAsync("", token);
         return new CopyForwardResult(created, need);
+    }
+
+    /// <summary>
+    /// The dates of <paramref name="previous"/> moved to month <paramref name="here"/>. A date that a short month cut
+    /// (the 31st became 28 February) goes back to its own day, which <paramref name="before"/> still shows.
+    /// </summary>
+    private static DateOnly[] MoveTo(int here, ReadingSchedule previous, ReadingSchedule? before)
+    {
+        static int MonthOf(ReadingSchedule s) => s.BillingPeriod.Year * 12 + s.BillingPeriod.Month;
+        static DateOnly[] DatesOf(ReadingSchedule s) => [s.ReadingFrom, s.ReadingTo, s.BillDate, s.DueDate, s.PenaltyDate, s.DisconnectionDate];
+
+        var last = DatesOf(previous);
+        var moved = last.Select(d => d.AddMonths(here - MonthOf(previous))).ToArray();
+        if (before is null) return moved;
+
+        var gap = MonthOf(previous) - MonthOf(before);
+        var restored = DatesOf(before).Select((d, i) => d.AddMonths(gap) == last[i] ? d.AddMonths(here - MonthOf(before)) : moved[i]).ToArray();
+        // Beside dates changed by hand, a restored day could pass the step after it. Then the plain move stands.
+        return restored.Zip(restored.Skip(1)).All(p => p.First <= p.Second) ? restored : moved;
     }
 
     public async Task<UnbilledResult> GetUnbilledAsync(Guid periodId, CancellationToken token)

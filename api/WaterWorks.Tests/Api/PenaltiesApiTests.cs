@@ -21,7 +21,8 @@ public class PenaltiesApiTests : IClassFixture<ApiFactory>
         var manager = _factory.ClientFor(tenant, "waterworks:Location Settings:View", "waterworks:Location Settings:Edit");
         var viewer = _factory.ClientFor(tenant, "waterworks:Location Settings:View");
 
-        (await (await manager.GetAsync("/api/v1/penalties")).Content.ReadFromJsonAsync<JsonElement>(ApiFactory.Json)).GetProperty("data").GetArrayLength().Should().Be(0);
+        var seeded = (await (await manager.GetAsync("/api/v1/penalties")).Content.ReadFromJsonAsync<JsonElement>(ApiFactory.Json)).GetProperty("data");
+        seeded.EnumerateArray().Select(p => (p.GetProperty("name").GetString(), p.GetProperty("value").GetDecimal())).Should().Equal(("Late payment charge", 5m));
 
         var body = new { name = "Late fee", isEnabled = true, method = "Percent", value = 10, graceDays = 5, recurrence = "Once", capPercent = (decimal?)null, labelTemplate = "{name} for {bill}" };
         (await viewer.PostAsJsonAsync("/api/v1/penalties", body)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
@@ -30,8 +31,8 @@ public class PenaltiesApiTests : IClassFixture<ApiFactory>
         var id = (await saved.Content.ReadFromJsonAsync<JsonElement>(ApiFactory.Json)).GetProperty("data").GetProperty("id").GetGuid();
 
         var list = (await (await viewer.GetAsync("/api/v1/penalties")).Content.ReadFromJsonAsync<JsonElement>(ApiFactory.Json)).GetProperty("data");
-        list.GetArrayLength().Should().Be(1);
-        list[0].GetProperty("graceDays").GetInt32().Should().Be(5);
+        list.GetArrayLength().Should().Be(2);
+        list.EnumerateArray().Single(p => p.GetProperty("id").GetGuid() == id).GetProperty("graceDays").GetInt32().Should().Be(5);
 
         (await manager.PutAsJsonAsync($"/api/v1/penalties/{id}", body with { value = 500 })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
         (await manager.PutAsJsonAsync($"/api/v1/penalties/{id}", body with { labelTemplate = "{nope}" })).StatusCode.Should().Be(HttpStatusCode.BadRequest);

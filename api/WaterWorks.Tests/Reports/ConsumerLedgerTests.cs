@@ -1,6 +1,7 @@
 using WaterWorks.Core.Cashiering;
 using WaterWorks.Core.Common;
 using WaterWorks.Core.Reports;
+using WaterWorks.Domain.Entities;
 using WaterWorks.Tests.Cashiering;
 
 namespace WaterWorks.Tests.Reports;
@@ -74,6 +75,33 @@ public class ConsumerLedgerTests
         settled.Rows.Single()[columns.IndexOf("Amount paid")].Should().Be(378m);
         settled.Rows.Single()[columns.IndexOf("OR no.")].Should().Be($"{first.ReceiptNumber}, {second.ReceiptNumber}");
         settled.Totals![columns.IndexOf("Amount paid")].Should().Be(378m);
+    }
+
+    [Fact]
+    public async Task TheLedger_SeparatesMaintenanceVatAndDiscounts_AndTheTotalsLineUp()
+    {
+        var c = await CashieringTests.SetUpAsync();
+        await using var _ = c.L;
+        var bill = c.L.Db.Bills.Single(b => b.ConsumerId == c.Ana.Id);
+        void Line(BillLineKind kind, string description, decimal amount) =>
+            c.L.Db.BillLines.Add(new BillLine { Id = Guid.NewGuid(), BillId = bill.Id, Kind = kind, Description = description, Quantity = 1, Rate = amount, Amount = amount });
+        Line(BillLineKind.Surcharge, "Meter Maintenance Fee", 25m);
+        Line(BillLineKind.Surcharge, "E-VAT (12%)", 45.36m);
+        Line(BillLineKind.Surcharge, "Garbage fee", 10m);
+        Line(BillLineKind.EarlyPayment, "Early payment incentive", -5m);
+        Line(BillLineKind.Discount, "Senior citizen", -3m);
+        await c.L.Db.SaveChangesAsync();
+
+        var report = await Service(c).RunAsync("consumer-ledger", new ReportQuery(ConsumerId: c.Ana.Id), default);
+
+        var columns = report.Columns.ToList();
+        report.Rows.Single().Should().HaveCount(columns.Count);
+        report.Totals.Should().HaveCount(columns.Count);
+        foreach (var (name, amount) in new[] { ("Maintenance fee", 25m), ("E-VAT", 45.36m), ("Other surcharges", 10m), ("Early payment discount", 5m), ("Other discounts", 3m), ("Current charges", 378m), ("Balance left", 378m) })
+        {
+            report.Rows.Single()[columns.IndexOf(name)].Should().Be(amount, name);
+            report.Totals![columns.IndexOf(name)].Should().Be(amount, name);
+        }
     }
 
     [Fact]

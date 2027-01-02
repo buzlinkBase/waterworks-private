@@ -19,6 +19,9 @@ public interface ICashieringService
     Task<IReadOnlyList<SessionDto>> ListSessionsAsync(bool allCashiers, DateOnly? from, DateOnly? to, CancellationToken token);
 
     Task<IReadOnlyList<ConsumerHit>> LookupAsync(string? search, CancellationToken token);
+
+    /// <summary>Every consumer of the location by account number, a page at a time. <paramref name="search"/> narrows them.</summary>
+    Task<PagedResult<ConsumerHit>> BrowseAsync(string? search, int page, CancellationToken token);
     Task<DueDto> GetDueAsync(Guid consumerId, CancellationToken token);
 
     /// <summary><paramref name="canBackdate"/>: the caller holds the permission to date a payment before today.</summary>
@@ -35,6 +38,7 @@ public sealed class CashieringService(
     private readonly WaterWorksContext db = uow.Context;
 
     private const decimal MaxAmount = 100_000_000m;
+    private const int HitsPerPage = 10;
     private DateOnly Today => LocalClock.Today(clock);
 
     public async Task<IReadOnlyList<ChannelDto>> GetChannelsAsync(CancellationToken token) =>
@@ -124,9 +128,27 @@ public sealed class CashieringService(
     {
         var text = Text.Clean(search);
         if (text is null || text.Length < 2) return [];
-        var consumers = await db.Consumers.AsNoTracking()
-            .Where(c => c.Name.Contains(text) || c.AccountNo.Contains(text) || db.MeterAssignments.Any(a => a.ConsumerId == c.Id && a.ToDate == null && a.Meter.MeterNo.Contains(text)))
-            .OrderBy(c => c.AccountNo).Take(10).ToListAsync(token);
+        return await ToHitsAsync(await Matching(text).OrderBy(c => c.AccountNo).Take(HitsPerPage).ToListAsync(token), token);
+    }
+
+    public async Task<PagedResult<ConsumerHit>> BrowseAsync(string? search, int page, CancellationToken token)
+    {
+        page = Math.Clamp(page, 1, 1_000_000);
+        var matching = Matching(Text.Clean(search));
+        var total = await matching.CountAsync(token);
+        var consumers = await matching.OrderBy(c => c.AccountNo).Skip((page - 1) * HitsPerPage).Take(HitsPerPage).ToListAsync(token);
+        return new PagedResult<ConsumerHit>(await ToHitsAsync(consumers, token), total, page, HitsPerPage);
+    }
+
+    private IQueryable<Consumer> Matching(string? text)
+    {
+        var consumers = db.Consumers.AsNoTracking();
+        return text is null ? consumers : consumers
+            .Where(c => c.Name.Contains(text) || c.AccountNo.Contains(text) || db.MeterAssignments.Any(a => a.ConsumerId == c.Id && a.ToDate == null && a.Meter.MeterNo.Contains(text)));
+    }
+
+    private async Task<IReadOnlyList<ConsumerHit>> ToHitsAsync(List<Consumer> consumers, CancellationToken token)
+    {
         var ids = consumers.Select(c => c.Id).ToList();
         var meters = (await db.MeterAssignments.AsNoTracking().Where(a => ids.Contains(a.ConsumerId) && a.ToDate == null).Select(a => new { a.ConsumerId, a.Meter.MeterNo }).ToListAsync(token))
             .GroupBy(m => m.ConsumerId).ToDictionary(g => g.Key, g => g.First().MeterNo);
@@ -140,10 +162,20 @@ public sealed class CashieringService(
         var consumer = await db.Consumers.AsNoTracking().FirstOrDefaultAsync(c => c.Id == consumerId, token) ?? throw new NotFoundException("The consumer");
         var due = await receivables.GetDueAsync(consumerId, token);
         var references = due.OpenItems.Where(i => i.Reference is not null).Select(i => i.Reference!).Distinct().ToList();
-        var bills = (await db.Bills.AsNoTracking().Where(b => b.ConsumerId == consumerId && b.BillNumber != null && references.Contains(b.BillNumber))
-            .Select(b => new { b.Id, b.BillNumber }).ToListAsync(token)).ToLookup(b => b.BillNumber!, b => (Guid?)b.Id);
+        var bills = (await db.Bills.AsNoTracking().Include(b => b.Lines).Where(b => b.ConsumerId == consumerId && b.BillNumber != null && references.Contains(b.BillNumber))
+            .ToListAsync(token)).ToLookup(b => b.BillNumber!);
+        var ids = due.OpenItems.Select(i => i.LedgerEntryId).ToList();
+        var penalties = (await db.LedgerEntries.AsNoTracking().Where(l => ids.Contains(l.Id) && l.Kind == LedgerEntryKind.Penalty).Select(l => l.Id).ToListAsync(token)).ToHashSet();
+        var remarks = await BillRemarksBook.LoadAsync(db, [consumerId], token);
         return new DueDto(consumer.Id, consumer.AccountNo, consumer.Name, consumer.Address, consumer.ConsumerState.ToString(), due.Balance, due.AdvanceCredit,
-            due.OpenItems.Select(i => new OpenItemDto(i.LedgerEntryId, i.Date, i.Description, i.Reference, i.Charged, i.Open, i.Reference is null ? null : bills[i.Reference].FirstOrDefault())).ToList());
+            due.OpenItems.Select(i =>
+            {
+                var bill = i.Reference is null ? null : bills[i.Reference].FirstOrDefault();
+                var early = bill is null ? BillRemarks.None : remarks.For(bill);
+                var inTime = early.EarlyUntil >= Today;
+                return new OpenItemDto(i.LedgerEntryId, i.Date, i.Description, i.Reference, i.Charged, i.Open, bill?.Id, penalties.Contains(i.LedgerEntryId),
+                    inTime ? early.EarlyDiscount : 0m, inTime ? early.EarlyUntil : null);
+            }).ToList());
     }
 
     public async Task<PaymentDto> ReceiveAsync(ReceivePaymentRequest request, CancellationToken token, bool canBackdate = true)
@@ -155,7 +187,7 @@ public sealed class CashieringService(
         {
             if (earlier.ConsumerId != request.ConsumerId || earlier.Amount != request.Amount)
                 throw new RuleException("This key was used for a different payment. Reload the page and try again.");
-            return ToDto(earlier, balanceAfter: (await receivables.GetDueAsync(earlier.ConsumerId, token)).Balance, repeated: true);
+            return await GetPaymentAsync(earlier.Id, token) with { Repeated = true };
         }
 
         var session = await OpenSessionOfCallerAsync(token) ?? throw new RuleException("Open your cash session before receiving payments.");
@@ -180,6 +212,8 @@ public sealed class CashieringService(
             PayorName = Text.Optional(request.PayorName, "The payor", 200), IdempotencyKey = key, ReceivedBy = session.CashierName, ReceivedByUserId = session.CashierUserId,
         }, due.OpenItems, $"Payment · OR {receipt}");
         db.AddRange(posted.Rows);
+        // Saved with the payment: a bill it settles early earns its discount now.
+        db.LedgerEntries.AddRange(await EarlyPaymentCredits.EarnedByAsync(db, [posted.Entry], token));
 
         try { await uow.CommitChangesAsync("", token); }
         catch (DbUpdateConcurrencyException) { throw new RuleException(NumberSeriesService.ConcurrencyMessage); }
@@ -226,11 +260,13 @@ public sealed class CashieringService(
         var session = uploaded ? null : await OpenSessionOfCallerAsync(token) ?? throw new RuleException("Open your cash session first: a refund comes out of your drawer.");
 
         // The opposite entry, linked to the original: together they drop out of what is owed and what was paid.
-        db.LedgerEntries.Add(new LedgerEntry
+        var reversal = new LedgerEntry
         {
-            ConsumerId = payment.ConsumerId, EntryDate = Today, Kind = LedgerEntryKind.Reversal, Debit = payment.Amount,
+            Id = Guid.CreateVersion7(), ConsumerId = payment.ConsumerId, EntryDate = Today, Kind = LedgerEntryKind.Reversal, Debit = payment.Amount,
             Description = $"Reversal of {number}: {reason}", Reference = payment.ReceiptNumber, ReversesEntryId = payment.LedgerEntryId,
-        });
+        };
+        db.LedgerEntries.Add(reversal);
+        db.LedgerEntries.AddRange(await EarlyPaymentCredits.LostByAsync(db, reversal, token));
         payment.PaymentState = PaymentStatus.Reversed;
         payment.ReversedAt = clock.GetUtcNow().UtcDateTime;
         payment.ReversedBy = user.UserId;
@@ -248,7 +284,21 @@ public sealed class CashieringService(
     {
         var payment = await db.Payments.AsNoTracking().Include(p => p.Allocations).Include(p => p.Consumer).Include(p => p.Channel)
             .FirstOrDefaultAsync(p => p.Id == paymentId, token) ?? throw new NotFoundException("The payment");
-        return ToDto(payment, (await receivables.GetDueAsync(payment.ConsumerId, token)).Balance, repeated: false);
+        return ToDto(payment, (await receivables.GetDueAsync(payment.ConsumerId, token)).Balance, repeated: false) with { EarlyPaymentCredit = await EarnedAsync(payment, token) };
+    }
+
+    /// <summary>The early payment discount of the bills this payment was the last to pay.</summary>
+    private async Task<decimal> EarnedAsync(Payment payment, CancellationToken token)
+    {
+        if (payment.PaymentState != PaymentStatus.Posted) return 0m;
+        var paid = payment.Allocations.Select(a => a.LedgerEntryId).ToList();
+        var bills = await db.LedgerEntries.AsNoTracking()
+            .Where(l => paid.Contains(l.Id) && l.Kind == LedgerEntryKind.Bill && l.Reference != null
+                && !db.PaymentAllocations.Any(a => a.LedgerEntryId == l.Id && a.PaymentId != payment.Id && a.Payment.PaymentState == PaymentStatus.Posted && a.Payment.CreatedAt > payment.CreatedAt))
+            .Select(l => l.Reference!).ToListAsync(token);
+        return await db.LedgerEntries.AsNoTracking()
+            .Where(l => l.ConsumerId == payment.ConsumerId && l.Kind == LedgerEntryKind.EarlyPayment && l.Reference != null && bills.Contains(l.Reference) && !db.LedgerEntries.Any(r => r.ReversesEntryId == l.Id))
+            .SumAsync(l => l.Credit, token);
     }
 
     public async Task<PagedResult<PaymentDto>> SearchPaymentsAsync(PaymentQuery query, bool allCashiers, CancellationToken token)

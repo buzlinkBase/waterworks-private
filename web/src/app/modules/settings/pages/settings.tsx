@@ -7,6 +7,7 @@ import { AgingSettings } from "../components/aging-settings";
 import { ApprovalSettings } from "../components/approval-settings";
 import { BillLayoutSettings } from "../components/bill-layout-settings";
 import { CatchUpSettings } from "../components/catch-up-settings";
+import { DevelopmentSettings } from "../components/development-settings";
 import { DisconnectionSettings } from "../components/disconnection-settings";
 import { DisputeSettings } from "../components/dispute-settings";
 import { TransferSettings } from "../components/transfer-settings";
@@ -17,8 +18,10 @@ const GROUPS: SectionNavGroup[] = [
   { title: "Follow-up", items: [{ key: "aging", label: "Aging" }, { key: "disconnection", label: "Disconnection" }] },
   { title: "Service", items: [{ key: "transfers", label: "Transfers" }] },
   { title: "Approvals", items: [{ key: "approvals", label: "Approvals" }] },
+  // Only on a developer's own copy (vite dev server), never in a build.
+  ...(import.meta.env.DEV ? [{ title: "Development", items: [{ key: "development", label: "Purge and reseed" }] }] : []),
 ];
-const PANES: Record<SettingsSection, ReactNode> = {
+const PANES: Partial<Record<SettingsSection, ReactNode>> = {
   "bill-layout": <BillLayoutSettings />,
   unbilled: <CatchUpSettings />,
   disputes: <DisputeSettings />,
@@ -26,6 +29,7 @@ const PANES: Record<SettingsSection, ReactNode> = {
   disconnection: <DisconnectionSettings />,
   transfers: <TransferSettings />,
   approvals: <ApprovalSettings />,
+  ...(import.meta.env.DEV ? { development: <DevelopmentSettings /> } : {}),
 };
 
 /** The location's rules, a section each, laid out like Company Settings. Each section has its own address. */

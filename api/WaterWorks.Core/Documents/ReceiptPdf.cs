@@ -92,6 +92,9 @@ public static class ReceiptPdf
                 });
             }
 
+            if (payment.EarlyPaymentCredit > 0)
+                column.Item().Text($"Early payment discount of {Money(payment.EarlyPaymentCredit)} credited to your next bill.").Bold();
+
             if (payment.Status == nameof(PaymentStatus.Reversed))
                 column.Item().Text($"Cancelled: {payment.ReversalReason}").FontColor(Colors.Red.Darken2).Bold();
 

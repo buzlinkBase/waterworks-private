@@ -21,6 +21,7 @@ import { useClosure, useConsumer, useConsumerActivity } from "../hooks/use-consu
 import type { LedgerLine, MeterHistoryItem } from "../models/consumer.model";
 import { CloseAccountModal } from "../components/close-account-modal";
 import { AssignMeterModal } from "../components/assign-meter-modal";
+import { CorrectInstallationModal } from "../components/correct-installation-modal";
 import { OpeningBalanceModal } from "../components/opening-balance-modal";
 import { RemoveMeterModal } from "../components/remove-meter-modal";
 
@@ -31,6 +32,7 @@ export default function ConsumerDetail() {
   const { data: consumer, isLoading, isError } = useConsumer(id);
   const [assigning, setAssigning] = useState(false);
   const [removing, setRemoving] = useState<MeterHistoryItem | null>(null);
+  const [correcting, setCorrecting] = useState<MeterHistoryItem | null>(null);
   const [balancing, setBalancing] = useState(false);
   const [closing, setClosing] = useState(false);
   const canOpenTransfers = useHasPermission("waterworks:Service Application:View");
@@ -136,9 +138,10 @@ export default function ConsumerDetail() {
                 { title: "Final reading", dataIndex: "finalReading", align: "right", render: (v: number | null, row) => (row.unreadableReason ? <>{formatReading(v)}<br /><span className="text-gray-500">Not read: {row.unreadableReason}</span></> : formatReading(v)) },
                 { title: "Last charge", dataIndex: "lastCharge", align: "right", render: (v: number | null) => (v ? formatMoney(v, currency) : "—") },
                 {
-                  title: "", key: "remove", width: 56,
+                  title: "", key: "actions", width: 96,
                   render: (_, row) => row.toDate === null && (
                     <PermissionGate permission="waterworks:Meter:Edit">
+                      <IconAction title="Correct installation" icon={<EditOutlined />} write onClick={() => setCorrecting(row)} />
                       <IconAction title="Take off" icon={<DisconnectOutlined />} write onClick={() => setRemoving(row)} />
                     </PermissionGate>
                   ),
@@ -171,7 +174,7 @@ export default function ConsumerDetail() {
                 locale={{ emptyText: "Nothing in the ledger yet. Bills and payments will appear here." }}
                 columns={[
                   { title: "Date", dataIndex: "entryDate", width: 130, render: formatDate },
-                  { title: "Type", dataIndex: "kind", width: 110 },
+                  { title: "Type", dataIndex: "kind", width: 110, render: (v: string) => (v === "EarlyPayment" ? "Early payment" : v) },
                   { title: "Description", dataIndex: "description" },
                   { title: "Debit", dataIndex: "debit", align: "right", width: 140, render: money },
                   { title: "Credit", dataIndex: "credit", align: "right", width: 140, render: money },
@@ -241,6 +244,7 @@ export default function ConsumerDetail() {
 
       <CloseAccountModal open={closing} consumerId={consumer.id} onClose={() => setClosing(false)} />
       <AssignMeterModal open={assigning} consumerId={consumer.id} onClose={() => setAssigning(false)} />
+      <CorrectInstallationModal meter={correcting} onClose={() => setCorrecting(null)} />
       <RemoveMeterModal open={removing !== null} assignmentId={removing?.assignmentId ?? null} meterNo={removing?.meterNo ?? ""} onClose={() => setRemoving(null)} />
       <OpeningBalanceModal open={balancing} consumerId={consumer.id} onClose={() => setBalancing(false)} />
     </>

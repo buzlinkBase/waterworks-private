@@ -81,7 +81,7 @@ export const START_ARTICLES: HelpArticle[] = [
       },
       {
         heading: "A bill says it is out of date when I post it",
-        body: ["A reading or rate changed after the bills were made, or a payment that earned an early payment incentive was reversed. Generate the bills again, check the proof list, then post."],
+        body: ["A reading or rate changed after the bills were made, or a payment that earned an early payment incentive on them was reversed. Generate the bills again, check the proof list, then post."],
       },
       {
         heading: "Where did the old Penalties and Surcharges pages go?",

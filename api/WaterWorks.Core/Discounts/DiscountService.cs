@@ -69,7 +69,7 @@ public sealed class DiscountService(IUnitOfWorkService uow, ICurrentUser user, T
         type.AppliesTo = request.AppliesTo; type.SortOrder = request.SortOrder; type.CanStack = request.CanStack; type.MaxAmountPerBill = request.MaxAmountPerBill;
         type.LabelTemplate = label; type.EffectiveFrom = request.EffectiveFrom; type.EffectiveTo = request.EffectiveTo;
         type.LegalBasis = Text.Optional(request.LegalBasis, "The legal basis", 200); type.RequiresIdNumber = request.RequiresIdNumber;
-        type.ConsumptionRule = request.ConsumptionRule;
+        type.ConsumptionRule = request.ConsumptionRule; type.ExemptsVat = request.ExemptsVat;
     }
 
     public async Task<DiscountTypeDto> SaveTypeAsync(Guid? id, DiscountTypeRequest request, CancellationToken token)
@@ -83,7 +83,7 @@ public sealed class DiscountService(IUnitOfWorkService uow, ICurrentUser user, T
         var waived = (request.WaivedSurchargeIds ?? []).Distinct().ToList();
         if (waived.Count > 0 && await db.Surcharges.CountAsync(s => waived.Contains(s.Id), token) != waived.Count) throw new RuleException("One of the surcharges this discount waives doesn't exist any more.");
 
-        if (await db.Surcharges.FirstOrDefaultAsync(s => s.IsVat && waived.Contains(s.Id), token) is { } vat) throw new RuleException($"A discount can't waive {vat.Name}. To exempt someone, mark that consumer VAT exempt.");
+        if (await db.Surcharges.FirstOrDefaultAsync(s => s.IsVat && waived.Contains(s.Id), token) is { } vat) throw new RuleException($"A discount can't waive {vat.Name}. Turn on No E-VAT on the discount instead.");
 
         if (await db.DiscountTypes.AnyAsync(t => t.Code == code && t.Id != type.Id, token)) throw new RuleException($"There is already a discount with the code {code}.");
 
@@ -107,7 +107,7 @@ public sealed class DiscountService(IUnitOfWorkService uow, ICurrentUser user, T
             Code = code, Name = Limits.CopyName(source.Name, existing.Select(t => t.Name).ToHashSet()), Method = source.Method, Value = source.Value,
             MaxConsumption = source.MaxConsumption, RequiredDocuments = source.RequiredDocuments, ValidityMonths = source.ValidityMonths, AppliesTo = source.AppliesTo, LegalBasis = source.LegalBasis, RequiresIdNumber = source.RequiresIdNumber,
             SortOrder = source.SortOrder, CanStack = source.CanStack, MaxAmountPerBill = source.MaxAmountPerBill, LabelTemplate = source.LabelTemplate,
-            EffectiveFrom = source.EffectiveFrom, EffectiveTo = source.EffectiveTo, IsActive = false, ConsumptionRule = source.ConsumptionRule,
+            EffectiveFrom = source.EffectiveFrom, EffectiveTo = source.EffectiveTo, IsActive = false, ConsumptionRule = source.ConsumptionRule, ExemptsVat = source.ExemptsVat,
         };
         // The copy and what it waives go together: a copy without its waivers would discount differently.
         await uow.InTransactionAsync(async () =>
@@ -175,7 +175,7 @@ public sealed class DiscountService(IUnitOfWorkService uow, ICurrentUser user, T
         {
             ConsumerId = consumer.Id, DiscountTypeId = type.Id, EnrollmentState = EnrollmentStatus.Pending, RequestedByUserId = user.UserId, RequestedBy = user.Name ?? "Unknown",
             DocumentsReceived = Join(CleanDocuments(request.DocumentsReceived)), Notes = Text.Optional(request.Notes, "The note", 500),
-            IdNumber = idNumber, BeneficiaryName = Text.Optional(request.BeneficiaryName, "The beneficiary", 200),
+            IdNumber = idNumber, BeneficiaryName = Text.Optional(request.BeneficiaryName, "The beneficiary", 200), VatExempt = request.VatExempt,
         };
         db.DiscountEnrollments.Add(enrollment);
         enrollment.CreatedAt = clock.GetUtcNow().UtcDateTime;
@@ -204,6 +204,7 @@ public sealed class DiscountService(IUnitOfWorkService uow, ICurrentUser user, T
         await EnsureIdNotUsedAsync(e.DiscountTypeId, idNumber, e.Id, token);
         e.IdNumber = idNumber;
         e.BeneficiaryName = Text.Optional(request.BeneficiaryName, "The beneficiary", 200);
+        e.VatExempt = request.VatExempt;
         await uow.CommitChangesAsync("", token);
         return ToDto(e);
     }
@@ -334,7 +335,7 @@ public sealed class DiscountService(IUnitOfWorkService uow, ICurrentUser user, T
     private static DiscountTypeDto ToDto(DiscountType t) =>
         new(t.Id, t.Code, t.Name, t.Method.ToString(), t.Value, t.MaxConsumption, Lines(t.RequiredDocuments), t.ValidityMonths, t.IsActive,
             t.AppliesTo.ToString(), t.SortOrder, t.CanStack, t.MaxAmountPerBill, t.LabelTemplate, t.EffectiveFrom, t.EffectiveTo, t.LegalBasis, t.RequiresIdNumber,
-            t.ConsumptionRule.ToString(), t.Waivers.Select(w => w.SurchargeId).ToList());
+            t.ConsumptionRule.ToString(), t.Waivers.Select(w => w.SurchargeId).ToList(), t.ExemptsVat);
 
     private EnrollmentDto ToDto(DiscountEnrollment e)
     {
@@ -346,6 +347,7 @@ public sealed class DiscountService(IUnitOfWorkService uow, ICurrentUser user, T
         return new EnrollmentDto(
             e.Id, e.ConsumerId, e.Consumer.AccountNo, e.Consumer.Name, e.DiscountTypeId, e.DiscountType.Name, status,
             Lines(e.DiscountType.RequiredDocuments), Lines(e.DocumentsReceived), Missing(e), e.ValidFrom, e.ValidTo, daysLeft, endsSoon,
-            e.Notes, e.RequestedBy, e.DecidedAt, e.DecidedBy, e.DecisionReason, Approval: null, IdNumber: e.IdNumber, BeneficiaryName: e.BeneficiaryName);
+            e.Notes, e.RequestedBy, e.DecidedAt, e.DecidedBy, e.DecisionReason, Approval: null, IdNumber: e.IdNumber, BeneficiaryName: e.BeneficiaryName,
+            VatExempt: e.VatExempt, NoVat: e.VatExempt ?? e.DiscountType.ExemptsVat);
     }
 }

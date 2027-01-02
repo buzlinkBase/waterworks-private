@@ -52,7 +52,9 @@ public class BillingApiTests : IClassFixture<ApiFactory>
         await Ok(m.PostAsJsonAsync($"/api/v1/consumers/{consumer.GetProperty("id").GetGuid()}/meter", new { meterId = meter.GetProperty("id"), fromDate = "2026-01-01", initialReading = 100 }));
 
         // A rate set: enums by name, dates as text, tiers in a list.
-        var rateSet = await Ok(m.PostAsJsonAsync("/api/v1/rates", new
+        // Over the rates the location started with.
+        var startingRates = (await Ok(m.GetAsync("/api/v1/rates")))[0].GetProperty("id").GetGuid();
+        var rateSet = await Ok(m.PutAsJsonAsync($"/api/v1/rates/{startingRates}", new
         {
             name = "2026 tariff", method = "WholeUsageBracket", scope = "Location", effectiveFrom = "2026-01-01", isActive = true,
             tiers = new object[]

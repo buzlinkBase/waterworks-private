@@ -8,13 +8,29 @@ namespace WaterWorks.Domain.Setup;
 /// </summary>
 public static class SeedDefaults
 {
-    public const int Version = 4;
+    public const int Version = 7;
 
     public static readonly IReadOnlyList<(string Code, string Name)> Classifications =
     [
         ("RES", "Residential"),
         ("COM", "Commercial"),
+        ("IND", "Industrial"),
         ("GOV", "Government"),
+    ];
+
+    public const string RateSetName = "Starting water rates";
+
+    /// <summary>
+    /// A price list per classification, for the whole usage at the rate of the tier it falls in: a minimum charge up to
+    /// 10 m³, then a price per m³. An example to replace with the location's approved tariff. Residential is the tariff of
+    /// the earlier system; government pays the same, commercial and industrial twice as much.
+    /// </summary>
+    public static readonly IReadOnlyList<(string Classification, decimal? UpTo, decimal Rate, decimal FixedAmount)> RateTiers =
+    [
+        ("RES", 10m, 0m, 100m), ("RES", 20m, 16.67m, 0m), ("RES", 30m, 21.09m, 0m), ("RES", null, 45m, 0m),
+        ("COM", 10m, 0m, 200m), ("COM", 20m, 33.34m, 0m), ("COM", 30m, 42.18m, 0m), ("COM", null, 90m, 0m),
+        ("IND", 10m, 0m, 200m), ("IND", 20m, 33.34m, 0m), ("IND", 30m, 42.18m, 0m), ("IND", null, 90m, 0m),
+        ("GOV", 10m, 0m, 100m), ("GOV", 20m, 16.67m, 0m), ("GOV", 30m, 21.09m, 0m), ("GOV", null, 45m, 0m),
     ];
 
     /// <summary>What new connections are usually charged for. The location gives each its amount in the fee schedule.</summary>
@@ -53,6 +69,17 @@ public static class SeedDefaults
     /// <summary>The VAT every bill carries: a percentage of the water charge after discounts. The location may change the rate or turn it off.</summary>
     public const string VatName = "E-VAT";
     public const decimal VatPercent = 12m;
+
+    /// <summary>The charge for paying late: a percentage of what is unpaid of the overdue bill, once, on the next bill.</summary>
+    public const string LateChargeName = "Late payment charge";
+    public const decimal LateChargePercent = 5m;
+
+    /// <summary>The discount for paying early: a percentage of the water charge after discounts, taken off the next bill.</summary>
+    public const string EarlyDiscountName = "Early payment discount";
+    public const decimal EarlyDiscountPercent = 5m;
+
+    /// <summary>How many days before the due date the bill must be paid in full to earn the early payment discount.</summary>
+    public const int EarlyDiscountDays = 5;
 
     /// <summary>Key, value, what it does.</summary>
     public static readonly IReadOnlyList<(string Key, string Value, string Description)> Settings =

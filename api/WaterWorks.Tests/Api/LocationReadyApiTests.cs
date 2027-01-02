@@ -46,7 +46,7 @@ public class LocationReadyApiTests(ApiFactory factory) : IClassFixture<ApiFactor
         await InAsync(tenant, async db =>
         {
             (await db.LocationProfiles.SingleAsync()).SetupState.Should().Be(LocationSetupState.Completed);
-            (await db.Classifications.Select(c => c.Code).ToListAsync()).Should().BeEquivalentTo("R", "COM", "GOV");
+            (await db.Classifications.Select(c => c.Code).ToListAsync()).Should().BeEquivalentTo("R", "COM", "IND", "GOV");
             (await db.FeeTypes.CountAsync()).Should().Be(SeedDefaults.FeeTypes.Count);
             (await db.PaymentChannels.CountAsync()).Should().Be(SeedDefaults.PaymentChannels.Count);
             (await db.NumberSeries.CountAsync()).Should().Be(SeedDefaults.NumberSeries.Count);

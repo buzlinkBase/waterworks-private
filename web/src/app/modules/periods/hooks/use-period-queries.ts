@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { periodApi } from "../services/period.api";
-import type { LockRequest, ScheduleRequest } from "../models/period.model";
+import type { CreatePeriodRequest, LockRequest, ScheduleRequest } from "../models/period.model";
 
 export const PERIOD_QUERY_KEY = ["waterworks", "periods"] as const;
 
@@ -12,7 +12,7 @@ function usePeriodMutation<TVars, TResult>(run: (vars: TVars) => Promise<TResult
   return useMutation({ mutationFn: run, onSuccess: () => queryClient.invalidateQueries({ queryKey: PERIOD_QUERY_KEY }) });
 }
 
-export const useCreatePeriod = () => usePeriodMutation(({ year, month }: { year: number; month: number }) => periodApi.create(year, month));
+export const useCreatePeriod = () => usePeriodMutation((body: CreatePeriodRequest) => periodApi.create(body));
 export const useSaveSchedule = (periodId: string) => usePeriodMutation((body: ScheduleRequest) => periodApi.saveSchedule(periodId, body));
 export const useCopyForward = (periodId: string) => usePeriodMutation(() => periodApi.copyForward(periodId));
 export const useLockPeriod = (periodId: string) => usePeriodMutation((body: LockRequest) => periodApi.lock(periodId, body));

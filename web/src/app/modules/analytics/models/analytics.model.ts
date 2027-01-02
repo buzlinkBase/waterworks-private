@@ -1,5 +1,5 @@
 /** The Analytics pages, as the API names them (`analytics/{area}`). */
-export type AnalyticsArea = "billing" | "collections" | "receivables" | "water" | "service" | "corrections" | "approvals";
+export type AnalyticsArea = "billing" | "collections" | "receivables" | "water" | "service" | "corrections" | "approvals" | "classifications";
 export type AnalyticsUnit = "Count" | "Percent" | "Days" | "Currency" | "Volume";
 
 /** Dates are inclusive, YYYY-MM-DD. */
@@ -43,8 +43,8 @@ export interface AnalyticsRecords { records: AnalyticsRecord[]; total: number; t
 
 export interface ConsumerCounts { active: number; disconnected: number; closed: number; applicants: number }
 export interface DashboardZone { name: string; metered: number; read: number }
-export interface DashboardPeriod { name: string; metered: number; read: number; readPercent: number; draftBills: number; postedBills: number; zones: DashboardZone[] }
-export interface RecentPayment { receiptNumber: string; consumer: string; channel: string; date: string; amount: number }
+export interface DashboardPeriod { id: string; name: string; metered: number; read: number; readPercent: number; draftBills: number; postedBills: number; zones: DashboardZone[] }
+export interface RecentPayment { id: string; receiptNumber: string; consumerId: string; consumer: string; channel: string; date: string; amount: number }
 
 export interface Dashboard {
   consumers: ConsumerCounts;
@@ -53,4 +53,6 @@ export interface Dashboard {
   outstanding: number; overdue: number;
   pendingApprovals: number; openDisputes: number; pendingMemos: number;
   recentPayments: RecentPayment[];
+  /** The location's date, which the browser's may differ from. */
+  today: string;
 }

@@ -63,6 +63,20 @@ public class BillRunTests
         return outcome.ReadingId!.Value;
     }
 
+    [Fact]
+    public async Task APostedBill_KeepsTheStartingReadingItCountedFrom()
+    {
+        var s = await SetUpAsync();
+        await using var _ = s.L;
+        var run = await s.L.BillRuns.GenerateAsync(s.Whole, default);
+        await s.L.BillRuns.PostAsync(run.Id, default);
+        var assignment = await s.L.Db.MeterAssignments.AsNoTracking().FirstAsync(a => a.ConsumerId == s.Ana.Id);
+
+        var correct = () => s.L.Meters.CorrectInstallationAsync(assignment.Id, new CorrectInstallationRequest(Install, 90m), default);
+
+        await correct.Should().ThrowAsync<RuleException>().WithMessage("*posted bill*");
+    }
+
     // ── Generate ───────────────────────────────────────────────────────────────────────────────────
 
     [Fact]

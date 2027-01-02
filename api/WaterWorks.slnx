@@ -1,4 +1,11 @@
 <Solution>
+  <Folder Name="/Shared/">
+    <Project Path="tenantstore/Services/Shared/Onepunch.AuditEngine/Onepunch.AuditEngine.csproj" />
+    <Project Path="tenantstore/Services/Shared/Onepunch.AuditEngine.AspNetCore/Onepunch.AuditEngine.AspNetCore.csproj" />
+    <Project Path="tenantstore/Services/Shared/Onepunch.AuditEngine.EntityFrameworkCore/Onepunch.AuditEngine.EntityFrameworkCore.csproj" />
+    <Project Path="tenantstore/Services/Shared/Onepunch.Common.Lib/Onepunch.Common.Lib.csproj" />
+    <Project Path="tenantstore/Services/Shared/Onepunch.Common.Web/Onepunch.Common.Web.csproj" />
+  </Folder>
   <Project Path="WaterWorks.Api/WaterWorks.Api.csproj" />
   <Project Path="WaterWorks.Core/WaterWorks.Core.csproj" />
   <Project Path="WaterWorks.Domain/WaterWorks.Domain.csproj" />

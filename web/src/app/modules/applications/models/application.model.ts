@@ -23,10 +23,18 @@ export interface Application {
   feesTotal: number; depositTotal: number; feesOpen: number; feesPaid: boolean; fees: ApplicationFee[]; feeWaiver: FeeWaiver | null;
   /** An account the applicant already has; the new one is linked to it at approval. */
   existingConsumerId: string | null; existingAccountNo: string | null;
+  /** The neighbor it is read after; null puts it last on the route. */
+  afterConsumerId: string | null; afterConsumerName: string | null;
+  /** The account made at approval is not charged E-VAT. */
+  vatExempt: boolean;
 }
 export type ApplicationPage = PagedResult<Application>;
 export interface ApplicationQuery { search?: string; status?: string; page: number; pageSize: number }
-export interface ApplyRequest { applicantName: string; address: string | null; contactNo: string | null; email: string | null; classificationId: string; routeId: string; requestedMeterSize: string | null; notes: string | null; existingConsumerId: string | null }
-export interface InspectRequest { passed: boolean; notes: string; inspectedOn: string | null; latitude: number | null; longitude: number | null }
+export interface ApplyRequest { applicantName: string; address: string | null; contactNo: string | null; email: string | null; classificationId: string; routeId: string; requestedMeterSize: string | null; notes: string | null; existingConsumerId: string | null; afterConsumerId: string | null; vatExempt: boolean }
+export interface InspectRequest {
+  passed: boolean; notes: string; inspectedOn: string | null; latitude: number | null; longitude: number | null;
+  /** Null keeps the neighbor the application says; an `afterConsumerId` of null puts it last. */
+  place: { afterConsumerId: string | null } | null;
+}
 export interface FeeWaiverRequest { feeIds: string[]; reason: string }
 export interface InstallRequest { meterId: string; installedOn: string | null; initialReading: number }

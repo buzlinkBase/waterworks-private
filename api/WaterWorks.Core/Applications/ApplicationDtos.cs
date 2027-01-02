@@ -24,12 +24,20 @@ public sealed record ApplicationDto(
     Guid? ConsumerId, string? AccountNo, Guid? MeterId, string? MeterNo, DateOnly? InstalledOn, decimal? InitialReading,
     decimal FeesTotal, decimal DepositTotal, decimal FeesOpen, bool FeesPaid, IReadOnlyList<ApplicationFeeDto> Fees,
     FeeWaiverDto? FeeWaiver = null, WaterWorks.Core.Approvals.ApprovalInfo? Approval = null,
-    Guid? ExistingConsumerId = null, string? ExistingAccountNo = null);
+    Guid? ExistingConsumerId = null, string? ExistingAccountNo = null,
+    Guid? AfterConsumerId = null, string? AfterConsumerName = null, bool VatExempt = false);
 
 public sealed record ApplyRequest(string? ApplicantName, string? Address, string? ContactNo, string? Email, Guid ClassificationId, Guid RouteId, string? RequestedMeterSize, string? Notes,
     /// <summary>An account the applicant already has: the new one is linked to it at approval.</summary>
-    Guid? ExistingConsumerId = null);
-public sealed record InspectRequest(bool Passed, string? Notes, DateOnly? InspectedOn, decimal? Latitude, decimal? Longitude);
+    Guid? ExistingConsumerId = null,
+    /// <summary>The neighbor on the route the new account is placed after; empty puts it last.</summary>
+    Guid? AfterConsumerId = null,
+    /// <summary>The new account is not charged VAT.</summary>
+    bool VatExempt = false);
+/// <param name="Place">Where the inspector puts the connection on the route. Empty keeps what the application says.</param>
+public sealed record InspectRequest(bool Passed, string? Notes, DateOnly? InspectedOn, decimal? Latitude, decimal? Longitude, RoutePlace? Place = null);
+/// <param name="AfterConsumerId">The neighbor the new account is placed after; empty puts it last.</param>
+public sealed record RoutePlace(Guid? AfterConsumerId);
 public sealed record DecisionRequest(string? Reason);
 public sealed record InstallRequest(Guid MeterId, DateOnly? InstalledOn, decimal InitialReading);
 

@@ -108,5 +108,5 @@ public sealed class SurchargeBook(IReadOnlyList<Surcharge> all)
     public IReadOnlyList<SurchargeInput> For(Guid classificationId, DateOnly? billDate = null, bool vatExempt = false) =>
         all.Where(s => s.ClassificationId is null || s.ClassificationId == classificationId)
             .Where(s => billDate is not { } d || ((s.EffectiveFrom is null || s.EffectiveFrom <= d) && (s.EffectiveTo is null || s.EffectiveTo >= d)))
-            .Select(s => new SurchargeInput(s.Name, s.Amount, s.Method, s.MinAmount, s.MaxAmount, s.Id, s.Base, Exempt: s.IsVat && vatExempt)).ToList();
+            .Select(s => new SurchargeInput(s.Name, s.Amount, s.Method, s.MinAmount, s.MaxAmount, s.Id, s.Base, Exempt: s.IsVat && vatExempt, IsVat: s.IsVat)).ToList();
 }

@@ -50,8 +50,11 @@ public class DiscountType : BaseEntity
     /// <summary>How <see cref="MaxConsumption"/> limits the discount.</summary>
     public DiscountConsumptionRule ConsumptionRule { get; set; } = DiscountConsumptionRule.OnlyIfBillAtMost;
 
-    /// <summary>The surcharges a consumer holding this discount is not charged (a garbage fee, for example). Never VAT: only <see cref="Consumer.VatExempt"/> exempts from that.</summary>
+    /// <summary>The surcharges a consumer holding this discount is not charged (a garbage fee, for example). Never VAT: that is <see cref="ExemptsVat"/>.</summary>
     public virtual ICollection<DiscountWaiver> Waivers { get; set; } = [];
+
+    /// <summary>A bill that is given this discount is not charged VAT. An enrollment may say otherwise for one consumer.</summary>
+    public bool ExemptsVat { get; set; }
 
     /// <summary>One document per line. All must be on file before an enrollment can be approved.</summary>
     public string? RequiredDocuments { get; set; }
@@ -131,6 +134,9 @@ public class DiscountEnrollment : BaseEntity
 
     /// <summary>Who the discount is for when it isn't the account holder (the senior or person with a disability in the household). Null: the account holder.</summary>
     public string? BeneficiaryName { get; set; }
+
+    /// <summary>Whether VAT is left off while this consumer is given the discount. Null: as the discount type says.</summary>
+    public bool? VatExempt { get; set; }
 
     public DateOnly? ValidFrom { get; set; }
     public DateOnly? ValidTo { get; set; }

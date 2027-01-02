@@ -75,6 +75,9 @@ public class WaterWorksContext : DbContext, ICurrentTenantContext
     public DbSet<CashSession> CashSessions => Set<CashSession>();
     public DbSet<Payment> Payments => Set<Payment>();
     public DbSet<PaymentAllocation> PaymentAllocations => Set<PaymentAllocation>();
+    public DbSet<WaterSource> WaterSources => Set<WaterSource>();
+    public DbSet<ProductionLog> ProductionLogs => Set<ProductionLog>();
+    public DbSet<ReportSchedule> ReportSchedules => Set<ReportSchedule>();
 
     public DbSet<ApprovalWorkflow> ApprovalWorkflows => Set<ApprovalWorkflow>();
     public DbSet<ApprovalWorkflowStep> ApprovalWorkflowSteps => Set<ApprovalWorkflowStep>();

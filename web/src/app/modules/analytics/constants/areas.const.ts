@@ -27,6 +27,10 @@ export interface AreaConfig {
   bars?: Record<string, string[]>;
   /** The zone and classification filters. */
   hasFilters: boolean;
+  /** The page compares the classifications, so choosing one is left out. */
+  comparesClassifications?: boolean;
+  /** The breakdowns are the point of the page: they come above the charts. */
+  breakdownsFirst?: boolean;
 }
 
 const same = (...keys: string[]) => Object.fromEntries(keys.map((k) => [k, k]));
@@ -134,6 +138,21 @@ export const AREAS: Record<AnalyticsArea, AreaConfig> = {
     opens: same("sent", "rate", "days", "declined", "pending", "approved", "waiting", "cancelled"),
     bars: { kind: ["approved", "declined", "waiting"], approver: ["approved", "declined"] },
     hasFilters: false,
+  },
+  classifications: {
+    title: "Classification analytics", subtitle: "How many of your consumers each classification is, and its part of the water, the billing and the debts.",
+    note: "Consumers are active and disconnected connections, today. Applicants and closed accounts are not counted. Water and billing are on posted and released bills by bill date; water leaves out flat-rate bills. What is owed is today's, closed accounts included.",
+    charts: [
+      { title: "Bills by classification", kind: "stacked", series: ["bills:*"] },
+      { title: "Average use per bill", kind: "line", series: ["averageUse:*"] },
+      { title: "Average bill", kind: "line", series: ["averageBill:*"] },
+    ],
+    directions: {},
+    opens: same("consumers", "largest", "use", "billed", "owed"),
+    bars: { share: ["consumers", "use", "billed", "owed"] },
+    hasFilters: true,
+    comparesClassifications: true,
+    breakdownsFirst: true,
   },
 };
 

@@ -75,6 +75,13 @@ describe("the menu's step-by-step order", () => {
     expect(nextGuidedStep("/home", () => true)).toBeUndefined();
   });
 
+  it("lists every report as a page of its own, under a heading", () => {
+    const reports = WATERWORKS_NAV.find((g) => g.label === "Reports")!.items;
+    expect(reports.every((r) => r.path.startsWith("/reports/") && !!r.section)).toBe(true);
+    expect(findNavItem("/reports/consumer-ledger")?.label).toBe("Consumer ledger");
+    expect(findNavItem("/reports/ledger")?.label).toBe("Ledger");
+  });
+
   it("finds Charges for each of its tabs", () => {
     expect(findNavItem("/charges/penalties")?.label).toBe("Charges");
     expect(findNavItem("/charges/connection-fees")?.label).toBe("Charges");

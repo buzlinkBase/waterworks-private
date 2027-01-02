@@ -21,8 +21,8 @@ public enum EarlyPaymentMethod
 }
 
 /// <summary>
-/// An incentive for paying a bill early. It is worked out when the consumer's next bill is made and comes off that
-/// bill as its own line. A bill earns one incentive only: where several rules fit, the one that gives the most.
+/// An incentive for paying a bill early. The payment that settles the bill in time credits it on the ledger, so the
+/// next bill is lower. A bill settled by money paid in advance gets it as a line of the next bill instead. A bill earns one incentive only: where several rules fit, the one that gives the most.
 /// </summary>
 [Audited]
 public class EarlyPaymentRule : BaseEntity

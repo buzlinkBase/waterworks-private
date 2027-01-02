@@ -33,7 +33,8 @@ export default function AnalyticsPage({ area }: { area: AnalyticsArea }) {
   const { pathname } = useLocation();
   const search = useSearch({ strict: false }) as Record<string, unknown>;
   const all = filterFromSearch(search);
-  const filter: AnalyticsFilter = config.hasFilters ? all : { from: all.from, to: all.to };
+  const { classificationId, ...unclassified } = all;
+  const filter: AnalyticsFilter = !config.hasFilters ? { from: all.from, to: all.to } : config.comparesClassifications ? unclassified : { ...unclassified, ...(classificationId && { classificationId }) };
   const opened = openedFromSearch(search);
   const { data, isFetching, isError, refetch } = useAnalytics(area, filter);
   const { data: zones } = useZones();
@@ -52,6 +53,19 @@ export default function AnalyticsPage({ area }: { area: AnalyticsArea }) {
 
   const charts = config.charts.map((c) => ({ ...c, columns: pick(data?.seriesDefinitions ?? [], c.series) })).filter((c) => c.columns.length > 0);
   const selectProps = { allowClear: true, showSearch: true, optionFilterProp: "label", className: "w-full sm:w-52" } as const;
+  const chartGrid = (
+    <div className="grid gap-4 xl:grid-cols-2">
+      {charts.map((c, i) => <TrendCard key={c.title} title={c.title} kind={c.kind} points={data?.series ?? []} series={c.columns} currency={currency} className={wide(i, charts.length)} open={openMonth} />)}
+    </div>
+  );
+  const breakdownGrid = (
+    <div className="grid gap-4 xl:grid-cols-2">
+      {data?.breakdowns.map((b, i) => (
+        <BreakdownCard key={b.key} breakdown={b} bars={config.bars?.[b.key]} currency={currency} className={wide(i, data.breakdowns.length)}
+          open={(row) => opener(row.label, { figure: b.key, key: row.key })} />
+      ))}
+    </div>
+  );
   return (
     <>
       <PageHeader title={config.title} subtitle={config.subtitle} actions={
@@ -68,8 +82,10 @@ export default function AnalyticsPage({ area }: { area: AnalyticsArea }) {
           <>
             <Select {...selectProps} aria-label="Zone" placeholder="All zones" value={filter.zoneId} onChange={(v?: string) => setFilter({ zoneId: v })}
               options={(zones ?? []).map((z) => ({ value: z.id, label: `${z.name}, ${z.barangayName}` }))} />
-            <Select {...selectProps} aria-label="Classification" placeholder="All classifications" value={filter.classificationId} onChange={(v?: string) => setFilter({ classificationId: v })}
-              options={(classifications ?? []).map((c) => ({ value: c.id, label: c.name }))} />
+            {!config.comparesClassifications && (
+              <Select {...selectProps} aria-label="Classification" placeholder="All classifications" value={filter.classificationId} onChange={(v?: string) => setFilter({ classificationId: v })}
+                options={(classifications ?? []).map((c) => ({ value: c.id, label: c.name }))} />
+            )}
           </>
         )}
       </div>
@@ -83,15 +99,7 @@ export default function AnalyticsPage({ area }: { area: AnalyticsArea }) {
           <div className="grid grid-cols-[repeat(auto-fit,minmax(160px,1fr))] gap-3">
             {data.kpis.map((k) => <FigureTile key={k.key} kpi={k} direction={config.directions[k.key]} currency={currency} open={openKpi(k.key, k.label)} />)}
           </div>
-          <div className="grid gap-4 xl:grid-cols-2">
-            {charts.map((c, i) => <TrendCard key={c.title} title={c.title} kind={c.kind} points={data.series} series={c.columns} currency={currency} className={wide(i, charts.length)} open={openMonth} />)}
-          </div>
-          <div className="grid gap-4 xl:grid-cols-2">
-            {data.breakdowns.map((b, i) => (
-              <BreakdownCard key={b.key} breakdown={b} bars={config.bars?.[b.key]} currency={currency} className={wide(i, data.breakdowns.length)}
-                open={(row) => opener(row.label, { figure: b.key, key: row.key })} />
-            ))}
-          </div>
+          {config.breakdownsFirst ? <>{breakdownGrid}{chartGrid}</> : <>{chartGrid}{breakdownGrid}</>}
         </div>
       )}
       <RecordsDrawer area={area} filter={filter} opened={opened} currency={currency} onClose={() => show(filter, null, true)} />

@@ -11,6 +11,9 @@ public enum LedgerEntryKind
 
     /// <summary>A connection fee or a deposit charged to a new connection.</summary>
     Fee = 6,
+
+    /// <summary>The discount for a bill paid early, credited with the payment. <see cref="LedgerEntry.Reference"/> is the bill that earned it.</summary>
+    EarlyPayment = 7,
 }
 
 /// <summary>

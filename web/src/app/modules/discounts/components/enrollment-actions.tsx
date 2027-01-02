@@ -6,8 +6,9 @@ import { IconAction } from "@onepunch/ui/components/icon-action/icon-action";
 import { RowActions } from "@/shared/components/row-actions";
 import { PermissionGate } from "@onepunch/ui/components/permission-gate/permission-gate";
 import { DecisionButtons, declineWord } from "@/app/modules/approvals/components/decision-buttons";
-import { useApprove, useReject, useRenew, useRevoke, useSetDetails, useSetDocuments } from "../hooks/use-discount-queries";
+import { useApprove, useDiscountTypes, useReject, useRenew, useRevoke, useSetDetails, useSetDocuments } from "../hooks/use-discount-queries";
 import type { Enrollment } from "../models/discount.model";
+import { VatChoice } from "./vat-choice";
 
 type Mode = "documents" | "details" | "approve" | "reject" | "revoke" | "renew" | null;
 
@@ -20,7 +21,7 @@ export function EnrollmentActions({ enrollment: e }: { enrollment: Enrollment })
     <>
       <RowActions>
         {e.status === "Pending" && (
-          <PermissionGate permission="waterworks:Discount:Request"><IconAction title="ID details" icon={<IdcardOutlined />} write onClick={() => setMode("details")} /></PermissionGate>
+          <PermissionGate permission="waterworks:Discount:Request"><IconAction title="ID and E-VAT details" icon={<IdcardOutlined />} write onClick={() => setMode("details")} /></PermissionGate>
         )}
         {!closed && e.requiredDocuments.length > 0 && (
           <PermissionGate permission="waterworks:Discount:Request"><IconAction title="Documents" icon={<FileOutlined />} write onClick={() => setMode("documents")} /></PermissionGate>
@@ -59,12 +60,15 @@ function DetailsModal({ enrollment: e, open, onClose }: ModalProps) {
   const save = useSetDetails();
   const [idNumber, setIdNumber] = useState(e.idNumber ?? "");
   const [beneficiary, setBeneficiary] = useState(e.beneficiaryName ?? "");
+  const [vatExempt, setVatExempt] = useState(e.vatExempt);
+  const { data: types } = useDiscountTypes();
   return (
-    <Modal open={open} title={`ID details of ${e.consumerName}`} okText="Save" onCancel={onClose} afterOpenChange={(o) => { if (o) { setIdNumber(e.idNumber ?? ""); setBeneficiary(e.beneficiaryName ?? ""); } }}
-      okButtonProps={{ loading: save.isPending }} onOk={async () => { await save.mutateAsync({ id: e.id, idNumber: idNumber.trim() || null, beneficiaryName: beneficiary.trim() || null }); onClose(); }}>
+    <Modal open={open} title={`ID and E-VAT details of ${e.consumerName}`} okText="Save" onCancel={onClose} afterOpenChange={(o) => { if (o) { setIdNumber(e.idNumber ?? ""); setBeneficiary(e.beneficiaryName ?? ""); setVatExempt(e.vatExempt); } }}
+      okButtonProps={{ loading: save.isPending }} onOk={async () => { await save.mutateAsync({ id: e.id, idNumber: idNumber.trim() || null, beneficiaryName: beneficiary.trim() || null, vatExempt }); onClose(); }}>
       <Form layout="vertical">
         <Form.Item label="ID number" extra={`The number on the ID shown for ${e.typeName}. One ID can back one active enrollment.`}><Input maxLength={50} value={idNumber} onChange={(ev) => setIdNumber(ev.target.value)} /></Form.Item>
         <Form.Item label="Discount is for" extra="Empty: the account holder."><Input maxLength={200} value={beneficiary} onChange={(ev) => setBeneficiary(ev.target.value)} /></Form.Item>
+        <VatChoice byDiscount={types?.find((t) => t.id === e.discountTypeId)?.exemptsVat} value={vatExempt} onChange={setVatExempt} />
       </Form>
     </Modal>
   );
@@ -81,6 +85,7 @@ function ApproveModal({ enrollment: e, open, onClose }: ModalProps) {
       okButtonProps={{ disabled: e.missingDocuments.length > 0 || noteMissing, loading: approve.isPending }}
       onOk={async () => { await approve.mutateAsync({ id: e.id, validFrom: from?.format("YYYY-MM-DD") ?? null, validTo: to?.format("YYYY-MM-DD") ?? null, note: note.trim() || null }); onClose(); }}>
       {e.missingDocuments.length > 0 && <p className="text-red-600">Not on file yet: {e.missingDocuments.join(", ")}.</p>}
+      <p>{e.noVat ? "E-VAT is not charged on bills given this discount." : "E-VAT is charged, unless the consumer is marked VAT exempt."}</p>
       <Form layout="vertical">
         <Form.Item label="Starts" extra="Today if left empty."><DatePicker className="w-full" value={from} onChange={setFrom} /></Form.Item>
         <Form.Item label="Renewal date" extra="Counted from the start by the discount's validity if left empty."><DatePicker className="w-full" value={to} onChange={setTo} /></Form.Item>

@@ -122,8 +122,8 @@ function List() {
         }}
         columns={[
           { title: "No.", dataIndex: "applicationNumber" },
-          { title: "Applicant", key: "n", render: (_, a) => (<>{a.applicantName}<br /><span className="text-gray-500">{a.address ?? "No address"}</span></>) },
-          { title: "Class · route", key: "c", render: (_, a) => `${a.classificationName} · ${a.routeName}` },
+          { title: "Applicant", key: "n", render: (_, a) => (<>{a.applicantName}{a.vatExempt && <Tag className="ml-2">VAT exempt</Tag>}<br /><span className="text-gray-500">{a.address ?? "No address"}</span></>) },
+          { title: "Class · route", key: "c", render: (_, a) => `${a.classificationName} · ${a.routeName}${a.afterConsumerName ? `, after ${a.afterConsumerName}` : ""}` },
           { title: "Status", dataIndex: "status", render: (v: ApplicationStatus) => <Tag color={STATUS_COLOR[v]}>{v}</Tag> },
           { title: "Fees", key: "f", render: (_, a) => (a.feesTotal === 0 ? "None" : a.status === "Approved" || a.status === "Installed" || a.status === "Completed" ? (a.feesPaid ? <Tag color="green">Paid</Tag> : <><Tag color="red">{formatMoney(a.feesOpen, currency)} open</Tag>{waiting(a) && <Tag color="gold">Waiver pending</Tag>}</>) : formatMoney(a.feesTotal, currency)) },
           { title: "Account", key: "a", render: (_, a) => (a.consumerId ? <Link to="/consumers/$id" params={{ id: a.consumerId }}>{a.accountNo}</Link> : "—") },

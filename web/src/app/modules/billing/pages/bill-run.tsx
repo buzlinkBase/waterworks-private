@@ -133,10 +133,13 @@ export default function BillRun() {
                       { title: "Check", dataIndex: "warnings", render: (w: string[]) => w.map((x) => <Tag key={x} color={WARNING_COLOR[x]}>{x}</Tag>) },
                       { title: "Status", dataIndex: "state", width: 100, render: (v: BillState) => <Tag color={v === "Draft" ? "blue" : v === "Posted" ? "green" : "default"}>{v}</Tag> },
                       {
-                        title: "", key: "remove", width: 56,
+                        title: "", key: "actions", width: 96,
                         // The row opens the bill, so a click here must not reach it.
                         render: (_, b) => (
-                          <span onClick={(e) => e.stopPropagation()}>
+                          <span className="flex justify-end gap-1" onClick={(e) => e.stopPropagation()}>
+                            <PermissionGate permission="waterworks:Bill:Print">
+                              <IconAction title="Print SOA" icon={<PrinterOutlined />} onClick={() => void openFile(billingApi.url(`bills/${b.id}/pdf`))} />
+                            </PermissionGate>
                             <PermissionGate permission="waterworks:Bill Run:Post">
                               <IconAction title="Remove bill" danger icon={<DeleteOutlined />} onClick={() => setRemovingBill(b)} />
                             </PermissionGate>

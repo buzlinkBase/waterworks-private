@@ -23,7 +23,7 @@ public enum PenaltyRecurrence
 /// <summary>
 /// A late-payment penalty the location charges. There can be several, each with its own name, amount, grace days,
 /// window and scope. A bill is overdue once the bill date of the next bill is past its penalty date plus the
-/// grace days; the penalty is then a line on that next bill.
+/// grace days; the penalty is then a line on that next bill, also when the bill was paid late before it was made.
 /// </summary>
 [Audited]
 public class PenaltyRule : BaseEntity

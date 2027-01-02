@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Checkbox, DatePicker, Form, Input, InputNumber, Select, Switch, type SelectProps } from "antd";
+import { Checkbox, DatePicker, Form, Input, InputNumber, Select, Switch, Typography, type SelectProps } from "antd";
 import dayjs from "dayjs";
 import { useController, type Control, type FieldValues, type Path } from "react-hook-form";
 import { WithAdd } from "./with-add";
@@ -140,13 +140,23 @@ export function SwitchField<T extends FieldValues>(props: BaseProps<T> & { check
   );
 }
 
-/** A yes/no that reads as a sentence: "Exempt from VAT". */
-export function CheckboxField<T extends FieldValues>({ text, ...props }: Omit<BaseProps<T>, "label"> & { text: string }) {
+/** A yes/no that reads as a sentence: "Exempt from VAT". With a description it becomes a card, highlighted while ticked. */
+export function CheckboxField<T extends FieldValues>({ text, description, ...props }: Omit<BaseProps<T>, "label"> & { text: string; description?: string }) {
   return (
     <Field {...props}>
       {(f) => (
-        <Checkbox checked={Boolean(f.value)} onChange={(e) => f.onChange(e.target.checked)} onBlur={f.onBlur}>
-          {text}
+        <Checkbox
+          className={description ? `product-option ${f.value ? "is-selected" : ""}` : undefined}
+          checked={Boolean(f.value)}
+          onChange={(e) => f.onChange(e.target.checked)}
+          onBlur={f.onBlur}
+        >
+          {description ? (
+            <>
+              <span className="block font-semibold">{text}</span>
+              <Typography.Text type="secondary">{description}</Typography.Text>
+            </>
+          ) : text}
         </Checkbox>
       )}
     </Field>

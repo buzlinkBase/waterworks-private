@@ -7,6 +7,7 @@ import {
   HourglassOutlined,
   BarChartOutlined,
   LineChartOutlined,
+  PieChartOutlined,
   BankOutlined,
   CheckSquareOutlined,
   PercentageOutlined,
@@ -20,16 +21,20 @@ import {
   EditOutlined,
   EnvironmentOutlined,
   FileSearchOutlined,
+  GlobalOutlined,
   SafetyCertificateOutlined,
   UnorderedListOutlined,
   DatabaseOutlined,
   TeamOutlined,
   ToolOutlined,
   PhoneOutlined,
+  MailOutlined,
+  FundOutlined,
   ScheduleOutlined,
   SettingOutlined,
 } from "@ant-design/icons";
-import { REPORTS_VIEW } from "@/app/modules/analytics/constants/areas.const";
+import { REPORTS_EXPORT, REPORTS_VIEW } from "@/app/modules/analytics/constants/areas.const";
+import { REPORT_SECTIONS, reportPath, SCHEDULED_PATH } from "@/app/modules/reports/report-pages.const";
 import { APPROVE_PERMISSIONS } from "@/app/modules/approvals/models/approval.model";
 import type { FeatureKey } from "@onepunch/core/constants/entitlement-keys.const";
 
@@ -44,6 +49,8 @@ export interface NavItem {
   label: string;
   path: string;
   icon: ReactNode;
+  /** The heading it sits under inside its group, for a group with many pages. Pages of one section are listed together. */
+  section?: string;
   /** Shown when the user holds any of these permission codes. None: every signed-in user. */
   permission?: string[];
   /** Hidden while the company's plan doesn't include this feature. */
@@ -82,6 +89,7 @@ export const WATERWORKS_NAV: NavGroup[] = [
     items: [
       { label: "Consumers", path: "/consumers", icon: createElement(TeamOutlined), permission: ["waterworks:Consumer:View"],
         guide: { title: "Bring in your consumers", description: "Import them, then their last readings and unpaid balances, and look them over." } },
+      { label: "Map", path: "/map", icon: createElement(GlobalOutlined), permission: ["waterworks:Consumer:View"] },
       { label: "Meters", path: "/meters", icon: createElement(DashboardOutlined), permission: ["waterworks:Meter:View"] },
       { label: "New connections", path: "/applications", icon: createElement(PhoneOutlined), permission: ["waterworks:Service Application:View"] },
       { label: "Transfers", path: "/transfers", icon: createElement(EnvironmentOutlined), permission: ["waterworks:Service Application:View"] },
@@ -95,6 +103,7 @@ export const WATERWORKS_NAV: NavGroup[] = [
       { label: "Reading entry", path: "/readings/entry", icon: createElement(EditOutlined), permission: ["waterworks:Reading:Capture"],
         guide: { title: "Enter the readings", description: "Read each route, type the meters and press Enter. Warnings show as you type." } },
       { label: "Review readings", path: "/readings/review", icon: createElement(FileSearchOutlined), permission: ["waterworks:Reading:View"] },
+      { label: "Water produced", path: "/production", icon: createElement(FundOutlined), permission: ["waterworks:Reading:View", "waterworks:Reading:Capture"] },
     ],
   },
   {
@@ -133,7 +142,10 @@ export const WATERWORKS_NAV: NavGroup[] = [
     label: "Reports",
     icon: createElement(BarChartOutlined),
     items: [
-      { label: "Reports", path: "/reports", icon: createElement(BarChartOutlined), permission: ["waterworks:Water Reports:View"] },
+      ...REPORT_SECTIONS.flatMap((s) =>
+        s.reports.map((r) => ({ label: r.label, path: reportPath(r.key), section: s.label, icon: createElement(FileTextOutlined), permission: [REPORTS_VIEW] })),
+      ),
+      { label: "Scheduled reports", path: SCHEDULED_PATH, section: "By email", icon: createElement(MailOutlined), permission: [REPORTS_EXPORT] },
     ],
   },
   {
@@ -143,6 +155,7 @@ export const WATERWORKS_NAV: NavGroup[] = [
       { label: "Billing", path: "/analytics/billing", icon: createElement(ProfileOutlined), permission: [REPORTS_VIEW] },
       { label: "Collections", path: "/analytics/collections", icon: createElement(WalletOutlined), permission: [REPORTS_VIEW] },
       { label: "Receivables", path: "/analytics/receivables", icon: createElement(HourglassOutlined), permission: [REPORTS_VIEW] },
+      { label: "Classifications", path: "/analytics/classifications", icon: createElement(PieChartOutlined), permission: [REPORTS_VIEW] },
       { label: "Water and readings", path: "/analytics/water", icon: createElement(DashboardOutlined), permission: [REPORTS_VIEW] },
       { label: "Service", path: "/analytics/service", icon: createElement(PhoneOutlined), permission: [REPORTS_VIEW] },
       { label: "Corrections", path: "/analytics/corrections", icon: createElement(PercentageOutlined), permission: [REPORTS_VIEW] },

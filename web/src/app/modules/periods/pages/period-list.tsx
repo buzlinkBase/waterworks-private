@@ -6,7 +6,7 @@ import { z } from "zod";
 import { Button } from "@onepunch/ui/components/button/button";
 import { PermissionGate } from "@onepunch/ui/components/permission-gate/permission-gate";
 import { EditModal } from "@/shared/components/edit-modal";
-import { NumberField, SelectField } from "@/shared/components/form-fields";
+import { CheckboxField, NumberField, SelectField } from "@/shared/components/form-fields";
 import { PageHeader } from "@/shared/components/page-header";
 import { useCreatePeriod, usePeriods } from "../hooks/use-period-queries";
 import type { PeriodListItem } from "../models/period.model";
@@ -16,6 +16,7 @@ import { FitTable } from "@onepunch/ui/components/fit-table/fit-table";
 const schema = z.object({
   year: z.number({ error: "Enter the year" }).int().min(2000, "Enter a year").max(2100, "Enter a year"),
   month: z.number({ error: "Choose the month" }).int().min(1).max(12),
+  copySchedules: z.boolean(),
 });
 type Form = z.infer<typeof schema>;
 
@@ -24,7 +25,8 @@ export default function PeriodList() {
   const { data, isLoading } = usePeriods();
   const create = useCreatePeriod();
   const [adding, setAdding] = useState(false);
-  const initial = useMemo<Form>(() => nextPeriod(data?.[0]), [data]);
+  const initial = useMemo<Form>(() => ({ ...nextPeriod(data?.[0]), copySchedules: true }), [data]);
+  const canCopy = (data ?? []).some((p) => p.scheduledZones > 0);
 
   return (
     <>
@@ -68,6 +70,10 @@ export default function PeriodList() {
           <>
             <SelectField control={control} name="month" label="Month" required options={MONTHS.map((m, i) => ({ value: i + 1, label: m }))} />
             <NumberField control={control} name="year" label="Year" required min={2000} max={2100} precision={0} />
+            {canCopy && (
+              <CheckboxField control={control} name="copySchedules" text="Copy each zone's dates and reader from its last schedule"
+                hint="The dates move to the new month. You can change any of them after." />
+            )}
           </>
         )}
       </EditModal>

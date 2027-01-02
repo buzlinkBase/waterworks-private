@@ -317,7 +317,7 @@ public sealed class TransferService(
             var route = await db.Routes.Include(r => r.Zone).FirstAsync(r => r.Id == t.ToRouteId, token);
             if (c.RouteId != route.Id)
             {
-                c.Sequence = (await db.Consumers.Where(x => x.RouteId == route.Id).MaxAsync(x => (int?)x.Sequence, token) ?? 0) + 1;
+                c.Sequence = WalkingOrder.Next(await db.Consumers.Where(x => x.RouteId == route.Id).MaxAsync(x => (int?)x.Sequence, token) ?? 0);
                 c.RouteId = route.Id; c.ZoneId = route.ZoneId; c.BarangayId = route.Zone.BarangayId;
             }
             c.Address = t.ToAddress;

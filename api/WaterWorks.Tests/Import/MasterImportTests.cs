@@ -116,7 +116,8 @@ public class MasterImportTests
         await l.Masters.CommitAsync(ImportKinds.Surcharges, Named("s", [("Name", "Garbage fee"), ("Amount", "50")], [("Name", "Green fee"), ("Method", "Percent"), ("Amount", "5"), ("Taken from", "water after discounts")]), default);
         await l.Masters.CommitAsync(ImportKinds.Penalties, Named("p", [("Name", "Late"), ("Amount", "10"), ("Least amount", "20"), ("Most amount", "200"), ("Bill text", "{name} on {bill}")]), default);
         await l.Masters.CommitAsync(ImportKinds.Discounts, Named("d", [("Name", "Lifeline"), ("Amount", "10"), ("Most consumption", "10"), ("Limit means", "Discount only the first m³"),
-            ("Taken from", "Water and surcharges"), ("Most per bill", "75"), ("Waived charges", "garbage FEE"), ("Bill text", "{name} {value}")]), default);
+            ("Taken from", "Water and surcharges"), ("Most per bill", "75"), ("Waived charges", "garbage FEE"), ("Bill text", "{name} {value}"), ("No E-VAT", "Yes")]), default);
+        (await l.Db.DiscountTypes.SingleAsync(d => d.Name == "Lifeline")).ExemptsVat.Should().BeTrue();
 
         (await l.Db.Surcharges.SingleAsync(s => s.Name == "Green fee")).Base.Should().Be(ChargeBase.NetWater);
         (await l.Db.Surcharges.SingleAsync(s => s.Name == "Garbage fee")).Base.Should().Be(ChargeBase.Water);
@@ -194,7 +195,7 @@ public class MasterImportTests
         {
             [ImportKinds.Structure] = ["Barangay"], [ImportKinds.Classifications] = [], [ImportKinds.MeterBrands] = [],
             [ImportKinds.Meters] = ["Meter brand", "Meter size"], [ImportKinds.Surcharges] = ["Method", "Classification", "Taken from"],
-            [ImportKinds.Penalties] = ["Method", "Repeat", "Classification"], [ImportKinds.Discounts] = ["Method", "Needs ID number", "Combines", "Limit means", "Taken from"],
+            [ImportKinds.Penalties] = ["Method", "Repeat", "Classification"], [ImportKinds.Discounts] = ["Method", "Needs ID number", "Combines", "Limit means", "Taken from", "No E-VAT"],
             [ImportKinds.Rates] = ["Classification", "Meter size"],
             [ImportKinds.ConsumerDiscounts] = ["Discount"], [ImportKinds.ConsumerInstallments] = [], [ImportKinds.ConsumerDeposits] = ["What it is for"],
         };

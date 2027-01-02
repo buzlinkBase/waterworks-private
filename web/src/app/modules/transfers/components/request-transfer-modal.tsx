@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
-import { Alert, Checkbox, DatePicker, Form, Input, InputNumber, Modal, Radio, Select } from "antd";
+import { Alert, Checkbox, DatePicker, Form, Input, Modal, Radio, Select } from "antd";
 import dayjs from "dayjs";
 import { ConsumerSelect } from "@/app/modules/consumers/components/consumer-select";
 import { useConsumer } from "@/app/modules/consumers/hooks/use-consumer-queries";
+import { isHalf, LocationFields, NO_COORDINATES } from "@/app/modules/map/components/location-fields";
 import { AddRoute } from "@/app/modules/structure/components/add-config";
 import { useRoutes } from "@/app/modules/structure/hooks/use-structure-queries";
 import { WithAdd } from "@/shared/components/with-add";
@@ -31,8 +32,7 @@ export function RequestTransferModal({ open, startWith, onClose }: Props) {
   const [kind, setKind] = useState<TransferKind>("NewSite");
   const [address, setAddress] = useState("");
   const [routeId, setRouteId] = useState<string | null>(null);
-  const [lat, setLat] = useState<number | null>(null);
-  const [lng, setLng] = useState<number | null>(null);
+  const [at, setAt] = useState(NO_COORDINATES);
   const [reason, setReason] = useState("");
   const [appliedBy, setAppliedBy] = useState("");
   const [wantedOn, setWantedOn] = useState<dayjs.Dayjs | null>(null);
@@ -47,14 +47,14 @@ export function RequestTransferModal({ open, startWith, onClose }: Props) {
   useEffect(() => { if (open && startWith) setConsumerId(startWith); }, [open, startWith]);
 
   const reset = () => {
-    setConsumerId(null); setKind("NewSite"); setAddress(""); setRouteId(null); setLat(null); setLng(null); setReason(""); setAppliedBy(""); setWantedOn(null);
+    setConsumerId(null); setKind("NewSite"); setAddress(""); setRouteId(null); setAt(NO_COORDINATES); setReason(""); setAppliedBy(""); setWantedOn(null);
     setDocuments([]); setCharges([]); setExcepted(false); setException("");
   };
   const newSite = kind === "NewSite";
   const lines = finishedLines(charges);
   const fee = rules ? (newSite ? rules.transferFee : rules.relocationFee) : 0;
   const owes = !!check && check.owed > 0;
-  const ready = !!consumerId && !!check && !check.blocker && !!reason.trim() && lines !== null && (!newSite || (!!address.trim() && !!routeId)) && (lat === null) === (lng === null)
+  const ready = !!consumerId && !!check && !check.blocker && !!reason.trim() && lines !== null && (!newSite || (!!address.trim() && !!routeId)) && !isHalf(at)
     && (!owes || !excepted || !!exception.trim());
 
   return (
@@ -62,7 +62,7 @@ export function RequestTransferModal({ open, startWith, onClose }: Props) {
       okButtonProps={{ disabled: !ready, loading: request.isPending }}
       onOk={async () => {
         await request.mutateAsync({
-          consumerId: consumerId!, kind, toAddress: newSite ? address.trim() : null, toRouteId: newSite ? routeId : null, toLatitude: lat, toLongitude: lng,
+          consumerId: consumerId!, kind, toAddress: newSite ? address.trim() : null, toRouteId: newSite ? routeId : null, toLatitude: at.lat, toLongitude: at.lng,
           reason: reason.trim(), appliedBy: appliedBy.trim() || null, wantedOn: wantedOn?.format("YYYY-MM-DD") ?? null, documents, charges: lines ?? [],
           unpaidException: owes && excepted ? exception.trim() : null,
         });
@@ -100,8 +100,8 @@ export function RequestTransferModal({ open, startWith, onClose }: Props) {
         <div className="grid gap-x-3 sm:grid-cols-2">
           <Form.Item label="Applied by" extra="If not the consumer."><Input maxLength={200} value={appliedBy} onChange={(e) => setAppliedBy(e.target.value)} /></Form.Item>
           <Form.Item label="Not before" extra="Leave empty for any day."><DatePicker className="w-full" value={wantedOn} onChange={setWantedOn} disabledDate={(d) => d.isBefore(dayjs(), "day")} /></Form.Item>
-          <Form.Item label="Latitude"><InputNumber className="w-full!" min={-90} max={90} precision={6} value={lat} onChange={setLat} /></Form.Item>
-          <Form.Item label="Longitude"><InputNumber className="w-full!" min={-180} max={180} precision={6} value={lng} onChange={setLng} /></Form.Item>
+          <LocationFields value={at} onChange={setAt} routeId={(newSite ? routeId : consumer?.routeId) ?? undefined}
+            around={!newSite && consumer && consumer.latitude !== null && consumer.longitude !== null ? [consumer.latitude, consumer.longitude] : null} />
         </div>
         {rules && rules.documents.length > 0 && (
           <Form.Item label="Documents received" extra={rules.documentsRequired ? "All of them must be on file before the transfer is approved. You can tick them later." : undefined}>

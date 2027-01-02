@@ -19,6 +19,8 @@ public class Zone : BaseEntity
     public virtual Barangay Barangay { get; set; } = null!;
     public string Code { get; set; } = string.Empty;
     public string Name { get; set; } = string.Empty;
+    /// <summary>Its place among the zones of the barangay, in every list, sheet and printed batch.</summary>
+    public int SortOrder { get; set; }
     public bool IsActive { get; set; } = true;
 }
 
@@ -30,5 +32,7 @@ public class Route : BaseEntity
     public virtual Zone Zone { get; set; } = null!;
     public string Code { get; set; } = string.Empty;
     public string Name { get; set; } = string.Empty;
+    /// <summary>Its place among the routes of the zone, in every list, sheet and printed batch.</summary>
+    public int SortOrder { get; set; }
     public bool IsActive { get; set; } = true;
 }

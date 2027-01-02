@@ -1,10 +1,11 @@
 import { useState } from "react";
-import { DatePicker, Form, Input, InputNumber, Modal, Radio } from "antd";
+import { DatePicker, Form, Input, Modal, Radio } from "antd";
 import { CloseCircleOutlined, CloseOutlined, FileDoneOutlined, FileSearchOutlined, SwapOutlined } from "@ant-design/icons";
 import dayjs from "dayjs";
 import { IconAction } from "@onepunch/ui/components/icon-action/icon-action";
 import { PermissionGate } from "@onepunch/ui/components/permission-gate/permission-gate";
 import { DecisionButtons, declineWord } from "@/app/modules/approvals/components/decision-buttons";
+import { isHalf, LocationFields, NO_COORDINATES } from "@/app/modules/map/components/location-fields";
 import { RowActions } from "@/shared/components/row-actions";
 import { useApproveTransfer, useCancelTransfer, useInspectTransfer, useRejectTransfer, useSaveTransferDocuments, useTransferRules } from "../hooks/use-transfer-queries";
 import type { Transfer } from "../models/transfer.model";
@@ -75,23 +76,21 @@ function InspectModal({ transfer: t, open, onClose }: ModalProps) {
   const [passed, setPassed] = useState(true);
   const [notes, setNotes] = useState("");
   const [on, setOn] = useState<dayjs.Dayjs | null>(null);
-  const [lat, setLat] = useState<number | null>(null);
-  const [lng, setLng] = useState<number | null>(null);
+  const [at, setAt] = useState(NO_COORDINATES);
   const [draft, setDraft] = useState<ChargeDraft[] | null>(null);
   const charges = draft ?? addedLines(t);
   const lines = finishedLines(charges);
   return (
     <Modal open={open} title={`Inspect ${t.transferNumber} · ${t.consumerName}`} okText="Save inspection" onCancel={onClose} destroyOnHidden width={600}
-      afterClose={() => { setPassed(true); setNotes(""); setOn(null); setLat(null); setLng(null); setDraft(null); }}
-      okButtonProps={{ disabled: !notes.trim() || lines === null || (lat === null) !== (lng === null), loading: inspect.isPending }}
-      onOk={async () => { await inspect.mutateAsync({ id: t.id, body: { passed, notes: notes.trim(), inspectedOn: on?.format("YYYY-MM-DD") ?? null, latitude: lat, longitude: lng, charges: lines ?? [] } }); onClose(); }}>
+      afterClose={() => { setPassed(true); setNotes(""); setOn(null); setAt(NO_COORDINATES); setDraft(null); }}
+      okButtonProps={{ disabled: !notes.trim() || lines === null || isHalf(at), loading: inspect.isPending }}
+      onOk={async () => { await inspect.mutateAsync({ id: t.id, body: { passed, notes: notes.trim(), inspectedOn: on?.format("YYYY-MM-DD") ?? null, latitude: at.lat, longitude: at.lng, charges: lines ?? [] } }); onClose(); }}>
       <Form layout="vertical">
         <Form.Item label="Result"><Radio.Group optionType="button" value={passed} onChange={(e) => setPassed(e.target.value as boolean)} options={[{ value: true, label: "Passed" }, { value: false, label: "Failed" }]} /></Form.Item>
         <Form.Item label="What was found" required extra="A failed inspection ends the request."><Input.TextArea autoFocus rows={3} maxLength={1000} value={notes} onChange={(e) => setNotes(e.target.value)} /></Form.Item>
         <div className="grid gap-x-3 sm:grid-cols-3">
           <Form.Item label="Inspected on" extra="Today if empty."><DatePicker className="w-full" value={on} onChange={setOn} disabledDate={(d) => d.isAfter(dayjs(), "day")} /></Form.Item>
-          <Form.Item label="Latitude"><InputNumber className="w-full!" min={-90} max={90} precision={6} value={lat} onChange={setLat} /></Form.Item>
-          <Form.Item label="Longitude"><InputNumber className="w-full!" min={-180} max={180} precision={6} value={lng} onChange={setLng} /></Form.Item>
+          <LocationFields value={at} onChange={setAt} routeId={t.toRouteId} kept={t.toLatitude !== null && t.toLongitude !== null ? [t.toLatitude, t.toLongitude] : null} />
         </div>
         {passed && <Form.Item label="Charges" extra="Materials, a road-cutting permit. The standard fee is added by itself."><ChargeLines value={charges} onChange={setDraft} /></Form.Item>}
       </Form>

@@ -10,9 +10,9 @@ public sealed record ConsumerCounts(int Active, int Disconnected, int Closed, in
 
 public sealed record DashboardZone(string Name, int Metered, int Read);
 
-public sealed record DashboardPeriod(string Name, int Metered, int Read, decimal ReadPercent, int DraftBills, int PostedBills, IReadOnlyList<DashboardZone> Zones);
+public sealed record DashboardPeriod(Guid Id, string Name, int Metered, int Read, decimal ReadPercent, int DraftBills, int PostedBills, IReadOnlyList<DashboardZone> Zones);
 
-public sealed record RecentPayment(string ReceiptNumber, string Consumer, string Channel, DateOnly Date, decimal Amount);
+public sealed record RecentPayment(Guid Id, string ReceiptNumber, Guid ConsumerId, string Consumer, string Channel, DateOnly Date, decimal Amount);
 
 /// <summary>What is happening today and what waits on someone. Trends over months belong to the analytics page, not here.</summary>
 public sealed record DashboardDto(
@@ -21,7 +21,8 @@ public sealed record DashboardDto(
     decimal CollectedToday, int PaymentsToday, decimal CollectedMonth,
     decimal Outstanding, decimal Overdue,
     int PendingApprovals, int OpenDisputes, int PendingMemos,
-    IReadOnlyList<RecentPayment> RecentPayments);
+    IReadOnlyList<RecentPayment> RecentPayments,
+    DateOnly Today);
 
 public interface IAnalyticsService
 {
@@ -68,6 +69,7 @@ public sealed class AnalyticsService(IUnitOfWorkService uow, IAgingService aging
             AnalyticsArea.Water => new WaterAnalytics(db, scope, Today),
             AnalyticsArea.Service => new ServiceAnalytics(db, scope, Today),
             AnalyticsArea.Corrections => new CorrectionAnalytics(db, scope, Today),
+            AnalyticsArea.Classifications => new ClassificationAnalytics(db, aging, scope, Today),
             _ => throw new NotFoundException("That page"),
         };
     }
@@ -97,12 +99,12 @@ public sealed class AnalyticsService(IUnitOfWorkService uow, IAgingService aging
             var read = consumers.Count(c => readIds.Contains(c.Id));
             var zones = consumers.GroupBy(c => c.Zone).OrderBy(g => g.Key).Select(g => new DashboardZone(g.Key, g.Count(), g.Count(c => readIds.Contains(c.Id)))).ToList();
             var bills = await db.Bills.AsNoTracking().Where(b => b.BillingPeriodId == period.Id).GroupBy(b => b.BillState == BillStatus.Draft).Select(g => new { Draft = g.Key, N = g.Count() }).ToListAsync(token);
-            view = new DashboardPeriod(period.Name, metered, read, metered == 0 ? 0m : Math.Round(100m * read / metered, 1),
+            view = new DashboardPeriod(period.Id, period.Name, metered, read, metered == 0 ? 0m : Math.Round(100m * read / metered, 1),
                 bills.Where(b => b.Draft).Sum(b => b.N), bills.Where(b => !b.Draft).Sum(b => b.N), zones);
         }
 
         var recent = await db.Payments.AsNoTracking().Where(p => p.PaymentState == PaymentStatus.Posted).OrderByDescending(p => p.CreatedAt).Take(8)
-            .Select(p => new RecentPayment(p.ReceiptNumber, p.Consumer.Name, p.Channel.Name, p.TransactionDate, p.Amount)).ToListAsync(token);
+            .Select(p => new RecentPayment(p.Id, p.ReceiptNumber, p.ConsumerId, p.Consumer.Name, p.Channel.Name, p.TransactionDate, p.Amount)).ToListAsync(token);
 
         return new DashboardDto(counts, view,
             collected.Where(p => p.TransactionDate == today).Sum(p => p.Amount), collected.Count(p => p.TransactionDate == today), collected.Sum(p => p.Amount),
@@ -110,7 +112,7 @@ public sealed class AnalyticsService(IUnitOfWorkService uow, IAgingService aging
             await db.ApprovalInstances.AsNoTracking().CountAsync(a => a.State == ApprovalState.InProgress, token),
             await db.BillDisputes.AsNoTracking().CountAsync(d => d.DisputeState == DisputeStatus.Open, token),
             await db.Adjustments.AsNoTracking().CountAsync(a => a.AdjustmentState == AdjustmentStatus.Pending, token),
-            recent);
+            recent, today);
     }
 
     private async Task<ConsumerCounts> CountsAsync(CancellationToken token)

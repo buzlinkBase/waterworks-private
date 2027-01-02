@@ -33,13 +33,17 @@ public sealed class EarlyPaymentStep : IBillStep
     }
 }
 
+/// <summary>An incentive one paid bill earned.</summary>
+public sealed record EarnedIncentive(Guid LedgerEntryId, string BillNumber, DateOnly BillDate, DateOnly PaidOn, string Description, decimal Amount);
+
 /// <summary>When a charge was fully paid, and how much of it was paid with money (not credited by a memo).</summary>
 public sealed record Settlement(DateOnly On, decimal Paid);
 
 /// <summary>
-/// The incentives a set of consumers earned for their next bill. A posted bill is paid on the day the consumer's
+/// The incentives a set of consumers earned and were not given yet. A posted bill is paid on the day the consumer's
 /// credits first cover it and everything older (the oldest-first rule the cashier uses), so arrears have to be paid
-/// too. A bill is rewarded once, on the next bill; only posted bills count as rewarded, so making drafts again is safe.
+/// too. A bill is rewarded once: by a credit made with the payment (<see cref="EarlyPaymentCredits"/>), or else
+/// as a line of the next bill. Only posted bills count as rewarded, so making drafts again is safe.
 /// </summary>
 public sealed class EarlyPaymentBook
 {
@@ -50,7 +54,8 @@ public sealed class EarlyPaymentBook
 
     private EarlyPaymentBook(IReadOnlyList<EarlyPaymentRule> rules, ILookup<Guid, PaidBill> paid) { _rules = rules; _paid = paid; }
 
-    public static async Task<EarlyPaymentBook> LoadAsync(WaterWorksContext db, IReadOnlyCollection<Guid> consumerIds, CancellationToken token)
+    /// <param name="payments">Payments about to be saved: only the bills they settle are then in the book.</param>
+    public static async Task<EarlyPaymentBook> LoadAsync(WaterWorksContext db, IReadOnlyCollection<Guid> consumerIds, CancellationToken token, IReadOnlyList<LedgerEntry>? payments = null)
     {
         var none = Array.Empty<(Guid Consumer, PaidBill Bill)>();
         var rules = await db.EarlyPaymentRules.AsNoTracking().Where(r => r.IsEnabled).OrderBy(r => r.Name).ToListAsync(token);
@@ -73,6 +78,9 @@ public sealed class EarlyPaymentBook
         var rewarded = (await db.BillLines.AsNoTracking()
             .Where(l => l.Kind == BillLineKind.EarlyPayment && l.SourceLedgerEntryId != null && candidates.Contains(l.Bill.ConsumerId) && l.Bill.BillState != BillStatus.Draft)
             .Select(l => l.SourceLedgerEntryId!.Value).ToListAsync(token)).ToHashSet();
+        var before = payments is null ? null : ledger.ToDictionary(l => l.Key, l => Settlements(l.Value));
+        foreach (var p in payments ?? [])
+            if (ledger.TryGetValue(p.ConsumerId, out var own)) own.Add(new LedgerRow(p.Id, p.EntryDate, DateTime.MaxValue, p.Kind, p.Description, p.Reference, p.Debit, p.Credit, p.ReversesEntryId));
         var settled = ledger.ToDictionary(l => l.Key, l => Settlements(l.Value));
 
         var paid = new List<(Guid Consumer, PaidBill Bill)>();
@@ -83,6 +91,8 @@ public sealed class EarlyPaymentBook
             var entries = rows.Where(r => r.Reference == b.Number && r.Kind is (LedgerEntryKind.Bill or LedgerEntryKind.Penalty)).ToList();
             var main = entries.FirstOrDefault(r => r.Kind == LedgerEntryKind.Bill);
             if (main is null || rewarded.Contains(main.Id) || !entries.All(e => settled[b.ConsumerId].ContainsKey(e.Id))) continue;
+            if (before is not null && entries.All(e => before[b.ConsumerId].ContainsKey(e.Id))) continue;
+            if (EarlyPaymentCredits.Given(rows).Any(r => r.Reference == b.Number)) continue;
             var on = entries.Max(e => settled[b.ConsumerId][e.Id].On);
             paid.Add((b.ConsumerId, new PaidBill(main.Id, b.Number, b.BillDate, b.DueDate, b.Water.Sum(), new Settlement(on, settled[b.ConsumerId][main.Id].Paid))));
         }
@@ -119,24 +129,35 @@ public sealed class EarlyPaymentBook
         return result;
     }
 
-    public IReadOnlyList<EarlyPaymentInput> For(Guid consumerId, DateOnly billDate, Guid classificationId)
+    /// <summary>What the next bill, dated <paramref name="billDate"/>, takes off.</summary>
+    public IReadOnlyList<EarlyPaymentInput> For(Guid consumerId, DateOnly billDate, Guid classificationId) =>
+        Earned(consumerId, classificationId).Where(e => e.BillDate < billDate).Select(e => new EarlyPaymentInput(e.LedgerEntryId, e.Description, e.Amount)).ToList();
+
+    public IReadOnlyList<EarnedIncentive> Earned(Guid consumerId, Guid classificationId)
     {
-        var result = new List<EarlyPaymentInput>();
-        foreach (var bill in _paid[consumerId].Where(b => b.BillDate < billDate).OrderBy(b => b.BillDate))
+        var result = new List<EarnedIncentive>();
+        foreach (var bill in _paid[consumerId].OrderBy(b => b.BillDate))
         {
             var best = _rules.Where(r => r.ClassificationId is null || r.ClassificationId == classificationId)
-                .Where(r => r.EffectiveFrom <= bill.BillDate && (r.EffectiveTo is null || r.EffectiveTo >= bill.BillDate) && bill.Settled.On <= Deadline(r, bill.DueDate))
+                .Where(r => r.EffectiveFrom <= bill.BillDate && (r.EffectiveTo is null || r.EffectiveTo >= bill.BillDate) && bill.Settled.On <= Deadline(r, bill.BillDate, bill.DueDate))
                 .Select(r => (Rule: r, Amount: Price(r, bill.Water, bill.Settled.Paid))).Where(x => x.Amount > 0)
                 .OrderByDescending(x => x.Amount).FirstOrDefault();
             if (best.Rule is not null)
-                result.Add(new EarlyPaymentInput(bill.LedgerEntryId, $"{best.Rule.Name} for bill {bill.Number}", best.Amount));
+                result.Add(new EarnedIncentive(bill.LedgerEntryId, bill.Number, bill.BillDate, bill.Settled.On, $"{best.Rule.Name} for bill {bill.Number}", best.Amount));
         }
         return result;
     }
 
-    /// <summary>The last day a bill can be paid and still earn the incentive.</summary>
-    public static DateOnly Deadline(EarlyPaymentRule rule, DateOnly dueDate) =>
-        rule.Timing == EarlyPaymentTiming.BeforeDueDate ? dueDate.AddDays(-rule.Lead) : dueDate.AddMonths(-rule.Lead);
+    /// <summary>
+    /// The last day a bill can be paid and still earn the incentive. A bill made later than that, because its due date is
+    /// close, can still be paid early on the day it is dated. Months ahead is for money paid in advance, so it has no such day.
+    /// </summary>
+    public static DateOnly Deadline(EarlyPaymentRule rule, DateOnly billDate, DateOnly dueDate)
+    {
+        if (rule.Timing == EarlyPaymentTiming.MonthsAhead) return dueDate.AddMonths(-rule.Lead);
+        var last = dueDate.AddDays(-rule.Lead);
+        return last < billDate ? billDate : last;
+    }
 
     /// <summary>What a rule gives for one paid bill: never more than its ceiling, nor than what was paid.</summary>
     public static decimal Price(EarlyPaymentRule rule, decimal water, decimal paid)

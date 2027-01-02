@@ -41,6 +41,8 @@ export interface ConsumerRequest {
   opening?: OpeningEntryRequest | null;
   /** Only when adding: an account of the same owner, to link the new one to. */
   connectionOfId?: string | null;
+  /** Puts the consumer right after this one of the same route, in place of a sequence. */
+  afterConsumerId?: string | null;
 }
 
 export interface OpeningEntryRequest {

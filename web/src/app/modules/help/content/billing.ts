@@ -8,7 +8,7 @@ export const BILLING_ARTICLES: HelpArticle[] = [
     chapter: "Consumers",
     summary: "Find a consumer, see their meter and ledger, change their details, and link the accounts of one owner.",
     permission: "waterworks:Consumer:View",
-    paths: ["/consumers", "/meters"],
+    paths: ["/consumers", "/meters", "/map"],
     sections: [
       {
         heading: "Working with consumers",
@@ -16,6 +16,7 @@ export const BILLING_ARTICLES: HelpArticle[] = [
           { text: "Search by name, account number, address or meter number, or filter by barangay, zone and route.", link: { label: "Consumers", to: "/consumers" } },
           { text: "Open a consumer to see the meter history, the ledger and their balance." },
           { text: "A meter is put on a consumer from the consumer's page. The Meters page shows the stock and where each meter is.", link: { label: "Meters", to: "/meters" } },
+          { text: "If the installed date or starting reading was typed wrong, press Correct installation (the pencil) beside the meter. To change the starting reading, reject the month's reading first if it is already approved. After a bill is posted from it, correct the bill with a memo instead." },
           { text: "To remove or replace a meter, press Take off on the consumer's page and enter its reading. The usage since the last bill is charged at once. Then put the new meter on: it starts from its own reading." },
           { text: "A meter taken off a consumer in working condition is back in stock at once, ready for the next consumer. A faulty one is kept aside until you mark it good." },
         ],
@@ -27,6 +28,15 @@ export const BILLING_ARTICLES: HelpArticle[] = [
           "The name, address, phone and email are also on the Admin app's Consumers list. Change them in either place. Your other One Punch apps don't receive consumers.",
           "Press Ctrl+K and type a name or account number to jump straight to a consumer.",
         ],
+      },
+      {
+        heading: "See them on the map",
+        steps: [
+          { text: "Open the map to see each consumer as a dot in the color of its classification, each route as a line in walking order, and the zones and barangays outlined around their consumers.", link: { label: "Map", to: "/map" } },
+          { text: "Choose a barangay, zone or route to look closer, and click a dot to see whose it is." },
+          { text: "Consumers with no location are listed under the map. Press Add location, search for the street, barangay or landmark to move the map there, and click where the meter is. Or fill the latitude and longitude columns in the consumer import. To correct one, click its dot and press Move." },
+        ],
+        tips: ["If a zone stretches far outside its area, one of its consumers probably has a wrong coordinate or the wrong route."],
       },
       {
         heading: "Close an account",
@@ -68,7 +78,10 @@ export const BILLING_ARTICLES: HelpArticle[] = [
         steps: [
           { text: "Press New application. If the applicant already has an account, choose it under Existing consumer: their name and contact details are copied." },
           { text: "Enter the applicant's name, the address of the connection, contact details, the classification, the meter size and the route where it will be read." },
-          { text: "Inspect it, then approve it (this may go through an approval workflow). The account is created and the fees are charged. An application can also be rejected or cancelled." },
+          { text: "Under After which consumer, choose the neighbor the meter reader visits just before this one. Left blank, the new account goes last on the route." },
+          { text: "Tick Exempt from VAT only for an applicant who never pays it. It is copied to the account on approval." },
+          { text: "Inspect it. The inspector can set or correct After which consumer from what is seen on site, and press Choose on the map to click where the meter goes." },
+          { text: "Approve it (this may go through an approval workflow). The account is created and the fees are charged. An application can also be rejected or cancelled." },
           { text: "The consumer pays the fees at the cashier. Install meter appears only after that.", link: { label: "Cashier counter", to: "/cashiering/counter" } },
           { text: "Use Install meter: pick a meter in stock and enter its reading. Then use Activate." },
         ],
@@ -103,7 +116,7 @@ export const BILLING_ARTICLES: HelpArticle[] = [
         steps: [
           { text: "Press Move a connection, or open the consumer and press it there. Choose the consumer and where it goes, and give the reason.", link: { label: "Transfers", to: "/transfers" } },
           { text: "Tick the documents received. You can add the rest later with Documents." },
-          { text: "Inspect the new place. Add materials or permits as charges." },
+          { text: "Inspect the new place, and press Choose on the map to click where the meter goes. Add materials or permits as charges." },
           { text: "Someone else approves it. The fee and the added charges go on the account." },
           { text: "The consumer pays what they owe and the charges.", link: { label: "Cashier counter", to: "/cashiering/counter" } },
           { text: "Once the crew has moved it, use Record the move. The account now has the new address and is read last on its new route." },
@@ -152,11 +165,12 @@ export const BILLING_ARTICLES: HelpArticle[] = [
           { text: "Press New application. Choose the consumer and the discount. A consumer not registered yet is added with Add new consumer at the top of the list: save it in the new tab, then come back and pick it." },
           { text: "Enter the ID number from the Senior citizen or PWD ID. Some discounts require it. One ID can back only one active enrollment of a discount." },
           { text: "If the discount is for another person in the household, write their name under Discount is for." },
+          { text: "Under E-VAT, leave As the discount says, or choose for this consumer. The exemption lasts only while the discount is given." },
           { text: "Tick the documents shown. All required documents must be on file before approval." },
           { text: "Approve it (a manager, or the approval workflow). Set when it starts and its renewal date, or leave them to the discount's default validity." },
         ],
         tips: [
-          "Use ID details to correct the ID number or the name while the enrollment is still pending.",
+          "Use ID and E-VAT details to correct the ID number, the name or the E-VAT choice while the enrollment is still pending.",
           "Enrollments ending within 30 days are flagged on the bill so staff can renew them. Renewing may ask for the documents again.",
         ],
       },
@@ -189,6 +203,33 @@ export const BILLING_ARTICLES: HelpArticle[] = [
       },
     ],
     related: ["bill-cycle"],
+  },
+  {
+    id: "water-produced",
+    title: "Recording the water produced",
+    audience: "billing",
+    chapter: "Readings",
+    summary: "What went into the network each month, to see how much was not billed.",
+    permission: ["waterworks:Reading:Capture", "waterworks:Reading:View"],
+    paths: ["/production"],
+    sections: [
+      {
+        heading: "Add your sources once",
+        steps: [
+          { text: "Under Sources and zone meters, add each well, spring, plant or connection where water enters your network. This needs permission to change master data.", link: { label: "Water produced", to: "/production" } },
+          { text: "Add a zone meter if a meter measures the water going into one zone. It is not added to the water produced, because a source already counted it; it shows the loss of that zone." },
+        ],
+      },
+      {
+        heading: "Every month",
+        steps: [
+          { text: "Choose the billing period and enter the two readings of each meter. The previous one is filled in from the last month." },
+          { text: "If a meter was replaced, or there is none, enter the volume instead." },
+          { text: "Open the Water balance report to compare it with the bills.", link: { label: "Water balance", to: "/reports/water-balance" } },
+        ],
+      },
+    ],
+    related: ["readings", "reports"],
   },
   {
     id: "bill-cycle",
@@ -427,7 +468,32 @@ export const BILLING_ARTICLES: HelpArticle[] = [
     sections: [
       {
         heading: "Find a report",
-        steps: [{ text: "Open Reports and pick one: readings, bills, collections, memos, early payment incentives or disconnections for the month.", link: { label: "Reports", to: "/reports" } }],
+        steps: [
+          { text: "Open Reports in the side menu and pick one. They are grouped by readings, water, billing, collections, receivables and consumers; press Ctrl K and type part of a name to find it faster.", link: { label: "Reading progress", to: "/reports/reading-progress" } },
+          { text: "Choose the billing period, the dates or the consumer, when the report asks for one." },
+          { text: "Click a figure or name shown as a link to see what it is made of: a total opens the list behind it, and a list opens the consumer, the bill or the receipt. Press Back to return, or Show everything to see the whole list." },
+          { text: "Use PDF to open it ready to print, or Export to Excel to work on the numbers. CSV is for loading it into another system." },
+        ],
+      },
+      {
+        heading: "Which one to use",
+        steps: [
+          { text: "Before posting bills: the Proof list shows every bill of the month on one line, drafts too." },
+          { text: "At the end of the day: Daily cash shows what each cashier should hold and what was counted, and Collections by cashier what each received." },
+          { text: "At the end of the month: the Receivable summary shows what was owed at the start, what was added and paid, and what was owed at the end, by zone. Ending balances shows the same for each consumer." },
+          { text: "To follow up on debts: Delinquent consumers lists who is past the due date, the longest first." },
+          { text: "For the water lost: Water balance compares what was produced with what was billed, by zone where the zone has its own meter.", link: { label: "Water produced", to: "/production" } },
+          { text: "Figures for regulators gathers the month's connections, water, billing and collections, to copy into the form your regulator gives you. It is not an official form." },
+        ],
+      },
+      {
+        heading: "Have a report emailed by itself",
+        steps: [
+          { text: "Open Scheduled reports and choose Schedule a report.", link: { label: "Scheduled reports", to: "/reports/scheduled" } },
+          { text: "Choose the report, the file, how often and at what time. A daily one is about the day before, a weekly one about the 7 days before, a monthly one about the month before." },
+          { text: "Choose who receives it. Only members who may export reports can, and someone who loses that permission stops receiving it." },
+          { text: "Send now sends it at once, to check it. If one could not be sent, the reason shows under Last sent." },
+        ],
       },
     ],
     related: ["analytics"],
@@ -437,7 +503,7 @@ export const BILLING_ARTICLES: HelpArticle[] = [
     title: "Read the analytics",
     audience: "billing",
     chapter: "Follow-up",
-    summary: "Charts of billing, collections, debts, water, service, corrections and approvals, and the records behind each figure.",
+    summary: "Charts of billing, collections, debts, classifications, water, service, corrections and approvals, and the records behind each figure.",
     permission: "waterworks:Water Reports:View",
     paths: ["/analytics"],
     sections: [
@@ -447,6 +513,7 @@ export const BILLING_ARTICLES: HelpArticle[] = [
           { text: "Billing: what the bills charged, who was charged, how much is still unpaid, and why consumers were not billed.", link: { label: "Billing", to: "/analytics/billing" } },
           { text: "Collections: what was paid and by which channel, how much of the billing it covers, and which bills are paid on time.", link: { label: "Collections", to: "/analytics/collections" } },
           { text: "Receivables: who owes today and for how long, and what was owed at each month's end.", link: { label: "Receivables", to: "/analytics/receivables" } },
+          { text: "Classifications: how many of your consumers each classification is, beside its share of the water, the billing and what is owed.", link: { label: "Classifications", to: "/analytics/classifications" } },
           { text: "Water and readings: water billed, meters read and not read, and readings that needed a second look.", link: { label: "Water and readings", to: "/analytics/water" } },
           { text: "Service: applications, new connections, disconnections and reconnections.", link: { label: "Service", to: "/analytics/service" } },
           { text: "Corrections: discounts, memos and bill disputes.", link: { label: "Corrections", to: "/analytics/corrections" } },

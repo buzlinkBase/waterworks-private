@@ -128,64 +128,67 @@ public static class BillPdf
             column.Item().Table(table =>
             {
                 table.ColumnsDefinition(c => { c.RelativeColumn(5.4f); c.RelativeColumn(3.5f); c.RelativeColumn(1.5f); });
-                table.Cell().Border(0.5f).PaddingLeft(3).Text("NOTE:").Bold();
+                table.Cell().Text("NOTE:").Bold();
                 table.Cell().Border(0.5f).PaddingHorizontal(3).Text("TOTAL UNPAID AMOUNT").Bold();
                 table.Cell().Border(0.5f).PaddingHorizontal(3).AlignRight().Text(Amount(bill.UnpaidBefore)).Bold();
             });
             if (bill.AdvanceBefore > 0) column.Item().Element(e => AdvanceTable(e, bill));
+            var remarks = bill.Remarks ?? BillRemarks.None;
             column.Item().Row(row =>
             {
-                row.RelativeItem(5.4f).Column(c =>
+                row.RelativeItem(5.4f).PaddingRight(12).Column(c =>
                 {
+                    c.Spacing(2);
+                    // A date is never split over two lines at its hyphens.
+                    static string Whole(DateOnly value) => Day(value).Replace('-', '\u2011');
+                    void Note(string text) => c.Item().Row(note =>
+                    {
+                        note.ConstantItem(9).Text("*").FontSize(8);
+                        note.RelativeItem().Text(text).FontSize(8);
+                    });
+                    if (remarks.EarlyCredited > 0)
+                        Note($"Thank you for paying early. Your early payment discount of {Money(remarks.EarlyCredited)} was credited to your account and is already counted in this bill.");
                     if (bill.AmountToPay == 0)
                     {
-                        c.Item().Text(bill.AdvanceBefore > 0 ? "* Your advance payment or credit covers this bill. There is nothing to pay." : "* There is nothing to pay on this bill.").FontSize(8);
+                        Note(bill.AdvanceBefore > 0 ? "Your advance payment or credit covers this bill. There is nothing to pay." : "There is nothing to pay on this bill.");
                         return;
                     }
-                    c.Item().Text($"* To avoid disconnection of your water service, please settle your account on or before {Day(bill.DueDate)}.").FontSize(8);
-                    c.Item().Text("* If payment has been made after the due date, please disregard the unpaid amount indicated.").FontSize(8);
+                    Note($"To avoid inconvenience of water service disconnection, please settle your account on or before {Whole(bill.DueDate)}. Service may be disconnected on {Whole(bill.DisconnectionDate)}.");
+                    Note("If payment has been made after the due date, please disregard the unpaid amount indicated.");
+                    if (remarks.EarlyUntil is { } until)
+                        Note($"Early payment discount: pay the total amount due on or before {Whole(until)} and {Money(remarks.EarlyDiscount)} will be applied to your next billing.");
+                    if (remarks.LateAfter is { } after)
+                        Note($"Charge for late payment: {Money(remarks.LateCharge)} will be added to your next billing if this bill is unpaid after {Whole(after)}.");
                 });
                 row.RelativeItem(5f).Column(c =>
                 {
-                    if (bill.PreviousBalance > 0)
-                        c.Item().AlignRight().Text($"FOR DISCONNECTION ({Day(bill.DisconnectionDate)}). DISREGARD IF PAID").FontSize(7);
+                    c.Spacing(6);
+                    if (bill.AmountToPay > 0) c.Item().AlignRight().Text("FOR DISCONNECTION. DISREGARD IF PAID").FontSize(8);
                     c.Item().Row(total =>
                     {
-                        total.RelativeItem().Text("TOTAL AMOUNT DUE").Bold().FontSize(11);
+                        total.RelativeItem().PaddingLeft(3).Text("TOTAL AMOUNT DUE").Bold().FontSize(11);
                         total.AutoItem().Text(Money(bill.AmountToPay)).Bold().FontSize(12).Underline();
                     });
                 });
             });
 
-            // What the penalty and the discounts came to.
-            if (penalties.Count > 0 || discounts.Count > 0)
+            // What paying late or early does to the next bill, and the senior citizen discount this bill was given.
+            column.Item().Column(c =>
             {
-                column.Item().Border(0.5f).Column(c =>
+                c.Item().Text("REMARKS:").Bold();
+                c.Item().Table(table =>
                 {
-                    c.Item().Background(Colors.Grey.Lighten3).PaddingHorizontal(3).Text("REMARKS:").Bold();
-                    c.Item().Row(row =>
+                    table.ColumnsDefinition(w => { for (var i = 0; i < 3; i++) { w.RelativeColumn(1.5f); w.RelativeColumn(); } });
+                    void Remark(string label, decimal value)
                     {
-                        if (penalties.Count > 0)
-                            row.RelativeItem().BorderRight(0.5f).Padding(3).Row(cell =>
-                            {
-                                cell.RelativeItem().Text("Charge for Late Payment");
-                                cell.AutoItem().Text(Money(penalties.Sum(p => p.Amount))).Bold();
-                            });
-                        foreach (var d in discounts)
-                            row.RelativeItem().BorderRight(0.5f).Padding(3).Row(cell =>
-                            {
-                                cell.RelativeItem().Text(d.Description);
-                                cell.AutoItem().Text(Money(-d.Amount)).Bold();
-                            });
-                    });
+                        table.Cell().Border(0.5f).PaddingHorizontal(3).PaddingVertical(2).Text(label).FontSize(8);
+                        table.Cell().Border(0.5f).PaddingHorizontal(3).PaddingVertical(2).AlignRight().Text(Money(value)).FontSize(8).Bold();
+                    }
+                    Remark("Charge for Late Payment", remarks.LateCharge);
+                    Remark("Early Payment Discount", remarks.EarlyDiscount);
+                    Remark("Senior Citizen Discount", -bill.Lines.Where(l => l.Kind == BillLineKind.Discount && l.Description.Contains("senior", StringComparison.OrdinalIgnoreCase)).Sum(l => l.Amount));
                 });
-            }
-
-            if (bill.AmountToPay == 0 && string.IsNullOrWhiteSpace(options.Footer)) return;
-            column.Item().Border(0.5f).Padding(3).Column(c =>
-            {
-                if (bill.AmountToPay > 0) c.Item().Text($"A penalty is charged on what is unpaid after {Day(bill.PenaltyDate)}, and service may be disconnected on {Day(bill.DisconnectionDate)}.").FontSize(8);
-                if (!string.IsNullOrWhiteSpace(options.Footer)) c.Item().AlignCenter().Text(options.Footer).Bold();
+                if (!string.IsNullOrWhiteSpace(options.Footer)) c.Item().Border(0.5f).Padding(3).AlignCenter().Text(text => { text.AlignCenter(); text.Span(options.Footer).Bold(); });
             });
         });
     }
@@ -199,13 +202,17 @@ public static class BillPdf
             column.Item().Table(table =>
             {
                 table.ColumnsDefinition(c => { c.RelativeColumn(5.4f); c.RelativeColumn(3.5f); c.RelativeColumn(1.5f); });
-                void Line(string label, decimal value)
+                void Line(string label, decimal value, bool bold = true)
                 {
                     table.Cell().Text(string.Empty);
-                    table.Cell().Border(0.5f).PaddingHorizontal(3).PaddingVertical(1).Text(label).Bold();
-                    table.Cell().Border(0.5f).PaddingHorizontal(3).PaddingVertical(1).AlignRight().Text(Amount(value)).Bold();
+                    var l = table.Cell().Border(0.5f).PaddingHorizontal(3).PaddingVertical(1).Text(label);
+                    var v = table.Cell().Border(0.5f).PaddingHorizontal(3).PaddingVertical(1).AlignRight().Text(Amount(value));
+                    if (bold) { l.Bold(); v.Bold(); }
                 }
                 Line("ADVANCE BEFORE THIS BILL", bill.AdvanceBefore);
+                // Part of the line above, not added to it. When an old balance used some of it up, only the note tells of it.
+                if (bill.Remarks is { EarlyCredited: > 0 } early && early.EarlyCredited <= bill.AdvanceBefore)
+                    Line($"INCLUDES EARLY PAYMENT DISCOUNT{(early.EarlyCreditedFor is { } months ? $" ({months.ToUpperInvariant()})" : "")}", early.EarlyCredited, bold: false);
                 Line("LESS: APPLIED TO THIS BILL", bill.AdvanceApplied);
                 Line("ADVANCE LEFT FOR NEXT BILLS", bill.AdvanceLeft);
             });

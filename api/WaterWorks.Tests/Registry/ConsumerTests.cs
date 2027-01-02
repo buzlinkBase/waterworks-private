@@ -21,10 +21,31 @@ public class ConsumerTests
 
         first.AccountNo.Should().Be("000001");
         second.AccountNo.Should().Be("000002");
-        (first.Sequence, second.Sequence).Should().Be((1, 2));
+        (first.Sequence, second.Sequence).Should().Be((10, 20));
         first.BarangayName.Should().Be("Poblacion");
         first.ZoneName.Should().Be("Zone 1");
         first.State.Should().Be("Active");
+    }
+
+    [Fact]
+    public async Task AnEmail_IsChecked_ButAnOldBadOneDoesNotStopOtherChanges()
+    {
+        await using var l = await Location.CreateAsync();
+        var route = await l.AddRouteAsync();
+        var ana = await l.AddConsumerAsync("Ana", route);
+        ConsumerRequest With(string? email, string name = "Ana") => new(ana.AccountNo, name, null, null, email, null, ana.ClassificationId, route.Id, null, null, null, null);
+
+        (await l.Consumers.UpdateAsync(ana.Id, With(" ana.cruz+water@mail.example.com "), default)).Email.Should().Be("ana.cruz+water@mail.example.com");
+        foreach (var bad in new[] { "ana", "ana@example", "ana@example.com, ben@example.com", "@example.com" })
+        {
+            var save = () => l.Consumers.UpdateAsync(ana.Id, With(bad), default);
+            await save.Should().ThrowAsync<RuleException>().WithMessage("*not valid*");
+        }
+        (await l.Consumers.UpdateAsync(ana.Id, With(null), default)).Email.Should().BeNull();
+
+        (await l.Db.Consumers.SingleAsync(c => c.Id == ana.Id)).Email = "none";
+        await l.Db.SaveChangesAsync();
+        (await l.Consumers.UpdateAsync(ana.Id, With("none", "Ana Cruz"), default)).Name.Should().Be("Ana Cruz");
     }
 
     [Fact]
@@ -67,7 +88,7 @@ public class ConsumerTests
         var moved = await l.Consumers.UpdateAsync(consumer.Id, new ConsumerRequest(consumer.AccountNo, "Ana", "Purok 1", null, null, null, consumer.ClassificationId, b.Id, null, null, null, null), default);
 
         (moved.BarangayName, moved.ZoneName, moved.RouteName).Should().Be(("San Jose", "Zone 9", "Route Z"));
-        moved.Sequence.Should().Be(1);
+        moved.Sequence.Should().Be(10);
     }
 
     [Fact]

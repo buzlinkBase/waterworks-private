@@ -8,8 +8,17 @@ export const useChannels = () => useQuery({ queryKey: [...CASHIERING_KEY, "chann
 export const useMySession = () => useQuery({ queryKey: [...CASHIERING_KEY, "session"], queryFn: cashieringApi.session });
 export const useSessions = (from?: string, to?: string) =>
   useQuery({ queryKey: [...CASHIERING_KEY, "sessions", from, to], queryFn: () => cashieringApi.sessions(from, to) });
-export const useLookup = (search: string) =>
-  useQuery({ queryKey: [...CASHIERING_KEY, "lookup", search], queryFn: () => cashieringApi.lookup(search), enabled: search.trim().length >= 2, placeholderData: keepPreviousData });
+/** The first matches of a search or, with `all`, one page of every consumer, which the search narrows. */
+export const useLookup = (search: string, all: boolean, page: number) =>
+  useQuery({
+    queryKey: [...CASHIERING_KEY, "lookup", search, all, page],
+    queryFn: async () => {
+      if (all) return cashieringApi.consumers(search, page);
+      const items = await cashieringApi.lookup(search);
+      return { items, total: items.length, page: 1, pageSize: items.length };
+    },
+    enabled: all || search.trim().length >= 2, placeholderData: keepPreviousData,
+  });
 export const useDue = (consumerId: string | null) =>
   useQuery({ queryKey: [...CASHIERING_KEY, "due", consumerId], queryFn: () => cashieringApi.due(consumerId!), enabled: !!consumerId });
 export const usePayments = (query: PaymentQuery) =>

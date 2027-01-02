@@ -1,5 +1,6 @@
 import httpClient from "@onepunch/core/http/http-client";
 import { API_PREFIX, buildApiUrl } from "@/core/http/api-url.util";
+import type { PagedResult } from "@/shared/models/paged-result.model";
 import type { Channel, CollectionReport, ConsumerHit, Due, PaymentPage, PaymentQuery, Payment, ReceiveRequest, Session } from "../models/cashiering.model";
 
 const ENDPOINT = buildApiUrl(API_PREFIX.waterworks ?? "", "cashiering");
@@ -12,6 +13,7 @@ export const cashieringApi = {
   close: (countedCash: number, notes: string | null) => httpClient.postUnwrapped<Session>(`${ENDPOINT}/session/close`, { countedCash, notes }),
   sessions: (from?: string, to?: string) => httpClient.getUnwrapped<Session[]>(`${ENDPOINT}/sessions`, { params: { from, to } }),
   lookup: (search: string) => httpClient.getUnwrapped<ConsumerHit[]>(`${ENDPOINT}/lookup`, { params: { search } }),
+  consumers: (search: string, page: number) => httpClient.getUnwrapped<PagedResult<ConsumerHit>>(`${ENDPOINT}/consumers`, { params: { search, page } }),
   due: (consumerId: string) => httpClient.getUnwrapped<Due>(`${ENDPOINT}/consumers/${consumerId}/due`),
   receive: (body: ReceiveRequest) => httpClient.postUnwrapped<Payment>(`${ENDPOINT}/payments`, body),
   payments: (params: PaymentQuery) => httpClient.getUnwrapped<PaymentPage>(`${ENDPOINT}/payments`, { params }),

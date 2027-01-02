@@ -78,24 +78,25 @@ public sealed class ChargesService(IUnitOfWorkService uow, TimeProvider clock) :
         // Surcharges: the saved active ones in force, minus the one being edited, plus the draft.
         var surcharges = (await db.Surcharges.AsNoTracking().Where(s => s.IsActive && s.Id != request.EditingId).OrderBy(s => s.SortOrder).ThenBy(s => s.Name).ToListAsync(token))
             .Where(s => (s.ClassificationId is null || s.ClassificationId == classification.Id) && InWindow(s.EffectiveFrom, s.EffectiveTo, date))
-            .Select(s => new SurchargeInput(s.Name, s.Amount, s.Method, s.MinAmount, s.MaxAmount, s.Id, s.Base)).ToList();
+            .Select(s => new SurchargeInput(s.Name, s.Amount, s.Method, s.MinAmount, s.MaxAmount, s.Id, s.Base, IsVat: s.IsVat)).ToList();
         if (request.DraftSurcharge is { } ds)
         {
             if (ds.Method == SurchargeMethod.Percent ? ds.Amount is <= 0 or > 100 : ds.Amount <= 0) throw new RuleException("Give the surcharge an amount or percentage to try it.");
             if (InWindow(ds.EffectiveFrom, ds.EffectiveTo, date) && (ds.ClassificationId is null || ds.ClassificationId == classification.Id))
-                surcharges.Add(new SurchargeInput(Text.Clean(ds.Name) ?? "New surcharge", ds.Amount, ds.Method, ds.MinAmount, ds.MaxAmount, request.EditingId ?? Guid.NewGuid(), ds.Base));
+                surcharges.Add(new SurchargeInput(Text.Clean(ds.Name) ?? "New surcharge", ds.Amount, ds.Method, ds.MinAmount, ds.MaxAmount, request.EditingId ?? Guid.NewGuid(), ds.Base,
+                    IsVat: request.EditingId is { } editing && await db.Surcharges.AnyAsync(s => s.Id == editing && s.IsVat, token)));
         }
 
         // Discounts: every active type in force, as if the consumer held them all, in the order billing takes them.
         var types = await db.DiscountTypes.AsNoTracking().Include(t => t.Waivers).Where(t => !request.WithoutDiscounts && t.IsActive && t.Id != request.EditingId).ToListAsync(token);
         var discounts = types.Where(t => InWindow(t.EffectiveFrom, t.EffectiveTo, date))
-            .Select(t => (t.SortOrder, t.Name, Input: new DiscountInput(t.Name, t.Method, t.Value, t.MaxConsumption, null, t.Code, t.AppliesTo, t.CanStack, t.MaxAmountPerBill, t.LabelTemplate, t.ConsumptionRule, t.Waivers.Select(w => w.SurchargeId).ToList()))).ToList();
+            .Select(t => (t.SortOrder, t.Name, Input: new DiscountInput(t.Name, t.Method, t.Value, t.MaxConsumption, null, t.Code, t.AppliesTo, t.CanStack, t.MaxAmountPerBill, t.LabelTemplate, t.ConsumptionRule, t.Waivers.Select(w => w.SurchargeId).ToList(), t.ExemptsVat))).ToList();
         if (request.DraftDiscount is { } dd && InWindow(dd.EffectiveFrom, dd.EffectiveTo, date))
         {
             if (dd.Value <= 0) throw new RuleException("Give the discount a value to try it.");
             var label = LabelTemplate.Clean(dd.LabelTemplate, LabelTemplate.DiscountTokens);
             var name = Text.Clean(dd.Name) ?? "New discount";
-            discounts.Add((dd.SortOrder, name, new DiscountInput(name, dd.Method, dd.Value, dd.MaxConsumption, null, Text.Clean(dd.Code), dd.AppliesTo, dd.CanStack, dd.MaxAmountPerBill, label, dd.ConsumptionRule, dd.WaivedSurchargeIds)));
+            discounts.Add((dd.SortOrder, name, new DiscountInput(name, dd.Method, dd.Value, dd.MaxConsumption, null, Text.Clean(dd.Code), dd.AppliesTo, dd.CanStack, dd.MaxAmountPerBill, label, dd.ConsumptionRule, dd.WaivedSurchargeIds, dd.ExemptsVat)));
         }
 
         // Penalties: each enabled type in force, priced on one overdue bill of the given unpaid amount.

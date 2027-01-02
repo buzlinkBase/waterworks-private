@@ -42,7 +42,7 @@ function DueList() {
   const [notes, setNotes] = useState("");
   const [promising, setPromising] = useState<Candidate | null>(null);
 
-  const routes = useMemo(() => [...new Set((data ?? []).map((c) => c.routeName))].sort(), [data]);
+  const routes = useMemo(() => [...new Set((data ?? []).map((c) => c.routeName))], [data]);
   const rows = useMemo(() => {
     const text = search.trim().toLowerCase();
     return (data ?? []).filter((c) => (!route || c.routeName === route) && (!text || `${c.name} ${c.accountNo} ${c.address ?? ""}`.toLowerCase().includes(text)));

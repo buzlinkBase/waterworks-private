@@ -11,6 +11,7 @@ public enum AnalyticsArea
     Service = 4,
     Corrections = 5,
     Approvals = 6,
+    Classifications = 7,
 }
 
 /// <summary>How a figure is read and written.</summary>

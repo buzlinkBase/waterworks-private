@@ -230,7 +230,7 @@ Rules: `decimal` money, line-level away-from-zero rounding, `DateOnly`, one read
 ## 20. Phase 8 as built — Slice 2, step 2: penalties (M4.5)
 
 **Rule** (one per location, off until set; Setup → Penalties): a percentage of what is still unpaid or a flat amount per overdue bill; grace days after the bill's penalty date; once per bill or again at every bill run; optional cap as a percentage of the bill's charge (all penalties on one bill together).
-**When**: at bill-run generation. A posted bill is overdue when the consumer's new bill date is past its penalty date plus the grace days and part of it is still open. "Open" comes from the ledger by the same oldest-first rule the cashier uses, so partial payments reduce the penalty and a fully paid bill has none. Only the bill entries are penalised (not opening balances or earlier penalties: no compounding yet). The penalty is a `Penalty` line on the new bill, described with the bill number and basis, flagged "Has penalty" on the proof list.
+**When**: at bill-run generation. A posted bill is overdue when the consumer's new bill date is past its penalty date plus the grace days and part of it is still open. "Open" comes from the ledger by the same oldest-first rule the cashier uses, so partial payments reduce the penalty and a fully paid bill has none. **Changed 2027-01-02:** the first bill after the penalty date (plus grace) charges what was unpaid at the end of that day, leaving out payments dated later, so a bill paid late before the next run is charged too. Later runs use what is still open. Memos and removed bills still reduce it, and a bill that was disputed while disputes hold penalties is charged only on what is still open. Only the bill entries are penalised (not opening balances or earlier penalties: no compounding yet). The penalty is a `Penalty` line on the new bill, described with the bill number and basis, flagged "Has penalty" on the proof list.
 **Safety**: only posted bills count towards "already penalised", so making the bills again never doubles a penalty. A draft stays valid if a payment arrives before posting (penalties are fixed by the proof list; the stale check ignores them). Consumers can be marked **penalty exempt** (consumer form and page). Penalties are not discounted.
 **Ledger**: on posting, the water charges and the penalties are separate entries (`Bill` and `Penalty`, same bill number), so the cashier's open items show which is which, and payment allocation treats a penalty like any charge.
 **API** `api/v1/penalties/rule` (GET/PUT, follows `Location Settings` View/Edit; no new permission codes). Migration `Penalties` (PenaltyRule, `BillLine.SourceLedgerEntryId`, `Consumer.PenaltyExempt`), applied locally.
@@ -370,17 +370,37 @@ Still needing a decision or a provider: notifications, payment gateway, mobile r
 
 ## Early payment incentives (M4.14, M9.10) — as built
 
-- `EarlyPaymentRule` (migration `EarlyPaymentRules`), `EarlyPaymentService`, `api/v1/early-payments`, tab **Early payment** in Charges. Location Settings permissions. None by default.
+- `EarlyPaymentRule` (migration `EarlyPaymentRules`), `EarlyPaymentService`, `api/v1/early-payments`, tab **Early payment** in Charges. Location Settings permissions. Every location starts with one (see Statement remarks).
 - Two timings: **BeforeDueDate** (paid in full N days before due) and **MonthsAhead** (paid N months before due, from money paid in advance; checked bill by bill). Percent of the paid bill's water charge after discounts, or a fixed amount; ceiling, classification, bill-date window. The start date is required, so a new rule never rewards old bills by surprise.
-- `EarlyPaymentBook` works out from the ledger the day each posted bill was covered (credits in date order, oldest charges first). `EarlyPaymentStep` takes the incentive off the **next** bill as a `BillLineKind.EarlyPayment` line, after every charge, never more than that bill's charges without penalties. One incentive per paid bill (the largest). The line keeps the paid bill's ledger entry, which is what stops a second one.
+- `EarlyPaymentBook` works out from the ledger the day each posted bill was covered (credits in date order, oldest charges first). The payment that settles a bill in time (counter or uploaded) credits the incentive in the same save: a ledger entry of kind `EarlyPayment` whose reference is the bill (`EarlyPaymentCredits`), so the next bill is lower by its opening balance. Reversing the payment takes the credit back. Only a bill settled without a payment after it (money paid in advance) still waits: `EarlyPaymentStep` takes that incentive off the **next** bill as a `BillLineKind.EarlyPayment` line, after every charge, never more than that bill's charges without penalties. One incentive per paid bill (the largest). The line keeps the paid bill's ledger entry, which is what stops a second one.
 - Posting refuses drafts whose incentives changed (a payment reversed). A reversal after posting is corrected with a debit memo.
-- Report `early-payments`. The Discounts column of the consumer ledger and revenue reports includes incentives.
+- When the last day falls before the bill date (a due date closer than the rule's days), it is the bill date instead, so the statement always shows an amount that can be earned.
+- **Limit:** incentives credited with the payment are not in the Discounts column of the revenue report; only the lines on bills are.
+- Report `early-payments` lists both kinds. The Discounts column of the revenue report includes incentives. The consumer ledger has its own **Early payment discount** column with both kinds (a credit shows on the bill that earned it), and **Maintenance fee** and **E-VAT** columns. Bill lines keep only the surcharge's name, so these two go by name: the location's current VAT name or "E-VAT", and any surcharge with "maintenance" in its name.
 - **Not built:** presets, import and Try a bill for incentives; an incentive on an account's final charge.
+
+## Starting water rates — as built
+
+- The setup (`SeedDefaults` version 7) gives a location with no rate set **Starting water rates**: whole location, whole usage, from January 1 of last year. Residential and Government: 100.00 up to 10 m³, then 16.67 / 21.09 / 45.00 a m³ (to 20, to 30, above), the tariff of the earlier system. Commercial and Industrial: twice that.
+- They are an **example**: the location puts its approved tariff in before the first bill. Any rate set of its own, even one turned off, stops the seeding.
+
+## Purge and reseed (development only) — as built
+
+- Settings → Development → **Purge and reseed** (vite dev server only) calls `POST api/v1/development/purge-and-reseed`, which answers 404 unless the API runs as Development. Needs Location Settings:Edit.
+- `LocationResetService` deletes every row of the **current location** (soft-deleted ones too), tells Admin its consumers are gone, and runs the setup, in one transaction. The audit trail and other locations are kept.
+
+## Statement remarks — as built
+
+- The setup (since `SeedDefaults` version 5) gives a location with no penalty a **Late payment charge** (5% of what is unpaid, once) and one with no incentive an **Early payment discount** (5% of the water charge, paid in full 5 days before the due date), both on, from the day of the setup. Locations already set up get them at the next start. A location with any rule of its own, even one turned off, is left alone.
+- **REMARKS** always shows the charge for late payment, the early payment discount and the senior citizen discount. The first two are what the **next** bill will add or take off (`BillRemarks`, same prices as the bill run), so they are not in the total. The senior discount is the one this bill was given, 0.00 when there is none.
+- The notes give the last day for each, and "FOR DISCONNECTION. DISREGARD IF PAID" prints on every bill with something to pay.
+- The remarks are worked out when the statement is printed, so a reprint follows the rules in force then.
 
 ## Advances on the statement — as built
 
 - A bill starts from the ledger balance, so an advance (a payment above what was owed, or a credit memo) is applied by itself. It is read when the drafts are made and again at posting, so a payment received in between counts. What the bill does not use stays for the next one.
 - The Statement of Account has an **Advance payment / credit** part when there is one: the advance before the bill, the part applied to it, and what is left. The total amount due never goes below zero, and a covered bill says there is nothing to pay instead of the disconnection and penalty notes.
+- An early payment discount credited since the last bill was posted is named in that part (**Includes early payment discount**, with the month that earned it). It is part of the advance, so no total changes. It goes by when the credit was saved, not its date, so it also shows when bills are made ahead. When an old balance used some of it up, only the note tells of it.
 - The figures (`UnpaidBefore`, `AdvanceBefore`, `AdvanceApplied`, `AdvanceLeft`, `AmountToPay`) come from the stored `PreviousBalance` and `TotalDue`, so older bills print the same way. The bill lists, the proof list and the reports (bill summary, consumer ledger, revenue by classification) split it the same way (`BillTotal`): Total due is never negative and **Advance left** has its own column, split per bill before adding up. `Bill.TotalDue` itself stays signed.
 
 ## Connection transfers — as built
@@ -402,6 +422,8 @@ Still needing a decision or a provider: notifications, payment gateway, mobile r
 - **Limits:** the minimum charge can apply twice in that month. Meters taken off earlier are not charged afterwards: use a debit memo.
 - **Closing an account** charges the last usage the same way, before the deposit is applied, so the deposit pays for it. A last usage the deposit doesn't cover stops the closing: the meter is taken off first, which puts the charge on the account to be collected.
 
+- **Correcting an installed date or starting reading** (`PUT meters/assignments/{id}/installation`, Meter:Edit): allowed until a posted bill, a disconnection or a settled move has counted from it. For a new starting reading, entered readings are worked out again; an approved one must be rejected first, and one in a locked month stops it. The date can't be in the future, after the meter's first reading, or before the previous meter came off. The installation on the application is corrected too.
+
 ## Consumers left out of a month's bills — as built
 
 - **Before:** a month that was read but not billed was never charged, because the next bill counted from that reading, and a month could be locked without a word about it.
@@ -412,3 +434,18 @@ Still needing a decision or a provider: notifications, payment gateway, mobile r
 - **Locking** (`GET periods/{id}/unbilled`): lists active consumers without a bill and why, needs a reason, and asks whether water already read goes on the next bill. Count, reason and choice stay on the period. Months locked before this have no choice recorded and count as not charged, so old months are not billed by surprise.
 - `FinalCharge` (disconnection, transfer, take-off, closing) follows the same choice.
 - **Limits:** every month is priced at the rate of the new bill's date. Fixed add-ons, fixed discounts, ceilings and installments count once on the bill. A last usage over several months is priced as one.
+
+## Classification analytics — as built
+
+- Page `/analytics/classifications` (`ClassificationAnalytics`, area `classifications`, `Water Reports:View`): each classification's share of the consumers beside its share of the water, the billing and what is owed; counts with active and disconnected; averages per bill; classifications per zone; bills and averages by month. Zone filter only.
+- **Consumers** are active and disconnected connections, today. Applicants and closed accounts are left out, but what closed accounts owe is counted.
+- Classifications are ranked once by consumers, so each keeps its color on every chart of the page. Above six, the smallest become Others on the charts; the breakdowns list them all.
+- **Limit:** there is no history of a consumer's classification, so past bills count under the one they have now.
+
+## Walking order — as built
+
+- `SortOrder` on Zone and Route (migration `WalkingOrder`, which numbers what exists by name, so no list changes). Everything sorted by zone and route follows it, then the name: consumers, reading review, bill runs and printed bills, schedules, notices, crew sheet, reports. Barangays are still by name.
+- Zones, routes and consumers are numbered in tens (`WalkingOrder.Next`); a new one goes last, also from an import.
+- Structure → Routes → **Arrange consumers** (`/structure/routes/$id/arrange`, Consumer:Edit): drag, arrows or a place number, reverse, save. `PUT structure/routes/{id}/walk` takes everyone on the route and is refused if the route changed since. Closed accounts are left out and keep their number.
+- **After which consumer** on a new connection application and on New consumer (`AfterConsumerId`, migration `AfterConsumer`): the account gets a number between that neighbor and the next. With no room, the route is numbered again in tens. The inspection can set or change it (`InspectRequest.Place`). An application is placed at approval; if the neighbor left the route or closed by then, it goes last.
+- **Limit:** a printed batch follows the consumer's route today, so bills of someone moved since then sort with the new route.

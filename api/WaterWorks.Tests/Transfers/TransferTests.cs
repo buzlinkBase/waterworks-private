@@ -112,7 +112,7 @@ public class TransferTests
         (done.Status, done.MovedOn, done.FromAddress, done.FromRouteName, done.MoveReading, done.LastCharge).Should().Be(("Completed", Today, "Purok 1", "Route A", 125m, null));
         done.Charges.Should().OnlyContain(x => x.Paid);
         var ana = await AnaAsync(c);
-        (ana.AccountNo, ana.Address, ana.RouteId, ana.ZoneId, ana.BarangayId, ana.Sequence, ana.Latitude).Should().Be((c.Ana.AccountNo, "Purok 7, San Roque", route.Id, route.ZoneId, route.BarangayId, 1, 10.6m));
+        (ana.AccountNo, ana.Address, ana.RouteId, ana.ZoneId, ana.BarangayId, ana.Sequence, ana.Latitude).Should().Be((c.Ana.AccountNo, "Purok 7, San Roque", route.Id, route.ZoneId, route.BarangayId, 10, 10.6m));
         var meter = await c.L.Db.MeterAssignments.AsNoTracking().SingleAsync(a => a.ConsumerId == c.Ana.Id);
         (meter.ToDate, meter.InitialReading).Should().Be((null, 100m), "the same meter carries on, so the next bill covers the whole month");
         (await c.L.Activity.GetAsync(c.Ana.Id, new ActivityAccess(true, true, true, true, true), default)).Transfers.Should().ContainSingle().Which.ToAddress.Should().Be("Purok 7, San Roque");

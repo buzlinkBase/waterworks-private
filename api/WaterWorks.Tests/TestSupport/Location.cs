@@ -69,12 +69,12 @@ public sealed class Location : IAsyncDisposable
         Structure = new StructureService(Uow);
         Master = new MasterDataService(Uow);
         Consumers = new ConsumerService(Uow, Numbers, Time);
-        Meters = new MeterService(Uow, User, Time);
+        Readings = new ReadingService(Uow, User, Time);
+        Meters = new MeterService(Uow, User, Time, Readings);
         Import = new ConsumerImportService(Uow, Numbers, Time);
         Masters = new MasterImportService(Uow, User, Time);
         Rates = new RateService(Uow, Time);
         Periods = new PeriodService(Uow, Time, User);
-        Readings = new ReadingService(Uow, User, Time);
         BillRuns = new BillRunService(Uow, Numbers, User, Time);
         Receivables = new ReceivablesService(Uow);
         Cashiering = new CashieringService(Uow, Numbers, Receivables, User, Time);
@@ -126,13 +126,27 @@ public sealed class Location : IAsyncDisposable
     }
 
     /// <param name="vat">Keep the VAT a new location starts with. Off by default, so other tests check their own charges alone.</param>
-    public static async Task<Location> CreateAsync(TestDatabase? database = null, Guid? tenantId = null, bool setUp = true, bool vat = false)
+    /// <param name="lateAndEarly">Keep the late charge and the early payment discount a new location starts with. Off by default, for the same reason.</param>
+    /// <param name="rates">Keep the water rates a new location starts with. Off by default, for the same reason.</param>
+    public static async Task<Location> CreateAsync(TestDatabase? database = null, Guid? tenantId = null, bool setUp = true, bool vat = false, bool lateAndEarly = false, bool rates = false)
     {
         var location = new Location(database ?? new TestDatabase(), tenantId ?? DefaultTenant);
         if (setUp) await new LocationSetupService(location.Uow, location.Tenant, TimeProvider.System, NullLogger<LocationSetupService>.Instance).SetupAsync(default);
         if (setUp && !vat)
         {
             location.Db.Surcharges.RemoveRange(location.Db.Surcharges.Where(s => s.IsVat));
+            await location.Db.SaveChangesAsync();
+        }
+        if (setUp && !lateAndEarly)
+        {
+            location.Db.PenaltyRules.RemoveRange(location.Db.PenaltyRules);
+            location.Db.EarlyPaymentRules.RemoveRange(location.Db.EarlyPaymentRules);
+            await location.Db.SaveChangesAsync();
+        }
+        if (setUp && !rates)
+        {
+            location.Db.RateTiers.RemoveRange(location.Db.RateTiers);
+            location.Db.RateSets.RemoveRange(location.Db.RateSets);
             await location.Db.SaveChangesAsync();
         }
         return location;

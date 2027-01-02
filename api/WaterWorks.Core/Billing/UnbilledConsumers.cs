@@ -23,7 +23,7 @@ public static class UnbilledConsumers
                 && !db.Bills.Any(b => b.ConsumerId == c.Id && b.BillingPeriodId == period.Id && b.BillState != BillStatus.Draft)
                 && !db.BillCoveredMonths.Any(m => m.ConsumerId == c.Id && m.BillingPeriodId == period.Id && m.Bill.BillState != BillStatus.Draft)
                 && !db.DisconnectionOrders.Any(o => o.ConsumerId == c.Id && o.DisconnectedOn != null && o.DisconnectedOn < first && (o.ReconnectedOn == null || o.ReconnectedOn > last)))
-            .OrderBy(c => c.Route.Zone.Name).ThenBy(c => c.Route.Name).ThenBy(c => c.Sequence).ThenBy(c => c.AccountNo).ToListAsync(token);
+            .OrderBy(c => c.Route.Zone.SortOrder).ThenBy(c => c.Route.Zone.Name).ThenBy(c => c.Route.SortOrder).ThenBy(c => c.Route.Name).ThenBy(c => c.Sequence).ThenBy(c => c.AccountNo).ToListAsync(token);
         if (consumers.Count == 0) return [];
 
         var ids = consumers.Select(c => c.Id).ToList();

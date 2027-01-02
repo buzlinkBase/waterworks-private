@@ -26,8 +26,10 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IUnitOfWorkService, UnitOfWorkService>();
         services.AddScoped<ILocationSetupService, LocationSetupService>();
         services.AddScoped<IMigrationService, MigrationService>();
+        services.AddScoped<ILocationResetService, LocationResetService>();
         services.AddScoped<INumberSeriesService, NumberSeriesService>();
         services.AddScoped<IStructureService, StructureService>();
+        services.AddScoped<IConsumerMapService, ConsumerMapService>();
         services.AddScoped<IMasterDataService, MasterDataService>();
         services.AddScoped<IConsumerService, ConsumerService>();
         services.AddScoped<Shared.ISharedRecordLink, Shared.SharedRecordLink>();
@@ -36,6 +38,9 @@ public static class ServiceCollectionExtensions
         services.AddScoped<WaterWorks.Core.Deposits.IDepositService, WaterWorks.Core.Deposits.DepositService>();
         services.AddScoped<ISetupChecklistService, SetupChecklistService>();
         services.AddScoped<WaterWorks.Core.Reports.IReportService, WaterWorks.Core.Reports.ReportService>();
+        services.AddScoped<WaterWorks.Core.Reports.IReportFiles, WaterWorks.Core.Reports.ReportFiles>();
+        services.AddScoped<WaterWorks.Core.Reports.IReportScheduleService, WaterWorks.Core.Reports.ReportScheduleService>();
+        services.AddScoped<WaterWorks.Core.Production.IProductionService, WaterWorks.Core.Production.ProductionService>();
         services.AddScoped<WaterWorks.Core.Surcharges.ISurchargeService, WaterWorks.Core.Surcharges.SurchargeService>();
         services.AddScoped<WaterWorks.Core.Disputes.IDisputeService, WaterWorks.Core.Disputes.DisputeService>();
         services.AddScoped<WaterWorks.Core.Aging.IAgingService, WaterWorks.Core.Aging.AgingService>();

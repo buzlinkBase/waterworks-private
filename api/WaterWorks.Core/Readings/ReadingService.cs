@@ -13,6 +13,12 @@ public interface IReadingService
     /// <summary>Saves readings (one or a whole route). An entry that can't be saved is reported and the rest still are.</summary>
     Task<IReadOnlyList<CaptureOutcome>> CaptureAsync(CaptureRequest request, CancellationToken token);
 
+    /// <summary>
+    /// Works out the readings of a meter again after its starting reading was corrected. Refused when one is approved or its
+    /// month is locked. The caller saves.
+    /// </summary>
+    Task RecountAsync(MeterAssignment assignment, CancellationToken token);
+
     Task<PagedResult<ReadingListItem>> SearchAsync(ReadingQuery query, CancellationToken token);
     Task<IReadOnlyList<ReviewOutcome>> ApproveAsync(IReadOnlyList<Guid> ids, CancellationToken token);
     Task<IReadOnlyList<ReviewOutcome>> RejectAsync(IReadOnlyList<Guid> ids, string? reason, CancellationToken token);
@@ -153,6 +159,28 @@ public sealed class ReadingService(IUnitOfWorkService uow, ICurrentUser user, Ti
         return reading;
     }
 
+    public async Task RecountAsync(MeterAssignment assignment, CancellationToken token)
+    {
+        var readings = await db.Readings.Include(r => r.BillingPeriod).Where(r => r.MeterAssignmentId == assignment.Id).ToListAsync(token);
+        var counted = readings.Where(r => r.ReadingState is ReadingStatus.Entered or ReadingStatus.Approved).OrderBy(r => Ordinal(r.BillingPeriod.Year, r.BillingPeriod.Month)).ToList();
+        if (counted.FirstOrDefault(r => r.BillingPeriod.IsLocked) is { } locked)
+            throw new RuleException($"{locked.BillingPeriod.Name} is locked and has a reading of this meter, so its starting reading can't change.");
+        if (counted.FirstOrDefault(r => r.ReadingState == ReadingStatus.Approved) is { } approved)
+            throw new RuleException($"The reading of {approved.BillingPeriod.Name} is already approved. Reject it on the Readings page first, then correct the starting reading.");
+
+        var highFactor = await SettingAsync(ReadingSettings.HighFactor, ReadingSettings.HighFactorDefault, token);
+        var highMin = await SettingAsync(ReadingSettings.HighMinVolume, ReadingSettings.HighMinVolumeDefault, token);
+        foreach (var reading in readings.Where(r => !r.BillingPeriod.IsLocked))
+        {
+            var ym = Ordinal(reading.BillingPeriod.Year, reading.BillingPeriod.Month);
+            var previous = (await PreviousReadingsAsync([assignment], ym, token)).GetValueOrDefault(assignment.Id);
+            reading.PreviousReading = previous;
+            if (reading.CurrentReading is not { } current) continue;
+            reading.Consumption = current >= previous ? current - previous : null;
+            reading.Flags = await FlagsAsync(reading.ConsumerId, ym, current, previous, highFactor, highMin, token);
+        }
+    }
+
     /// <summary>Why a reading needs a second look: it went backwards, nothing was used, or far more than usual.</summary>
     private async Task<ReadingFlags> FlagsAsync(Guid consumerId, int ym, decimal current, decimal previous, decimal highFactor, decimal highMin, CancellationToken token)
     {
@@ -180,7 +208,7 @@ public sealed class ReadingService(IUnitOfWorkService uow, ICurrentUser user, Ti
         if (Text.Clean(query.Search) is { } search) q = q.Where(r => r.Consumer.Name.Contains(search) || r.Consumer.AccountNo.Contains(search));
 
         var total = await q.CountAsync(token);
-        var rows = await q.OrderBy(r => r.Consumer.Route.Zone.Name).ThenBy(r => r.Consumer.Route.Name).ThenBy(r => r.Consumer.Sequence)
+        var rows = await q.OrderBy(r => r.Consumer.Route.Zone.SortOrder).ThenBy(r => r.Consumer.Route.Zone.Name).ThenBy(r => r.Consumer.Route.SortOrder).ThenBy(r => r.Consumer.Route.Name).ThenBy(r => r.Consumer.Sequence)
             .Skip((page - 1) * size).Take(size)
             .Select(r => new
             {
