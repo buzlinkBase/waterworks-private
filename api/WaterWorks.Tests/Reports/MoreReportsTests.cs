@@ -273,5 +273,16 @@ public class MoreReportsTests
 
         var list = await RunAsync(c, "consumer-list");
         (At(list, list.Rows.Single(), "Meter no."), At(list, list.Rows.Single(), "Status"), At(list, list.Rows.Single(), "Balance")).Should().Be(("M-1", "Active", 478m));
+        At(list, list.Rows.Single(), "Email").Should().Be("", "none was given");
+        At(list, list.Totals!, "Balance").Should().Be(478m);
+
+        const string email = "maria.concepcion.delossantos-villanueva@mail.example.com";
+        c.L.Db.Consumers.Single().Email = email;
+        await c.L.Db.SaveChangesAsync();
+        list = await RunAsync(c, "consumer-list");
+        At(list, list.Rows.Single(), "Email").Should().Be(email);
+        list.Links!.Single()[list.Columns.ToList().IndexOf("Balance")].Report.Should().Be("ledger");
+        var pdf = Core.Documents.ReportPdf.Render(list, new DateOnly(2026, 12, 18), new Core.Documents.BillDocumentOptions("Water Works", null, null));
+        if (Environment.GetEnvironmentVariable("WATERWORKS_PDF_DIR") is { Length: > 0 } folder) File.WriteAllBytes(Path.Combine(folder, "consumer-list-email.pdf"), pdf);
     }
 }

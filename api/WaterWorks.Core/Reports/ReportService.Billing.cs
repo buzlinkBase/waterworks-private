@@ -23,15 +23,15 @@ public sealed partial class ReportService
             .OrderBy(c => c.Route.Zone.Barangay.Name).ThenBy(c => c.Route.Zone.SortOrder).ThenBy(c => c.Route.Zone.Name).ThenBy(c => c.Route.SortOrder).ThenBy(c => c.Route.Name).ThenBy(c => c.Sequence)
             .Select(c => new
             {
-                c.Id, c.AccountNo, c.Name, c.Address, c.ContactNo, Classification = c.Classification.Name, Barangay = c.Route.Zone.Barangay.Name, Zone = c.Route.Zone.Name, Route = c.Route.Name, c.ConsumerState,
+                c.Id, c.AccountNo, c.Name, c.Address, c.ContactNo, c.Email, Classification = c.Classification.Name, Barangay = c.Route.Zone.Barangay.Name, Zone = c.Route.Zone.Name, Route = c.Route.Name, c.ConsumerState,
                 MeterNo = db.MeterAssignments.Where(a => a.ConsumerId == c.Id && a.ToDate == null).Select(a => a.Meter.MeterNo).FirstOrDefault(),
             }).ToListAsync(token);
         var balances = await db.LedgerEntries.AsNoTracking().GroupBy(l => l.ConsumerId)
             .Select(g => new { g.Key, B = g.Sum(l => l.Debit) - g.Sum(l => l.Credit) }).ToDictionaryAsync(x => x.Key, x => x.B, token);
-        var rows = people.Select(p => (IReadOnlyList<object?>)[p.AccountNo, p.Name, p.Address ?? "", p.ContactNo ?? "", p.Classification, p.Barangay, p.Zone, p.Route, p.MeterNo ?? "", p.ConsumerState.ToString(), balances.GetValueOrDefault(p.Id)]).ToList();
+        var rows = people.Select(p => (IReadOnlyList<object?>)[p.AccountNo, p.Name, p.Address ?? "", p.ContactNo ?? "", p.Email ?? "", p.Classification, p.Barangay, p.Zone, p.Route, p.MeterNo ?? "", p.ConsumerState.ToString(), balances.GetValueOrDefault(p.Id)]).ToList();
         return new ReportResult("consumer-list", "Consumer list", $"As of {LocalClock.Today(clock):yyyy-MM-dd} · {rows.Count} consumer{(rows.Count == 1 ? "" : "s")}{Only(q.Status)}",
-            ["Account no.", "Consumer", "Address", "Contact no.", "Classification", "Barangay", "Zone", "Route", "Meter no.", "Status", "Balance"], rows, ["Total", "", "", "", "", "", "", "", "", "", Sum(rows, 10)])
-        { Links = people.Select(p => Opens((0, ToConsumer(p.Id)), (1, ToConsumer(p.Id)), (10, ToReport("ledger", new ReportQuery(ConsumerId: p.Id))))).ToList() };
+            ["Account no.", "Consumer", "Address", "Contact no.", "Email", "Classification", "Barangay", "Zone", "Route", "Meter no.", "Status", "Balance"], rows, ["Total", "", "", "", "", "", "", "", "", "", "", Sum(rows, 11)])
+        { Links = people.Select(p => Opens((0, ToConsumer(p.Id)), (1, ToConsumer(p.Id)), (11, ToReport("ledger", new ReportQuery(ConsumerId: p.Id))))).ToList() };
     }
 
     // ── Proof list ─────────────────────────────────────────────────────────────────────────────────

@@ -63,7 +63,7 @@ public sealed partial class ReportService(IUnitOfWorkService uow, TimeProvider c
         new("receivable-summary", "Receivables", "Receivable summary", "What was owed at the start, what was added and paid, and what was owed at the end, by zone.", false, true),
         new("ending-balances", "Receivables", "Ending balances", "The same as the receivable summary, with one line for each consumer.", false, true),
         new("delinquent", "Receivables", "Delinquent consumers", "Who owes something past its due date today, for how long and how much. A charge with no due date, such as an opening balance, is late from the day after it was entered.", false, false),
-        new("consumer-list", "Consumers", "Consumer list", "Every consumer with address, classification, route, meter, status and what they owe today, in walking order.", false, false),
+        new("consumer-list", "Consumers", "Consumer list", "Every consumer with address, contact number, email, classification, route, meter, status and what they owe today, in walking order.", false, false),
         new("consumer-ledger", "Consumers", "Consumer ledger", "One consumer's bills month by month, with what was paid on each and what is left.", false, true, true),
         new("ledger", "Consumers", "Ledger", "Every line in one consumer's ledger (bills, payments, penalties, memos, reversals) with the running balance.", false, true, true),
         new("disconnected", "Consumers", "Disconnected consumers", "Who is cut off now, since when, and what they owe.", false, false),
