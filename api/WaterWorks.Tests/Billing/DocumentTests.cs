@@ -41,6 +41,18 @@ public class DocumentTests
     }
 
     [Fact]
+    public void ABill_NamesWhoReceivesIt_OnlyWhenSomeoneDoes()
+    {
+        byte[] With(string? careOf) => BillPdf.Render([Bill() with { CareOf = careOf }], Options);
+
+        var (none, blank, named, longest) = (With(null), With(" "), With("Jordz"), With(string.Join(' ', Enumerable.Repeat("Maximiliano", 17))[..200]));
+
+        foreach (var pdf in new[] { none, blank, named, longest }) Encoding.ASCII.GetString(pdf, 0, 5).Should().Be("%PDF-");
+        blank.Length.Should().BeCloseTo(none.Length, 20, "a blank one adds no line");
+        named.Length.Should().BeGreaterThan(none.Length + 20);
+    }
+
+    [Fact]
     public void AStatement_WithAddOnsPenaltyAndDiscount_PreviousBillOrNone_AndACredit_Renders()
     {
         BillLineDto[] extra =
@@ -105,6 +117,8 @@ public class DocumentTests
 
         foreach (var picture in new[] { empty, filled }) picture[1..4].Should().Equal("PNG"u8.ToArray());
         filled.Should().NotEqual(empty);
+        // Set WATERWORKS_PDF_DIR to keep the picture and look at it.
+        if (Environment.GetEnvironmentVariable("WATERWORKS_PDF_DIR") is { Length: > 0 } folder) File.WriteAllBytes(Path.Combine(folder, "bill-preview.png"), filled);
     }
 
     [Fact]

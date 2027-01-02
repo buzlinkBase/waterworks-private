@@ -108,7 +108,7 @@ public class CashieringTests
         payment.Allocations.Single(a => a.Amount == 100m).Description.Should().Contain("Opening balance");
         payment.Allocations.Single(a => a.Amount == 50m).Description.Should().Contain("Water bill December 2026").And.Contain("B-00000001");
 
-        var ledger = (await c.L.Consumers.GetAsync(c.Ana.Id, true, default)).Ledger!;
+        var ledger = (await c.L.Consumers.LedgerAsync(c.Ana.Id, new LedgerQuery(), default)).Items;
         ledger.Single(l => l.Kind == "Payment").Should().Match<LedgerLine>(l => l.Credit == 150m && l.Reference == "00000001" && l.EntryDate == Today);
 
         var due = await c.L.Cashiering.GetDueAsync(c.Ana.Id, default);
@@ -245,7 +245,7 @@ public class CashieringTests
         (reversed.Status, reversed.ReversalReason, reversed.BalanceAfter).Should().Be(("Reversed", "Keyed the wrong account", 478m));
         var due = await c.L.Cashiering.GetDueAsync(c.Ana.Id, default);
         due.OpenItems.Select(i => i.Open).Should().Equal(100m, 378m);
-        var ledger = (await c.L.Consumers.GetAsync(c.Ana.Id, true, default)).Ledger!;
+        var ledger = (await c.L.Consumers.LedgerAsync(c.Ana.Id, new LedgerQuery(), default)).Items;
         ledger.Single(l => l.Kind == "Reversal").Should().Match<LedgerLine>(l => l.Debit == 478m && l.Description.StartsWith("Reversal of OR 00000001"));
         (await c.L.Db.Payments.CountAsync()).Should().Be(1, "the payment stays, marked reversed: nothing is deleted");
     }
@@ -288,7 +288,7 @@ public class CashieringTests
         (await c.L.Cashiering.GetDueAsync(c.Ana.Id, default)).OpenItems.Select(i => i.Open).Should().Equal([278m], "the opening balance is paid again");
         var session = (await c.L.Cashiering.GetMySessionAsync(default))!;
         (session.CashCollected, session.CashReversed, session.ExpectedCash).Should().Be((200m, 0m, 200m));
-        (await c.L.Consumers.GetAsync(c.Ana.Id, true, default)).Ledger!.Where(l => l.Kind == "Reversal").Should().HaveCount(2, "nothing is deleted from the ledger");
+        (await c.L.Consumers.LedgerAsync(c.Ana.Id, new LedgerQuery(), default)).Items.Where(l => l.Kind == "Reversal").Should().HaveCount(2, "nothing is deleted from the ledger");
         var twice = () => c.L.Cashiering.UndoReversalAsync(payment.Id, new UndoReversalRequest("Again"), default);
         await twice.Should().ThrowAsync<RuleException>().WithMessage("OR 00000001 is not reversed.");
 

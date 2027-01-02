@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using WaterWorks.Core.Applications;
 using WaterWorks.Core.Cashiering;
+using WaterWorks.Core.Deposits;
 using WaterWorks.Core.Registry;
 using WaterWorks.Tests.TestSupport;
 
@@ -59,5 +60,10 @@ public class MySqlApplicationSmokeTests
         await l.Applications.InstallAsync(app.Id, new InstallRequest(meter.Id, null, 0m), default);
 
         (await l.Applications.ActivateAsync(app.Id, default)).Status.Should().Be("Completed");
+
+        await l.Cashiering.ReceiveAsync(new ReceivePaymentRequest(approved.ConsumerId.Value, cash.Id, 200m, null, null, null, "k2"), default);
+        var deposits = await new DepositService(l.Uow, l.Time).GetAsync(default);
+        deposits.TotalAdvance.Should().Be(200m);
+        deposits.Advances.Single().Should().Match<AdvanceRow>(a => a.ConsumerName == "Maria Santos" && a.Held == 200m && a.LastReceiptNo != null);
     }
 }

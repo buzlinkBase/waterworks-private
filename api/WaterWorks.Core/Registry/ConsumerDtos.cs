@@ -22,6 +22,9 @@ public sealed record MeterHistoryItem(
     Guid AssignmentId, Guid MeterId, string MeterNo, string? BrandName, string? Size,
     DateOnly FromDate, DateOnly? ToDate, decimal InitialReading, decimal? FinalReading, decimal? LastCharge = null, string? UnreadableReason = null);
 
+/// <param name="Search">Part of the description or the reference.</param>
+public sealed record LedgerQuery(DateOnly? From = null, DateOnly? To = null, LedgerEntryKind? Kind = null, string? Search = null, int Page = 1, int PageSize = 25);
+
 public sealed record LedgerLine(
     Guid Id, DateOnly EntryDate, string Kind, string Description, string? Reference, decimal Debit, decimal Credit);
 
@@ -32,13 +35,13 @@ public sealed record ConnectionItem(
 /// <summary>The account to link as another connection of the same owner.</summary>
 public sealed record LinkConnectionRequest(Guid ConsumerId);
 
-/// <summary>One consumer: the 360 view. Balance and ledger are null when the caller may not see them.</summary>
+/// <summary>One consumer: the 360 view. The balance, and whether an opening balance was entered, are null when the caller may not see money.</summary>
 public sealed record ConsumerDetail(
     Guid Id, string AccountNo, string Name, string? Address, string? ContactNo, string? Email, string? CareOf,
     Guid ClassificationId, string ClassificationName,
     Guid BarangayId, string BarangayName, Guid ZoneId, string ZoneName, Guid RouteId, string RouteName,
     int Sequence, string State, decimal? Latitude, decimal? Longitude, string? Notes,
-    IReadOnlyList<MeterHistoryItem> Meters, decimal? Balance, IReadOnlyList<LedgerLine>? Ledger, bool PenaltyExempt = false, decimal? FlatRateAmount = null, bool VatExempt = false,
+    IReadOnlyList<MeterHistoryItem> Meters, decimal? Balance, bool? HasOpeningBalance, bool PenaltyExempt = false, decimal? FlatRateAmount = null, bool VatExempt = false,
     IReadOnlyList<ConnectionItem>? Connections = null, bool NoInterruptionEmails = false);
 
 public sealed record ConsumerRequest(

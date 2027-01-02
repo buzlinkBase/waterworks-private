@@ -16,7 +16,8 @@ namespace WaterWorks.Core.Reports;
 public sealed record ReportQuery(Guid? PeriodId = null, DateOnly? From = null, DateOnly? To = null, Guid? ConsumerId = null,
     string? Barangay = null, string? Zone = null, string? Classification = null, string? Channel = null, string? Cashier = null, Guid? SessionId = null,
     string? Type = null, string? Status = null, string? Charge = null,
-    string? ProblemType = null, string? Priority = null, string? Crew = null, string? Technician = null, string? Asset = null, string? Cause = null, string? Material = null, string? Timing = null, string? Age = null);
+    string? ProblemType = null, string? Priority = null, string? Crew = null, string? Technician = null, string? Asset = null, string? Cause = null, string? Material = null, string? Timing = null, string? Age = null,
+    Guid? ZoneId = null, Guid? RouteId = null);
 
 /// <summary>A report as a plain table, so one screen and one Excel export serve every report.</summary>
 public sealed record ReportResult(string Key, string Title, string Subtitle, IReadOnlyList<string> Columns, IReadOnlyList<IReadOnlyList<object?>> Rows, IReadOnlyList<object?>? Totals)
@@ -26,7 +27,8 @@ public sealed record ReportResult(string Key, string Title, string Subtitle, IRe
 }
 
 /// <param name="Group">The heading the report is listed under.</param>
-public sealed record ReportInfo(string Key, string Group, string Title, string Description, bool NeedsPeriod, bool NeedsDates, bool NeedsConsumer = false);
+/// <param name="HasPlaces">It can be narrowed to a zone or a route.</param>
+public sealed record ReportInfo(string Key, string Group, string Title, string Description, bool NeedsPeriod, bool NeedsDates, bool NeedsConsumer = false, bool HasPlaces = false);
 
 public interface IReportService
 {
@@ -45,6 +47,7 @@ public sealed partial class ReportService(IUnitOfWorkService uow, TimeProvider c
         new("reading-progress", "Readings", "Reading progress", "How far each zone is in reading its meters this month.", true, false),
         new("unread-meters", "Readings", "Unread meters", "Meters with no approved reading this month, and why.", true, false),
         new("top-consumption", "Readings", "Highest water use", "The 50 consumers who used the most water in a month.", true, false),
+        new("high-use", "Readings", "High use and possible leaks", "Consumers whose reading this month is far above their usual use, before or after it is billed. Two or more high readings in a row are marked as a possible leak. Usual use is the average of the last three readings that were not high.", true, false, HasPlaces: true),
         new("zero-consumption", "Readings", "Zero consumption", "Bills for a month where no water was recorded: a stopped meter, an empty house or a wrong reading.", true, false),
         new("water-balance", "Water", "Water balance", "Water produced against water billed, by zone: the non-revenue water. It needs the month's water produced, recorded under Readings, and counts the water on bills only. What crews estimate was lost in the leaks they repaired that month is shown as part of the loss, and the rest as not explained.", true, false),
         new("regulator-figures", "Water", "Figures for regulators", "Connections, water, billing, collections and receivables for a month and the year so far, to copy into the regulator's own form. It is not an official form.", true, false),
@@ -62,7 +65,7 @@ public sealed partial class ReportService(IUnitOfWorkService uow, TimeProvider c
         new("advance-payments", "Collections", "Advance payments", "Payments that were more than what was owed then, and how much was kept in advance.", false, true),
         new("receivable-summary", "Receivables", "Receivable summary", "What was owed at the start, what was added and paid, and what was owed at the end, by zone.", false, true),
         new("ending-balances", "Receivables", "Ending balances", "The same as the receivable summary, with one line for each consumer.", false, true),
-        new("delinquent", "Receivables", "Delinquent consumers", "Who owes something past its due date today, for how long and how much. A charge with no due date, such as an opening balance, is late from the day after it was entered.", false, false),
+        new("delinquent", "Receivables", "Delinquent consumers", "Who owes something past its due date today, for how long and how much. A charge with no due date, such as an opening balance, is late from the day after it was entered.", false, false, HasPlaces: true),
         new("consumer-list", "Consumers", "Consumer list", "Every consumer with address, contact number, email, classification, route, meter, status and what they owe today, in walking order.", false, false),
         new("consumer-ledger", "Consumers", "Consumer ledger", "One consumer's bills month by month, with what was paid on each and what is left.", false, true, true),
         new("ledger", "Consumers", "Ledger", "Every line in one consumer's ledger (bills, payments, penalties, memos, reversals) with the running balance.", false, true, true),
@@ -84,6 +87,7 @@ public sealed partial class ReportService(IUnitOfWorkService uow, TimeProvider c
         "payments" => await PaymentRegisterAsync(q, token),
         "revenue-by-class" => await RevenueByClassAsync(q, token),
         "top-consumption" => await TopConsumptionAsync(q, token),
+        "high-use" => await HighUseAsync(q, token),
         "zero-consumption" => await ZeroConsumptionAsync(q, token),
         "proof-list" => await ProofListAsync(q, token),
         "surcharges" => await SurchargesAsync(q, token),
@@ -93,7 +97,7 @@ public sealed partial class ReportService(IUnitOfWorkService uow, TimeProvider c
         "advance-payments" => await AdvancePaymentsAsync(q, token),
         "receivable-summary" => await ReceivableSummaryAsync(q, token),
         "ending-balances" => await EndingBalancesAsync(q, token),
-        "delinquent" => await DelinquentAsync(token),
+        "delinquent" => await DelinquentAsync(q, token),
         "consumer-list" => await ConsumerListAsync(q, token),
         "water-balance" => await WaterBalanceAsync(q, token),
         "regulator-figures" => await RegulatorFiguresAsync(q, token),

@@ -2,6 +2,7 @@ using WaterWorks.Core.Applications;
 using WaterWorks.Core.Cashiering;
 using WaterWorks.Core.Deposits;
 using WaterWorks.Core.Registry;
+using WaterWorks.Domain.Entities;
 using WaterWorks.Tests.TestSupport;
 
 namespace WaterWorks.Tests.Deposits;
@@ -67,6 +68,27 @@ public class DepositTests
         after.TotalHeld.Should().Be(0);
         after.Rows.Single().Should().Match<DepositRow>(r => r.Status == "Returned" && r.Applied == 320 && r.Refunded == 180 && r.Description == "Meter deposit");
         (await deposits.ExportAsync(default)).Should().NotBeEmpty();
+    }
+
+    [Fact]
+    public async Task MoneyPaidInAdvance_IsListedApartFromTheDeposit_UntilAChargeUsesIt()
+    {
+        var (l, app, deposits) = await ApprovedAsync();
+        await using var _ = l;
+        await PayAsync(l, app, 1700m);
+        (await deposits.GetAsync(default)).Should().Match<DepositReport>(r => r.TotalAdvance == 0 && r.Advances.Count == 0);
+
+        await PayAsync(l, app, 1100m); // 300 finishes the deposit, 800 is left over
+        var report = await deposits.GetAsync(default);
+        report.Should().Match<DepositReport>(r => r.TotalHeld == 500 && r.TotalAdvance == 800);
+        report.Advances.Single().Should().Match<AdvanceRow>(a => a.ConsumerId == app.ConsumerId && a.ConsumerName == "Maria Santos" && a.Held == 800 && a.LastPaidOn != null && a.LastReceiptNo != null);
+        (await deposits.ExportAdvancesAsync(default)).Should().NotBeEmpty();
+
+        await l.Consumers.AddOpeningBalanceAsync(app.ConsumerId!.Value, new OpeningBalanceRequest(new DateOnly(2026, 12, 18), 320m, null), default);
+        (await deposits.GetAsync(default)).Should().Match<DepositReport>(r => r.TotalHeld == 500 && r.TotalAdvance == 480 && r.Advances.Single().Held == 480);
+        l.Db.LedgerEntries.Add(new LedgerEntry { Id = Guid.CreateVersion7(), ConsumerId = app.ConsumerId.Value, EntryDate = new DateOnly(2026, 12, 18), Kind = LedgerEntryKind.Bill, Description = "Bill", Debit = 480m });
+        await l.Db.SaveChangesAsync();
+        (await deposits.GetAsync(default)).Should().Match<DepositReport>(r => r.TotalHeld == 500 && r.TotalAdvance == 0 && r.Advances.Count == 0);
     }
 
     [Fact]

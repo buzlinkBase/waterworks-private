@@ -39,7 +39,7 @@ public sealed record BillDetail(
     string RateSetName, DateOnly BillDate, DateOnly DueDate, DateOnly PenaltyDate, DateOnly DisconnectionDate,
     decimal CurrentCharges, decimal PreviousBalance, decimal TotalDue, IReadOnlyList<string> Warnings, IReadOnlyList<BillLineDto> Lines,
     DateOnly PeriodFrom, DateOnly PeriodTo, PreviousBillInfo? Previous, IReadOnlyList<CoveredMonth>? CoveredMonths = null,
-    BillRemarks? Remarks = null)
+    BillRemarks? Remarks = null, string? CareOf = null)
 {
     /// <summary>Owed from before this bill. Zero when the consumer held money in advance instead.</summary>
     public decimal UnpaidBefore => Math.Max(0, PreviousBalance);

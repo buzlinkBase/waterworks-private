@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Alert, Card, Col, Descriptions, Row, Spin, Statistic, Table, Tag, Typography } from "antd";
-import { AlertOutlined, DisconnectOutlined, DownloadOutlined, EditOutlined, EnvironmentOutlined, PlusOutlined, StopOutlined } from "@ant-design/icons";
+import { AlertOutlined, DisconnectOutlined, DownloadOutlined, EditOutlined, EnvironmentOutlined, PlusOutlined, StopOutlined, UnorderedListOutlined } from "@ant-design/icons";
 import { useNavigate, useParams } from "@tanstack/react-router";
 import { Button } from "@onepunch/ui/components/button/button";
 import { PermissionGate } from "@onepunch/ui/components/permission-gate/permission-gate";
@@ -21,7 +21,7 @@ import { STATUS_LABEL as TRANSFER_STATUS } from "@/app/modules/transfers/constan
 import type { TransferStatus } from "@/app/modules/transfers/models/transfer.model";
 import { STATE_COLOR } from "../constants/label.const";
 import { useClosure, useConsumer, useConsumerActivity } from "../hooks/use-consumer-queries";
-import type { LedgerLine, MeterHistoryItem } from "../models/consumer.model";
+import type { MeterHistoryItem } from "../models/consumer.model";
 import { CloseAccountModal } from "../components/close-account-modal";
 import { AssignMeterModal } from "../components/assign-meter-modal";
 import { CorrectInstallationModal } from "../components/correct-installation-modal";
@@ -48,7 +48,6 @@ export default function ConsumerDetail() {
   if (isError || !consumer) return <Alert type="error" showIcon message="This consumer could not be loaded." />;
 
   const current = consumer.meters.find((m) => m.toDate === null);
-  const money = (v: number) => (v === 0 ? "" : formatMoney(v, currency));
 
   return (
     <>
@@ -168,29 +167,22 @@ export default function ConsumerDetail() {
 
         {((activity?.requests?.length ?? 0) > 0 || (activity?.jobs?.length ?? 0) > 0) && <Col xs={24}><ConsumerProblemsCard requests={activity!.requests} jobs={activity!.jobs} /></Col>}
 
-        {consumer.ledger !== null && (
+        {consumer.balance !== null && (
           <Col xs={24}>
             <Card
               title="Ledger"
               extra={
-                !consumer.ledger.some((l) => l.kind === "Opening") && (
-                  <PermissionGate permission="waterworks:Data Import:Run">
-                    <Button icon={<PlusOutlined />} onClick={() => setBalancing(true)}>Opening balance</Button>
-                  </PermissionGate>
-                )
+                <div className="flex flex-wrap gap-2">
+                  {!consumer.hasOpeningBalance && (
+                    <PermissionGate permission="waterworks:Data Import:Run">
+                      <Button icon={<PlusOutlined />} onClick={() => setBalancing(true)}>Opening balance</Button>
+                    </PermissionGate>
+                  )}
+                  <Button icon={<UnorderedListOutlined />} onClick={() => void navigate({ to: "/consumers/$id/ledger", params: { id: consumer.id } })}>View ledger</Button>
+                </div>
               }
             >
-              <Table<LedgerLine>
-                rowKey="id" size="small" pagination={{ pageSize: 20, hideOnSinglePage: true }} scroll={{ x: "max-content" }} dataSource={consumer.ledger}
-                locale={{ emptyText: "Nothing in the ledger yet. Bills and payments will appear here." }}
-                columns={[
-                  { title: "Date", dataIndex: "entryDate", width: 130, render: formatDate },
-                  { title: "Type", dataIndex: "kind", width: 110, render: (v: string) => (v === "EarlyPayment" ? "Early payment" : v) },
-                  { title: "Description", dataIndex: "description" },
-                  { title: "Debit", dataIndex: "debit", align: "right", width: 140, render: money },
-                  { title: "Credit", dataIndex: "credit", align: "right", width: 140, render: money },
-                ]}
-              />
+              <Typography.Text type="secondary">Every bill, payment, penalty and correction of this account, with filters, on its own page.</Typography.Text>
             </Card>
           </Col>
         )}

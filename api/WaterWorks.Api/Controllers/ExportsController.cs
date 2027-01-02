@@ -16,7 +16,8 @@ public class ExportsController(IExportService exports) : ControllerBase
         Send(await exports.ConsumersAsync(query, User.HasAnyPermission("waterworks:Ledger:View"), token));
 
     [HttpGet("ledger/{consumerId:guid}"), RequirePermission("waterworks:Ledger:Export")]
-    public async Task<IActionResult> Ledger(Guid consumerId, CancellationToken token) => Send(await exports.LedgerAsync(consumerId, token));
+    public async Task<IActionResult> Ledger(Guid consumerId, [FromQuery] LedgerQuery query, CancellationToken token) =>
+        Send(await exports.LedgerAsync(consumerId, query, token));
 
     [HttpGet("aging"), RequirePermission("waterworks:Ledger:Export")]
     public async Task<IActionResult> Aging([FromQuery] DateOnly? asOf, CancellationToken token) => Send(await exports.AgingAsync(asOf, token));

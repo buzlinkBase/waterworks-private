@@ -49,7 +49,7 @@ public class AdjustmentTests
         (approved.Status, approved.MemoNumber, approved.DecidedBy, approved.IsMine).Should().Be(("Approved", "CM-000001", "manager@example.com", false));
         var due = await s.L.Cashiering.GetDueAsync(s.Ana.Id, default);
         (due.Balance, due.OpenItems.Single().Open).Should().Be((300m, 300m));
-        var ledger = (await s.L.Consumers.GetAsync(s.Ana.Id, true, default)).Ledger!;
+        var ledger = (await s.L.Consumers.LedgerAsync(s.Ana.Id, new LedgerQuery(), default)).Items;
         ledger.Single(e => e.Kind == "Adjustment").Should().Match<LedgerLine>(e => e.Credit == 78m && e.Debit == 0m && e.Reference == "CM-000001");
         (await s.L.Db.Bills.SingleAsync()).CurrentCharges.Should().Be(378m, "the bill itself is never edited");
     }

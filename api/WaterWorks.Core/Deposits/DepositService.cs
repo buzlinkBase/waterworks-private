@@ -16,12 +16,20 @@ namespace WaterWorks.Core.Deposits;
 public sealed record DepositRow(Guid Id, Guid ConsumerId, string AccountNo, string ConsumerName, string RouteName, string? ApplicationNumber, string? ReceiptNo, string Description,
     DateOnly? ChargedOn, decimal Amount, decimal Waived, decimal Held, decimal Applied, decimal Refunded, DateOnly? ReturnedOn, string Status);
 
-public sealed record DepositReport(decimal TotalHeld, decimal TotalNotPaid, IReadOnlyList<DepositRow> Rows);
+/// <summary>
+/// What one consumer's ledger holds in advance now: paid or credited beyond every charge. It is not a deposit: the next
+/// bills use it by themselves. <see cref="LastPaidOn"/> and <see cref="LastReceiptNo"/> are of the last payment that
+/// left some over; empty when it all came from a credit memo or an opening balance.
+/// </summary>
+public sealed record AdvanceRow(Guid ConsumerId, string AccountNo, string ConsumerName, string RouteName, decimal Held, DateOnly? LastPaidOn, string? LastReceiptNo);
+
+public sealed record DepositReport(decimal TotalHeld, decimal TotalNotPaid, IReadOnlyList<DepositRow> Rows, decimal TotalAdvance, IReadOnlyList<AdvanceRow> Advances);
 
 public interface IDepositService
 {
     Task<DepositReport> GetAsync(CancellationToken token);
     Task<byte[]> ExportAsync(CancellationToken token);
+    Task<byte[]> ExportAdvancesAsync(CancellationToken token);
     Task RemoveAsync(Guid id, CancellationToken token);
 }
 
@@ -32,7 +40,30 @@ public sealed class DepositService(IUnitOfWorkService uow, TimeProvider clock) :
     public async Task<DepositReport> GetAsync(CancellationToken token)
     {
         var rows = await ReadAsync(db, null, token);
-        return new DepositReport(rows.Sum(r => r.Held), rows.Where(r => r.Status == "NotPaid").Sum(r => r.Amount - r.Waived - r.Held), rows);
+        var advances = await AdvancesAsync(token);
+        return new DepositReport(rows.Sum(r => r.Held), rows.Where(r => r.Status == "NotPaid").Sum(r => r.Amount - r.Waived - r.Held), rows, advances.Sum(a => a.Held), advances);
+    }
+
+    private async Task<IReadOnlyList<AdvanceRow>> AdvancesAsync(CancellationToken token)
+    {
+        var held = await db.LedgerEntries.AsNoTracking().GroupBy(l => l.ConsumerId)
+            .Select(g => new { ConsumerId = g.Key, Held = g.Sum(l => l.Credit) - g.Sum(l => l.Debit) }).Where(x => x.Held > 0).ToDictionaryAsync(x => x.ConsumerId, x => x.Held, token);
+        if (held.Count == 0) return [];
+
+        var ids = held.Keys.ToList();
+        var consumers = await db.Consumers.AsNoTracking().Where(c => ids.Contains(c.Id)).Select(c => new { c.Id, c.AccountNo, c.Name, Route = c.Route.Name }).ToListAsync(token);
+        var last = (await db.Payments.AsNoTracking().Where(p => ids.Contains(p.ConsumerId) && p.PaymentState == PaymentStatus.Posted && p.AdvanceAmount > 0)
+                .Select(p => new { p.ConsumerId, p.TransactionDate, p.CreatedAt, p.ReceiptNumber }).ToListAsync(token))
+            .GroupBy(p => p.ConsumerId).ToDictionary(g => g.Key, g => g.OrderByDescending(p => p.TransactionDate).ThenByDescending(p => p.CreatedAt).First());
+        return consumers.Select(c => new AdvanceRow(c.Id, c.AccountNo, c.Name, c.Route, held[c.Id], last.GetValueOrDefault(c.Id)?.TransactionDate, last.GetValueOrDefault(c.Id)?.ReceiptNumber))
+            .OrderBy(a => a.ConsumerName).ThenBy(a => a.AccountNo).ToList();
+    }
+
+    public async Task<byte[]> ExportAdvancesAsync(CancellationToken token)
+    {
+        var rows = (await AdvancesAsync(token)).Select(a => (IReadOnlyList<object?>)[a.AccountNo, a.ConsumerName, a.RouteName, a.LastPaidOn, a.LastReceiptNo, a.Held]);
+        return ListWorkbook.Create("Advance payments", $"Held in advance as of {LocalClock.Today(clock):yyyy-MM-dd}",
+            ["Account no.", "Consumer", "Route", "Last advance payment", "Receipt no.", "Held in advance"], rows);
     }
 
     public async Task<byte[]> ExportAsync(CancellationToken token)

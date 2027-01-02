@@ -281,12 +281,29 @@ public class BillRunTests
         var bills = (await s.L.BillRuns.GetBillsAsync(run.Id, new BillQuery(), default)).Items;
         bills.Select(b => (b.ConsumerName, b.BillNumber, b.State)).Should().Equal(("Ana", "B-00000001", "Posted"), ("Ben", "B-00000002", "Posted"));
 
-        var ana = await s.L.Consumers.GetAsync(s.Ana.Id, includeLedger: true, default);
+        var ana = await s.L.Consumers.GetAsync(s.Ana.Id, includeBalance: true, default);
         ana.Balance.Should().Be(378m);
-        ana.Ledger!.Single().Should().Match<LedgerLine>(l => l.Kind == "Bill" && l.Debit == 378m && l.Reference == "B-00000001" && l.Description == "Water bill December 2026" && l.EntryDate == new DateOnly(2026, 12, 8));
+        (await s.L.Consumers.LedgerAsync(ana.Id, new LedgerQuery(), default)).Items.Single().Should().Match<LedgerLine>(l => l.Kind == "Bill" && l.Debit == 378m && l.Reference == "B-00000001" && l.Description == "Water bill December 2026" && l.EntryDate == new DateOnly(2026, 12, 8));
         (await s.L.Rates.GetAsync(s.Rate.Id, default)).IsLocked.Should().BeTrue();
         var edit = () => s.L.Rates.SaveAsync(s.Rate.Id, Tariff(s.Residential, 99m), default);
         await edit.Should().ThrowAsync<RuleException>().WithMessage("Bills already use this rate set*");
+    }
+
+    [Fact]
+    public async Task ABill_NamesWhoReceivesItNow_EvenWhenSetAfterPosting()
+    {
+        var s = await SetUpAsync();
+        await using var _ = s.L;
+        var run = await s.L.BillRuns.GenerateAsync(s.Whole, default);
+        await s.L.BillRuns.PostAsync(run.Id, default);
+        (await s.L.BillRuns.GetRunBillDetailsAsync(run.Id, default)).Should().OnlyContain(b => b.CareOf == null);
+
+        (await s.L.Db.Consumers.SingleAsync(c => c.Id == s.Ana.Id)).CareOf = "Jordz";
+        await s.L.Db.SaveChangesAsync();
+
+        var bills = await s.L.BillRuns.GetRunBillDetailsAsync(run.Id, default);
+        bills.Select(b => (b.ConsumerName, b.CareOf)).Should().Equal(("Ana", "Jordz"), ("Ben", null));
+        (await s.L.BillRuns.GetBillAsync(bills[0].Id, default)).CareOf.Should().Be("Jordz");
     }
 
     [Fact]
@@ -485,8 +502,8 @@ public class BillRunTests
         (await s.L.Db.BillLines.CountAsync()).Should().Be(0);
         var ana = await s.L.Consumers.GetAsync(s.Ana.Id, true, default);
         ana.Balance.Should().Be(100m, "only the opening balance is left");
-        ana.Ledger!.Should().HaveCount(3, "the ledger keeps the bill and what cancelled it");
-        ana.Ledger!.Should().ContainSingle(l => l.Kind == "Reversal" && l.Credit == 378m && l.Description == "Bill B-00000001 removed: Wrong rate");
+        (await s.L.Consumers.LedgerAsync(ana.Id, new LedgerQuery(), default)).Items.Should().HaveCount(3, "the ledger keeps the bill and what cancelled it");
+        (await s.L.Consumers.LedgerAsync(ana.Id, new LedgerQuery(), default)).Items.Should().ContainSingle(l => l.Kind == "Reversal" && l.Credit == 378m && l.Description == "Bill B-00000001 removed: Wrong rate");
         var due = await s.L.Receivables.GetDueAsync(s.Ana.Id, default);
         due.OpenItems.Sum(i => i.Open).Should().Be(100m);
 

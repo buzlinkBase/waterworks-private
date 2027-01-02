@@ -618,7 +618,9 @@ public sealed class BillRunService(IUnitOfWorkService uow, INumberSeriesService 
             return new PreviousBillInfo(p.BillDate, p.DueDate, from, from.AddMonths(1).AddDays(-1), p.PreviousReading, p.CurrentReading, p.Consumption);
         }
         var remarks = await BillRemarksBook.LoadAsync(db, consumerIds, token);
-        return bills.Select(b => ToDetail(b, PreviousOf(b)) with { Remarks = remarks.For(b) }).ToList();
+        // Who to hand the bill to now, so it is read from the consumer and not kept on the bill.
+        var careOf = await db.Consumers.AsNoTracking().Where(c => consumerIds.Contains(c.Id) && c.CareOf != null).ToDictionaryAsync(c => c.Id, c => c.CareOf, token);
+        return bills.Select(b => ToDetail(b, PreviousOf(b)) with { Remarks = remarks.For(b), CareOf = careOf.GetValueOrDefault(b.ConsumerId) }).ToList();
     }
 
     private static BillDetail ToDetail(Bill b, PreviousBillInfo? previous) =>

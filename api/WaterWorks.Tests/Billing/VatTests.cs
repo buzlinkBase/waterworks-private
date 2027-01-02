@@ -94,22 +94,22 @@ public class VatTests
     [Fact]
     public void ADiscountWithoutVat_TakesItOff_OnlyWhileItIsGiven()
     {
-        Amounts(VatBill(20, Senior)).Should().Equal(333.40m, -16.67m, 38.01m, 100m);
+        Amounts(VatBill(20, Senior)).Should().Equal([333.40m, 38.01m, -16.67m, 100m], "VAT comes right after the water, and is still taken on the discounted water");
         var bill = VatBill(20, Senior with { ExemptsVat = true });
-        Amounts(bill).Should().Equal(333.40m, -16.67m, 0m, 100m);
-        bill.Lines[2].Description.Should().Be("E-VAT (exempt)");
+        Amounts(bill).Should().Equal(333.40m, 0m, -16.67m, 100m);
+        bill.Lines[1].Description.Should().Be("E-VAT (exempt)");
         Amounts(VatBill(35, Senior with { ExemptsVat = true })).Should().Equal(583.45m, 70.01m, 100m);
     }
 
     [Fact]
     public void ADiscountOnWaterAndSurcharges_IsNotTakenFromVat_WhenItLeavesVatOff() =>
-        Amounts(VatBill(20, Senior with { ExemptsVat = true, AppliesTo = DiscountBase.WaterAndSurcharges })).Should().Equal(333.40m, -21.67m, 0m, 100m);
+        Amounts(VatBill(20, Senior with { ExemptsVat = true, AppliesTo = DiscountBase.WaterAndSurcharges })).Should().Equal(333.40m, 0m, -21.67m, 100m);
 
     [Fact]
     public void TheBestDiscount_CountsTheVatItLeavesOff()
     {
-        Amounts(VatBill(20, Promo, Senior with { ExemptsVat = true })).Should().Equal(333.40m, -16.67m, 0m, 100m);
-        Amounts(VatBill(20, Promo, Senior)).Should().Equal(333.40m, -33.34m, 36.01m, 100m);
+        Amounts(VatBill(20, Promo, Senior with { ExemptsVat = true })).Should().Equal(333.40m, 0m, -16.67m, 100m);
+        Amounts(VatBill(20, Promo, Senior)).Should().Equal(333.40m, 36.01m, -33.34m, 100m);
     }
 
     // ── Through the location's setup and a bill run ────────────────────────────────────────────────
@@ -191,12 +191,12 @@ public class VatTests
         async Task<decimal[]> Try(DiscountTypeRequest? discount, SurchargeRequest? surcharge, Guid editing) =>
             (await charges.PreviewAsync(new(residential, 21m, new DateOnly(2027, 1, 2), 0m, editing, null, discount, surcharge), default)).Lines.Select(x => x.Amount).ToArray();
 
-        (await Try(senior, null, saved.Id)).Should().Equal(442.89m, -22.14m, 53.15m);
-        (await Try(senior with { ExemptsVat = true }, null, saved.Id)).Should().Equal(442.89m, -22.14m, 0m);
+        (await Try(senior, null, saved.Id)).Should().Equal(442.89m, 53.15m, -22.14m);
+        (await Try(senior with { ExemptsVat = true }, null, saved.Id)).Should().Equal(442.89m, 0m, -22.14m);
 
         // Editing the VAT itself, with the saved discount.
         await l.Discounts.SaveTypeAsync(saved.Id, senior with { ExemptsVat = true }, default);
-        (await Try(null, new SurchargeRequest("E-VAT", 12m, null, true, SurchargeMethod.Percent), vat.Id)).Should().Equal(442.89m, -22.14m, 0m);
+        (await Try(null, new SurchargeRequest("E-VAT", 12m, null, true, SurchargeMethod.Percent), vat.Id)).Should().Equal(442.89m, 0m, -22.14m);
     }
 
     [Fact]

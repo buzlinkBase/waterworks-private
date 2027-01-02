@@ -114,10 +114,13 @@ public class ApiTests : IClassFixture<ApiFactory>
         consumer.GetProperty("state").GetString().Should().Be("Active");
         var id = consumer.GetProperty("id").GetGuid();
 
-        // A date as JSON text becomes a DateOnly; the ledger comes back with the balance.
+        // A date as JSON text becomes a DateOnly; the ledger has the entry.
         var withBalance = await DataOf(await client.PostAsJsonAsync($"/api/v1/consumers/{id}/opening-balance", new { date = "2026-11-30", amount = 350.5 }));
         withBalance.GetProperty("balance").GetDecimal().Should().Be(350.5m);
-        withBalance.GetProperty("ledger")[0].GetProperty("entryDate").GetString().Should().Be("2026-11-30");
+        withBalance.GetProperty("hasOpeningBalance").GetBoolean().Should().BeTrue();
+        var ledger = await DataOf(await client.GetAsync($"/api/v1/consumers/{id}/ledger?kind=Opening&from=2026-11-30&to=2026-11-30&search=Opening&page=1&pageSize=25"));
+        ledger.GetProperty("items")[0].GetProperty("entryDate").GetString().Should().Be("2026-11-30");
+        (await DataOf(await client.GetAsync($"/api/v1/consumers/{id}/ledger?kind=Payment"))).GetProperty("total").GetInt32().Should().Be(0);
 
         var meter = await Read<JsonElement>(await client.PostAsJsonAsync("/api/v1/meters", new { meterNo = "M-1", size = "1/2" }));
         var assigned = await client.PostAsJsonAsync($"/api/v1/consumers/{id}/meter", new { meterId = meter.GetProperty("id"), fromDate = "2026-12-01", initialReading = 12.5 });
@@ -148,7 +151,8 @@ public class ApiTests : IClassFixture<ApiFactory>
         var list = await DataOf(await reader.GetAsync("/api/v1/consumers"));
 
         detail.GetProperty("balance").ValueKind.Should().Be(JsonValueKind.Null);
-        detail.GetProperty("ledger").ValueKind.Should().Be(JsonValueKind.Null);
+        detail.GetProperty("hasOpeningBalance").ValueKind.Should().Be(JsonValueKind.Null);
+        (await reader.GetAsync($"/api/v1/consumers/{id}/ledger")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
         list.GetProperty("items")[0].GetProperty("balance").ValueKind.Should().Be(JsonValueKind.Null);
         (await reader.PostAsJsonAsync("/api/v1/consumers", new { name = "x" })).StatusCode.Should().Be(HttpStatusCode.Forbidden);
     }

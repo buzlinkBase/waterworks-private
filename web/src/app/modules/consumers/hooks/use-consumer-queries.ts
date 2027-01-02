@@ -1,6 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { consumerApi } from "../services/consumer.api";
-import type { AssignMeterRequest, CloseAccountRequest, ConsumerQuery, ConsumerRequest, OpeningBalanceRequest } from "../models/consumer.model";
+import type { AssignMeterRequest, CloseAccountRequest, ConsumerQuery, ConsumerRequest, LedgerQuery, OpeningBalanceRequest } from "../models/consumer.model";
 
 export const CONSUMER_QUERY_KEY = ["waterworks", "consumers"] as const;
 
@@ -9,6 +9,9 @@ export const useConsumers = (query: ConsumerQuery, options?: { enabled?: boolean
 
 export const useConsumer = (id: string | undefined) =>
   useQuery({ queryKey: [...CONSUMER_QUERY_KEY, "detail", id], queryFn: () => consumerApi.get(id!), enabled: !!id });
+
+export const useConsumerLedger = (id: string, query: LedgerQuery) =>
+  useQuery({ queryKey: [...CONSUMER_QUERY_KEY, "ledger", id, query], queryFn: () => consumerApi.ledger(id, query), placeholderData: keepPreviousData });
 
 /** Loads one consumer when it is chosen, to copy its details into a form. */
 export function useLoadConsumer() {

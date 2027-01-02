@@ -46,6 +46,7 @@ export function BillDrawer({ billId, onClose, onRemove }: Props) {
           <Descriptions size="small" column={1} bordered>
             <Descriptions.Item label="Account">{bill.accountNo} · {bill.classification}</Descriptions.Item>
             <Descriptions.Item label="Address">{bill.address ?? "—"}</Descriptions.Item>
+            {bill.careOf && <Descriptions.Item label="Care of">{bill.careOf}</Descriptions.Item>}
             <Descriptions.Item label="Place">{bill.barangayName} · {bill.zoneName} · {bill.routeName}</Descriptions.Item>
             <Descriptions.Item label="Meter">{bill.meterNo ?? "—"}</Descriptions.Item>
             <Descriptions.Item label="Reading">{formatReading(bill.previousReading)} → {formatReading(bill.currentReading)} = <strong>{formatReading(bill.consumption)} m³</strong>, read on {formatDate(bill.readOn)}</Descriptions.Item>

@@ -1,3 +1,5 @@
+using Microsoft.EntityFrameworkCore;
+using WaterWorks.Core.Common;
 using WaterWorks.Domain.Entities;
 
 namespace WaterWorks.Core.Reports;
@@ -24,6 +26,14 @@ public sealed partial class ReportService
 
     /// <summary>The ending of a subtitle that says what the report was narrowed to, so a printed copy says it too.</summary>
     private static string Only(params string?[] filters) => string.Concat(filters.Where(f => !string.IsNullOrEmpty(f)).Select(f => $" · {f}"));
+
+    /// <summary>The consumers of the zone and route asked for, and the ending of the subtitle that names them.</summary>
+    private async Task<(IQueryable<Consumer> Consumers, string Named)> InPlaceAsync(ReportQuery q, CancellationToken token)
+    {
+        var zone = q.ZoneId is { } zoneId ? await db.Zones.AsNoTracking().Where(z => z.Id == zoneId).Select(z => z.Name).FirstOrDefaultAsync(token) ?? throw new NotFoundException("The zone") : null;
+        var route = q.RouteId is { } routeId ? await db.Routes.AsNoTracking().Where(r => r.Id == routeId).Select(r => r.Name).FirstOrDefaultAsync(token) ?? throw new NotFoundException("The route") : null;
+        return (db.Consumers.AsNoTracking().Where(c => (q.ZoneId == null || c.Route.ZoneId == q.ZoneId) && (q.RouteId == null || c.RouteId == q.RouteId)), Only(zone, route));
+    }
 
     private static string ReadingWord(ReadingStatus? state) => state switch
     {

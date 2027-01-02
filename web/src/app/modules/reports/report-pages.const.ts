@@ -19,6 +19,7 @@ export const REPORT_SECTIONS: ReportSection[] = [
       { key: "reading-progress", label: "Reading progress" },
       { key: "unread-meters", label: "Unread meters" },
       { key: "top-consumption", label: "Highest water use" },
+      { key: "high-use", label: "High use and possible leaks" },
       { key: "zero-consumption", label: "Zero consumption" },
     ],
   },

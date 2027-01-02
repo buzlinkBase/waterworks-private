@@ -17,8 +17,13 @@ export interface MeterHistoryItem {
 }
 
 export interface LedgerLine {
-  id: string; entryDate: string; kind: string; description: string; reference: string | null; debit: number; credit: number;
+  id: string; entryDate: string; kind: LedgerKind; description: string; reference: string | null; debit: number; credit: number;
 }
+
+export type LedgerKind = "Opening" | "Bill" | "Payment" | "Penalty" | "Adjustment" | "Reversal" | "Fee" | "EarlyPayment";
+export interface LedgerFilter { from?: string; to?: string; kind?: LedgerKind; search?: string }
+export interface LedgerQuery extends LedgerFilter { page: number; pageSize: number }
+export type LedgerPage = PagedResult<LedgerLine>;
 
 /** Another account of the same owner. */
 export interface ConnectionItem {
@@ -31,7 +36,7 @@ export interface ConsumerDetail {
   classificationId: string; classificationName: string;
   barangayId: string; barangayName: string; zoneId: string; zoneName: string; routeId: string; routeName: string;
   sequence: number; state: ConsumerState; latitude: number | null; longitude: number | null; notes: string | null;
-  meters: MeterHistoryItem[]; balance: number | null; ledger: LedgerLine[] | null; penaltyExempt: boolean; vatExempt: boolean; flatRateAmount: number | null;
+  meters: MeterHistoryItem[]; balance: number | null; hasOpeningBalance: boolean | null; penaltyExempt: boolean; vatExempt: boolean; flatRateAmount: number | null;
   /** No emails about water interruptions. On by default. */
   noInterruptionEmails: boolean;
   connections: ConnectionItem[];

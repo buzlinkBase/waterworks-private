@@ -14,7 +14,7 @@ export const BILLING_ARTICLES: HelpArticle[] = [
         heading: "Working with consumers",
         steps: [
           { text: "Search by name, account number, address or meter number, or filter by barangay, zone and route.", link: { label: "Consumers", to: "/consumers" } },
-          { text: "Open a consumer to see the meter history, the ledger and their balance." },
+          { text: "Open a consumer to see the meter history and their balance. Press View ledger for every bill, payment and correction, and narrow it by date, type, or a bill or receipt number. Export gives the entries you filtered." },
           { text: "A meter is put on a consumer from the consumer's page. The Meters page shows the stock and where each meter is.", link: { label: "Meters", to: "/meters" } },
           { text: "If the installed date or starting reading was typed wrong, press Correct installation (the pencil) beside the meter. To change the starting reading, reject the month's reading first if it is already approved. After a bill is posted from it, correct the bill with a memo instead." },
           { text: "To remove or replace a meter, press Take off on the consumer's page and enter its reading. The usage since the last bill is charged at once. Then put the new meter on: it starts from its own reading." },
@@ -353,8 +353,8 @@ export const BILLING_ARTICLES: HelpArticle[] = [
     title: "Deposits",
     audience: "cashier",
     chapter: "Payments",
-    summary: "Whose deposit you hold, and how much in all.",
-    purpose: ["A deposit is the consumer's money, held until the account is closed. It is not income."],
+    summary: "Whose deposit or advance payment you hold, and how much in all.",
+    purpose: ["A deposit is the consumer's money, held until the account is closed. It is not income.", "An advance payment is what a consumer paid beyond what they owed. Their next bills use it, so it is listed apart from the deposits."],
     permission: "waterworks:Ledger:View",
     paths: ["/deposits"],
     sections: [
@@ -366,6 +366,13 @@ export const BILLING_ARTICLES: HelpArticle[] = [
           { text: "Waived: approved as an exception, so nothing was paid and nothing is given back." },
         ],
         tips: ["Which fees are deposits is set in Master data, under Fee types; the amounts are in Charges, Connection fees.", "Deposits taken before you used Water Works come in from a file: Import, on this page. One loaded by mistake can be removed there, until the account is closed."],
+      },
+      {
+        heading: "See advance payments",
+        steps: [
+          { text: "Open the Advance payments tab. It shows what each consumer still has in advance now, from payments, credit memos and opening balances." },
+          { text: "For every advance payment in a date range, used or not, open the report.", link: { label: "Advance payments", to: "/reports/advance-payments" } },
+        ],
       },
     ],
     related: ["new-connections"],
@@ -481,7 +488,8 @@ export const BILLING_ARTICLES: HelpArticle[] = [
           { text: "Before posting bills: the Proof list shows every bill of the month on one line, drafts too." },
           { text: "At the end of the day: Daily cash shows what each cashier should hold and what was counted, and Collections by cashier what each received." },
           { text: "At the end of the month: the Receivable summary shows what was owed at the start, what was added and paid, and what was owed at the end, by zone. Ending balances shows the same for each consumer." },
-          { text: "To follow up on debts: Delinquent consumers lists who is past the due date, the longest first." },
+          { text: "To follow up on debts: Delinquent consumers lists who is past the due date, the longest first. Choose a zone or a route to give a collector only their own." },
+          { text: "After reading the meters: High use and possible leaks lists who used far more than usual. Two or more high readings in a row are marked as a possible leak, so you can tell the consumer to check their pipes." },
           { text: "For the water lost: Water balance compares what was produced with what was billed, by zone where the zone has its own meter.", link: { label: "Water produced", to: "/production" } },
           { text: "Figures for regulators gathers the month's connections, water, billing and collections, to copy into the form your regulator gives you. It is not an official form." },
         ],

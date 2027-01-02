@@ -15,7 +15,8 @@ public sealed record ExportFile(string FileName, byte[] Content)
 public interface IExportService
 {
     Task<ExportFile> ConsumersAsync(ConsumerQuery query, bool includeBalance, CancellationToken token);
-    Task<ExportFile> LedgerAsync(Guid consumerId, CancellationToken token);
+    /// <summary>The entries the filter keeps, each with the balance of the whole ledger up to it.</summary>
+    Task<ExportFile> LedgerAsync(Guid consumerId, LedgerQuery query, CancellationToken token);
     Task<ExportFile> PaymentsAsync(DateOnly from, DateOnly to, CancellationToken token);
     Task<ExportFile> AgingAsync(DateOnly? asOf, CancellationToken token);
 }
@@ -42,13 +43,15 @@ public sealed class ExportService(IUnitOfWorkService uow, IConsumerService consu
         return new ExportFile($"consumers-{Stamp}.xlsx", ListWorkbook.Create("Consumers", $"Consumers · {Stamp}", headers.Take(keep).ToList(), data));
     }
 
-    public async Task<ExportFile> LedgerAsync(Guid consumerId, CancellationToken token)
+    public async Task<ExportFile> LedgerAsync(Guid consumerId, LedgerQuery query, CancellationToken token)
     {
         var c = await db.Consumers.AsNoTracking().FirstOrDefaultAsync(x => x.Id == consumerId, token) ?? throw new NotFoundException("The consumer");
-        var lines = await db.LedgerEntries.AsNoTracking().Where(l => l.ConsumerId == consumerId)
-            .OrderBy(l => l.EntryDate).ThenBy(l => l.CreatedAt).ToListAsync(token);
+        var all = db.LedgerEntries.AsNoTracking().Where(l => l.ConsumerId == consumerId);
+        var lines = await all.OrderBy(l => l.EntryDate).ThenBy(l => l.CreatedAt).ThenBy(l => l.Id).ToListAsync(token);
+        var kept = (await ConsumerService.Matching(all, query).Select(l => l.Id).ToListAsync(token)).ToHashSet();
         decimal running = 0;
-        var rows = lines.Select(l => { running += l.Debit - l.Credit; return (IReadOnlyList<object?>)[l.EntryDate, l.Kind.ToString(), l.Description, l.Reference, l.Debit, l.Credit, running]; }).ToList();
+        var rows = lines.Select(l => (Line: l, Balance: running += l.Debit - l.Credit)).Where(x => kept.Contains(x.Line.Id))
+            .Select(x => (IReadOnlyList<object?>)[x.Line.EntryDate, x.Line.Kind.ToString(), x.Line.Description, x.Line.Reference, x.Line.Debit, x.Line.Credit, x.Balance]).ToList();
         return new ExportFile($"ledger-{c.AccountNo}-{Stamp}.xlsx",
             ListWorkbook.Create("Ledger", $"Ledger of {c.AccountNo} · {c.Name}", ["Date", "Kind", "Description", "Reference", "Charges", "Payments and credits", "Balance"], rows));
     }

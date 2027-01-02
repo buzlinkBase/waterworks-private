@@ -19,7 +19,7 @@ public sealed record SurchargeInput(string Name, decimal Amount, SurchargeMethod
 /// <summary>A charge set for this consumer, already worked out for this bill: its line reads, for example, "Installment (3 of 6)".</summary>
 public sealed record ConsumerChargeInput(Guid Id, string Description, decimal Amount);
 
-public sealed record ComputedLine(BillLineKind Kind, string Description, decimal Quantity, decimal Rate, decimal Amount, Guid? SourceLedgerEntryId = null, Guid? PenaltyRuleId = null, Guid? ConsumerChargeId = null);
+public sealed record ComputedLine(BillLineKind Kind, string Description, decimal Quantity, decimal Rate, decimal Amount, Guid? SourceLedgerEntryId = null, Guid? PenaltyRuleId = null, Guid? ConsumerChargeId = null, bool IsVat = false);
 
 /// <summary>The bill as worked out: every line, the charges of this bill, what was owed before, and the total due.</summary>
 public sealed record BillComputation(IReadOnlyList<ComputedLine> Lines, decimal CurrentCharges, decimal PreviousBalance, decimal TotalDue);
@@ -74,9 +74,9 @@ public sealed class SurchargeStep : IBillStep
         var vatExempt = ChargePlan.VatExempt(input);
         foreach (var s in input.Surcharges ?? [])
         {
-            if (s.Exempt || (s.IsVat && vatExempt)) { lines.Add(new ComputedLine(BillLineKind.Surcharge, $"{s.Name} (exempt)", 1, 0m, 0m)); continue; }
+            if (s.Exempt || (s.IsVat && vatExempt)) { lines.Add(new ComputedLine(BillLineKind.Surcharge, $"{s.Name} (exempt)", 1, 0m, 0m, IsVat: s.IsVat)); continue; }
             if (s.Id is { } id && waived.Contains(id)) continue;
-            if (s.Method == SurchargeMethod.Fixed) { lines.Add(new ComputedLine(BillLineKind.Surcharge, s.Name, 1, s.Amount, s.Amount)); continue; }
+            if (s.Method == SurchargeMethod.Fixed) { lines.Add(new ComputedLine(BillLineKind.Surcharge, s.Name, 1, s.Amount, s.Amount, IsVat: s.IsVat)); continue; }
             if (s.Method == SurchargeMethod.PerCubicMeter)
             {
                 var perMeter = Math.Round(input.Consumption * s.Amount, 2, MidpointRounding.AwayFromZero);
@@ -87,7 +87,7 @@ public sealed class SurchargeStep : IBillStep
             if (s.Min is { } min) amount = Math.Max(amount, min);
             if (s.Max is { } max) amount = Math.Min(amount, max);
             if (amount <= 0) continue;
-            lines.Add(new ComputedLine(BillLineKind.Surcharge, $"{s.Name} ({s.Amount:0.##}%)", 1, s.Amount, amount));
+            lines.Add(new ComputedLine(BillLineKind.Surcharge, $"{s.Name} ({s.Amount:0.##}%)", 1, s.Amount, amount, IsVat: s.IsVat));
         }
         return lines;
     }
@@ -139,6 +139,8 @@ public static class BillCalculator
 
         var charges = context.Lines.Where(l => l.Kind != BillLineKind.PreviousBalance).Sum(l => l.Amount);
         var previous = context.Lines.Where(l => l.Kind == BillLineKind.PreviousBalance).Sum(l => l.Amount);
-        return new BillComputation(context.Lines, charges, previous, charges + previous);
+        // VAT reads right after the water. It is worked out later, as a discount can lower it, so only its place changes.
+        var lines = context.Lines.OrderBy(l => l.Kind == BillLineKind.Water ? 0 : l.IsVat ? 1 : 2).ToList();
+        return new BillComputation(lines, charges, previous, charges + previous);
     }
 }

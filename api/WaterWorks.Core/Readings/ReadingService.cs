@@ -39,6 +39,12 @@ public static class ReadingSettings
 
     /// <summary>How many of the consumer's last approved readings make the average.</summary>
     public const int AverageOf = 3;
+
+    public static async Task<decimal> ReadAsync(WaterWorksContext db, string key, decimal fallback, CancellationToken token)
+    {
+        var value = await db.LocationSettings.AsNoTracking().Where(s => s.Key == key).Select(s => s.Value).FirstOrDefaultAsync(token);
+        return decimal.TryParse(value, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var parsed) ? parsed : fallback;
+    }
 }
 
 public sealed class ReadingService(IUnitOfWorkService uow, ICurrentUser user, TimeProvider clock) : IReadingService
@@ -329,11 +335,7 @@ public sealed class ReadingService(IUnitOfWorkService uow, ICurrentUser user, Ti
         .GroupBy(r => r.ConsumerId)
         .ToDictionary(g => g.Key, g => decimal.Round(g.OrderByDescending(r => r.Order).Take(ReadingSettings.AverageOf).Average(r => r.Value), 3));
 
-    private async Task<decimal> SettingAsync(string key, decimal fallback, CancellationToken token)
-    {
-        var value = await db.LocationSettings.AsNoTracking().Where(s => s.Key == key).Select(s => s.Value).FirstOrDefaultAsync(token);
-        return decimal.TryParse(value, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var parsed) ? parsed : fallback;
-    }
+    private Task<decimal> SettingAsync(string key, decimal fallback, CancellationToken token) => ReadingSettings.ReadAsync(db, key, fallback, token);
 
     private static CaptureOutcome Failed(Guid consumerId, string accountNo, string error) =>
         new(consumerId, accountNo, null, "Failed", null, null, null, [], error);

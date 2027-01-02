@@ -7,7 +7,7 @@ using WaterWorks.Core.Registry;
 namespace WaterWorks.Api.Controllers;
 
 /// <summary>
-/// Consumers of the current location. Balances and the ledger are money: they are returned only to a
+/// Consumers of the current location. Balances and the ledger are money: they are for a
 /// caller who holds <c>waterworks:Ledger:View</c>, so a meter reader sees a consumer without them.
 /// </summary>
 [Route("api/v1/consumers")]
@@ -23,6 +23,11 @@ public class ConsumersController(IConsumerService consumers, IMeterService meter
     [HttpGet("{id:guid}"), RequirePermission("waterworks:Consumer:View")]
     public async Task<ActionResult<ConsumerDetail>> Get(Guid id, CancellationToken token) =>
         Ok(await consumers.GetAsync(id, User.HasAnyPermission(LedgerView), token));
+
+    /// <summary>The consumer's ledger, newest first, narrowed by date, type or words.</summary>
+    [HttpGet("{id:guid}/ledger"), RequirePermission(LedgerView)]
+    public async Task<ActionResult<PagedResult<LedgerLine>>> Ledger(Guid id, [FromQuery] LedgerQuery query, CancellationToken token) =>
+        Ok(await consumers.LedgerAsync(id, query, token));
 
     [HttpPost, RequirePermission("waterworks:Consumer:Create")]
     public async Task<ActionResult<ConsumerDetail>> Create(ConsumerRequest request, CancellationToken token)
@@ -85,6 +90,6 @@ public class ConsumersController(IConsumerService consumers, IMeterService meter
     private ConsumerDetail Scrub(ConsumerDetail detail) =>
         User.HasAnyPermission(LedgerView) ? detail : detail with
         {
-            Balance = null, Ledger = null, Connections = detail.Connections?.Select(c => c with { Balance = null }).ToList(),
+            Balance = null, HasOpeningBalance = null, Connections = detail.Connections?.Select(c => c with { Balance = null }).ToList(),
         };
 }

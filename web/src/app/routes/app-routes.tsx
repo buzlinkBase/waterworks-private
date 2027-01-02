@@ -25,6 +25,7 @@ const MasterData = lazy(() => import("@/app/modules/master-data/pages/master-dat
 const ConsumerList = lazy(() => import("@/app/modules/consumers/pages/consumer-list"));
 const ConsumerForm = lazy(() => import("@/app/modules/consumers/pages/consumer-form"));
 const ConsumerDetail = lazy(() => import("@/app/modules/consumers/pages/consumer-detail"));
+const ConsumerLedger = lazy(() => import("@/app/modules/consumers/pages/consumer-ledger"));
 const ConsumerMap = lazy(() => import("@/app/modules/map/pages/consumer-map"));
 const MeterList = lazy(() => import("@/app/modules/meters/pages/meter-list"));
 const RateList = lazy(() => import("@/app/modules/rates/pages/rate-list"));
@@ -147,6 +148,7 @@ const masterDataTabRoute = page("master-data/$tab", MasterData, ["waterworks:Mas
 const consumersRoute = page("consumers", ConsumerList, "waterworks:Consumer:View");
 const consumerNewRoute = page("consumers/new", ConsumerForm, "waterworks:Consumer:Create");
 const consumerDetailRoute = page("consumers/$id", ConsumerDetail, "waterworks:Consumer:View");
+const consumerLedgerRoute = page("consumers/$id/ledger", ConsumerLedger, "waterworks:Ledger:View");
 const consumerEditRoute = page("consumers/$id/edit", ConsumerForm, "waterworks:Consumer:Edit");
 const mapRoute = page("map", ConsumerMap, "waterworks:Consumer:View");
 const metersRoute = page("meters", MeterList, "waterworks:Meter:View");
@@ -285,7 +287,7 @@ const routeTree = rootRoute.addChildren([
   layoutRoute.addChildren([
     homeRoute,
     migrationRoute, settingsRoute, settingsSectionRoute, structureRoute, structureTabRoute, arrangeRouteRoute, masterDataRoute,
-    consumersRoute, consumerNewRoute, consumerDetailRoute, consumerEditRoute,
+    consumersRoute, consumerNewRoute, consumerDetailRoute, consumerLedgerRoute, consumerEditRoute,
     mapRoute, metersRoute, importOldRoute, importRoute,
     ratesRoute, rateNewRoute, rateDetailRoute, periodsRoute, periodDetailRoute, readingEntryRoute, readingReviewRoute,
     billingCycleRoute, billRunsRoute, billRunRoute, billLayoutRoute,

@@ -9,7 +9,10 @@ namespace WaterWorks.Core.Registry;
 public interface IConsumerService
 {
     Task<PagedResult<ConsumerListItem>> SearchAsync(ConsumerQuery query, bool includeBalance, CancellationToken token);
-    Task<ConsumerDetail> GetAsync(Guid id, bool includeLedger, CancellationToken token);
+    Task<ConsumerDetail> GetAsync(Guid id, bool includeBalance, CancellationToken token);
+
+    /// <summary>The consumer's ledger entries that match, newest first.</summary>
+    Task<PagedResult<LedgerLine>> LedgerAsync(Guid id, LedgerQuery query, CancellationToken token);
     Task<ConsumerDetail> CreateAsync(ConsumerRequest request, CancellationToken token);
     Task<ConsumerDetail> UpdateAsync(Guid id, ConsumerRequest request, CancellationToken token);
     Task<ConsumerDetail> AddOpeningBalanceAsync(Guid id, OpeningBalanceRequest request, CancellationToken token);
@@ -26,7 +29,6 @@ public sealed class ConsumerService(IUnitOfWorkService uow, INumberSeriesService
     private readonly WaterWorksContext db = uow.Context;
 
     private const int MaxPageSize = 100;
-    private const int LedgerLines = 200;
 
     public async Task<PagedResult<ConsumerListItem>> SearchAsync(ConsumerQuery query, bool includeBalance, CancellationToken token)
     {
@@ -66,7 +68,7 @@ public sealed class ConsumerService(IUnitOfWorkService uow, INumberSeriesService
         return new PagedResult<ConsumerListItem>(items, total, page, size);
     }
 
-    public async Task<ConsumerDetail> GetAsync(Guid id, bool includeLedger, CancellationToken token)
+    public async Task<ConsumerDetail> GetAsync(Guid id, bool includeBalance, CancellationToken token)
     {
         var c = await db.Consumers.AsNoTracking()
             .Include(x => x.Classification).Include(x => x.Route).ThenInclude(r => r.Zone).ThenInclude(z => z.Barangay)
@@ -78,20 +80,41 @@ public sealed class ConsumerService(IUnitOfWorkService uow, INumberSeriesService
                 a.FromDate, a.ToDate, a.InitialReading, a.FinalReading, a.LastCharge, a.UnreadableReason)).ToListAsync(token);
 
         decimal? balance = null;
-        IReadOnlyList<LedgerLine>? ledger = null;
-        if (includeLedger)
+        bool? hasOpening = null;
+        if (includeBalance)
         {
             balance = (await BalancesAsync([id], token)).GetValueOrDefault(id);
-            ledger = await db.LedgerEntries.AsNoTracking().Where(l => l.ConsumerId == id)
-                .OrderByDescending(l => l.EntryDate).ThenByDescending(l => l.CreatedAt).Take(LedgerLines)
-                .Select(l => new LedgerLine(l.Id, l.EntryDate, l.Kind.ToString(), l.Description, l.Reference, l.Debit, l.Credit)).ToListAsync(token);
+            hasOpening = await db.LedgerEntries.AnyAsync(l => l.ConsumerId == id && l.Kind == LedgerEntryKind.Opening, token);
         }
 
         var route = c.Route; var zone = route.Zone;
         return new ConsumerDetail(c.Id, c.AccountNo, c.Name, c.Address, c.ContactNo, c.Email, c.CareOf,
             c.ClassificationId, c.Classification.Name, zone.BarangayId, zone.Barangay.Name, zone.Id, zone.Name, route.Id, route.Name,
-            c.Sequence, c.ConsumerState.ToString(), c.Latitude, c.Longitude, c.Notes, meters, balance, ledger, c.PenaltyExempt, c.FlatRateAmount, c.VatExempt,
-            await ConnectionsAsync(c, includeLedger, token), c.NoInterruptionEmails);
+            c.Sequence, c.ConsumerState.ToString(), c.Latitude, c.Longitude, c.Notes, meters, balance, hasOpening, c.PenaltyExempt, c.FlatRateAmount, c.VatExempt,
+            await ConnectionsAsync(c, includeBalance, token), c.NoInterruptionEmails);
+    }
+
+    public async Task<PagedResult<LedgerLine>> LedgerAsync(Guid id, LedgerQuery query, CancellationToken token)
+    {
+        if (!await db.Consumers.AnyAsync(c => c.Id == id, token)) throw new NotFoundException("The consumer");
+        var page = Math.Max(1, query.Page);
+        var size = Math.Clamp(query.PageSize, 1, MaxPageSize);
+        var q = Matching(db.LedgerEntries.AsNoTracking().Where(l => l.ConsumerId == id), query);
+        var total = await q.CountAsync(token);
+        // The id settles entries saved together, so none is repeated or skipped between pages.
+        var rows = await q.OrderByDescending(l => l.EntryDate).ThenByDescending(l => l.CreatedAt).ThenByDescending(l => l.Id).Skip((page - 1) * size).Take(size)
+            .Select(l => new LedgerLine(l.Id, l.EntryDate, l.Kind.ToString(), l.Description, l.Reference, l.Debit, l.Credit)).ToListAsync(token);
+        return new PagedResult<LedgerLine>(rows, total, page, size);
+    }
+
+    /// <summary>The entries a ledger filter keeps; the page and its export share it.</summary>
+    internal static IQueryable<LedgerEntry> Matching(IQueryable<LedgerEntry> entries, LedgerQuery query)
+    {
+        if (query.From is { } from) entries = entries.Where(l => l.EntryDate >= from);
+        if (query.To is { } to) entries = entries.Where(l => l.EntryDate <= to);
+        if (query.Kind is { } kind) entries = entries.Where(l => l.Kind == kind);
+        if (Text.Clean(query.Search) is { } search) entries = entries.Where(l => l.Description.Contains(search) || (l.Reference != null && l.Reference.Contains(search)));
+        return entries;
     }
 
     private async Task<IReadOnlyList<ConnectionItem>> ConnectionsAsync(Consumer consumer, bool includeBalance, CancellationToken token)
@@ -114,7 +137,7 @@ public sealed class ConsumerService(IUnitOfWorkService uow, INumberSeriesService
         var consumer = await db.Consumers.FirstOrDefaultAsync(x => x.Id == id, token) ?? throw new NotFoundException("The consumer");
         await JoinAsync(consumer, otherId, token);
         await uow.CommitChangesAsync("", token);
-        return await GetAsync(id, includeLedger: true, token);
+        return await GetAsync(id, includeBalance: true, token);
     }
 
     public async Task<ConsumerDetail> UnlinkConnectionAsync(Guid id, CancellationToken token)
@@ -125,7 +148,7 @@ public sealed class ConsumerService(IUnitOfWorkService uow, INumberSeriesService
         consumer.OwnerGroupId = null;
         if (others.Count == 1) others[0].OwnerGroupId = null; // a group of one links nothing
         await uow.CommitChangesAsync("", token);
-        return await GetAsync(id, includeLedger: true, token);
+        return await GetAsync(id, includeBalance: true, token);
     }
 
     private async Task JoinAsync(Consumer consumer, Guid otherId, CancellationToken token)
@@ -147,7 +170,7 @@ public sealed class ConsumerService(IUnitOfWorkService uow, INumberSeriesService
         db.Consumers.Add(consumer);
         if (request.Opening is { } opening) await AddBeginningAsync(consumer, opening, token);
         await SaveAsync(token); // one save: the consumer with its beginning entry, or nothing
-        return await GetAsync(consumer.Id, includeLedger: true, token);
+        return await GetAsync(consumer.Id, includeBalance: true, token);
     }
 
     public async Task<ConsumerDetail> UpdateAsync(Guid id, ConsumerRequest request, CancellationToken token)
@@ -155,7 +178,7 @@ public sealed class ConsumerService(IUnitOfWorkService uow, INumberSeriesService
         var consumer = await db.Consumers.FirstOrDefaultAsync(x => x.Id == id, token) ?? throw new NotFoundException("The consumer");
         await ApplyAsync(consumer, request, isNew: false, token);
         await SaveAsync(token);
-        return await GetAsync(id, includeLedger: true, token);
+        return await GetAsync(id, includeBalance: true, token);
     }
 
     public async Task<ConsumerDetail> AddOpeningBalanceAsync(Guid id, OpeningBalanceRequest request, CancellationToken token)
@@ -168,7 +191,7 @@ public sealed class ConsumerService(IUnitOfWorkService uow, INumberSeriesService
         db.LedgerEntries.Add(BeginningEntry.OpeningBalance(id, request.Date, request.Amount,
             Text.Optional(request.Description, "Description", 300) ?? "Opening balance"));
         await uow.CommitChangesAsync("", token);
-        return await GetAsync(id, includeLedger: true, token);
+        return await GetAsync(id, includeBalance: true, token);
     }
 
     private static void CheckAmount(decimal amount)

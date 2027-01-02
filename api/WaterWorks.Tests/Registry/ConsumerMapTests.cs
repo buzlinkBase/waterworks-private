@@ -46,7 +46,7 @@ public class ConsumerMapTests
 
         await map.PlaceAsync(ana.Id, new PlaceConsumerRequest(10.31570049m, 123.8854m), default);
 
-        var placed = await l.Consumers.GetAsync(ana.Id, includeLedger: false, default);
+        var placed = await l.Consumers.GetAsync(ana.Id, includeBalance: false, default);
         (placed.Latitude, placed.Longitude).Should().Be((10.3157m, 123.8854m));
         (placed.Name, placed.AccountNo, placed.RouteId, placed.Sequence, placed.Address).Should().Be((ana.Name, ana.AccountNo, ana.RouteId, ana.Sequence, ana.Address));
     }

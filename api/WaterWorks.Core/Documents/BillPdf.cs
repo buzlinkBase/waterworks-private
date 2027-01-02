@@ -34,7 +34,11 @@ public static class BillPdf
 
     /// <summary>A sample statement as a picture, drawn by the same code as the printed one, with the location's own lines marked.</summary>
     public static byte[] RenderPreview(BillDocumentOptions options, DateOnly today) =>
-        Document.Create(document => document.Page(page => Compose(page, Sample(today), options with { Guide = true })))
+        Document.Create(document => document.Page(page =>
+            {
+                page.PageColor(Colors.White); // a picture is see-through where nothing is printed
+                Compose(page, Sample(today), options with { Guide = true });
+            }))
             .GenerateImages(new ImageGenerationSettings { ImageFormat = ImageFormat.Png, RasterDpi = 144 }).First();
 
     /// <summary>A made-up consumer billed this month, still owing last month's bill.</summary>
@@ -44,9 +48,10 @@ public static class BillPdf
         var before = month.AddMonths(-1);
         return new BillDetail(Guid.Empty, "SAMPLE", nameof(BillStatus.Posted), month.ToString("MMMM yyyy", Invariant), Guid.Empty, "000123", "Juan Dela Cruz", "Purok 1, Poblacion",
             "Residential", "Poblacion", "Zone 1", "Route A", "M-0001", 110m, 131m, 21m, month.AddDays(4), "Sample", month.AddDays(7), month.AddDays(19), month.AddDays(24), month.AddDays(27),
-            378m, 180m, 558m, [], [new BillLineDto(BillLineKind.Water, "Water", 21m, 18m, 378m)], month, month.AddMonths(1).AddDays(-1),
+            423.36m, 180m, 603.36m, [],
+            [new BillLineDto(BillLineKind.Water, "Water", 21m, 18m, 378m), new BillLineDto(BillLineKind.Surcharge, "E-VAT (12%)", 1m, 12m, 45.36m)], month, month.AddMonths(1).AddDays(-1),
             new PreviousBillInfo(before.AddDays(7), before.AddDays(19), before, month.AddDays(-1), 100m, 110m, 10m),
-            Remarks: new BillRemarks(18.90m, month.AddDays(24), 0m, null));
+            Remarks: new BillRemarks(21.17m, month.AddDays(24), 0m, null), CareOf: "Maria Dela Cruz");
     }
 
     /// <summary>Where the location's own lines print. Nothing when they are empty, except on the preview, which names the place.</summary>
@@ -123,6 +128,7 @@ public static class BillPdf
                 row.RelativeItem().PaddingLeft(10).Column(c =>
                 {
                     c.Item().Text(text => { text.Span("ADDRESS:  ").FontSize(8); text.Span(bill.Address ?? "—"); });
+                    if (!string.IsNullOrWhiteSpace(bill.CareOf)) c.Item().Text(text => { text.Span("CARE OF:  ").FontSize(8); text.Span(bill.CareOf); });
                     c.Item().Text(text => { text.Span("CLASS:  ").FontSize(8); text.Span($"{bill.Classification} · {bill.RouteName}"); });
                 });
             });

@@ -334,8 +334,9 @@ public class ApplicationTests
         (app.Status, app.AccountNo, app.FeesPaid, app.FeesOpen, app.DecidedBy).Should().Be(("Approved", "000001", false, 2000m, "manager@example.com"));
         var consumer = await c.L.Consumers.GetAsync(app.ConsumerId!.Value, true, default);
         (consumer.State, consumer.Name, consumer.Latitude, consumer.Balance).Should().Be(("Applicant", "Maria Santos", 8.5m, 2000m));
-        consumer.Ledger!.Select(e => (e.Kind, e.Debit, e.Reference)).Should().BeEquivalentTo([("Fee", 1500m, "SA-000001"), ("Fee", 500m, "SA-000001")]);
-        consumer.Ledger!.Should().Contain(e => e.Description == "Meter deposit (deposit)");
+        var ledger = (await c.L.Consumers.LedgerAsync(consumer.Id, new LedgerQuery(), default)).Items;
+        ledger.Select(e => (e.Kind, e.Debit, e.Reference)).Should().BeEquivalentTo([("Fee", 1500m, "SA-000001"), ("Fee", 500m, "SA-000001")]);
+        ledger.Should().Contain(e => e.Description == "Meter deposit (deposit)");
     }
 
     [Fact]

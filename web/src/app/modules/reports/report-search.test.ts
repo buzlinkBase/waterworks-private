@@ -14,6 +14,7 @@ describe("the address of a report", () => {
     const search = { from: "2026-12-01", to: "2026-12-01", channel: "Cash", status: "Posted" };
     expect(narrowedTo(search)).toEqual(["Cash", "Posted"]);
     expect(widened(search)).toEqual({ from: "2026-12-01", to: "2026-12-01" });
+    expect(widened({ zoneId: "z", routeId: "r", status: "Active" })).toEqual({ zoneId: "z", routeId: "r" });
     expect(narrowedTo({ sessionId: "s" })).toEqual(["One cash session"]);
     expect(narrowedTo(widened({ ...search, sessionId: "s" }))).toEqual([]);
   });

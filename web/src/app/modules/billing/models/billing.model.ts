@@ -37,6 +37,8 @@ export interface BillDetail {
   /** What is held in advance after this bill, and what is left to pay (never below zero). */
   advanceLeft: number; amountToPay: number;
   periodFrom: string; periodTo: string; previous: PreviousBill | null; coveredMonths: CoveredMonth[] | null;
+  /** Who receives the bill for the consumer, as their record says now. */
+  careOf: string | null;
 }
 
 export interface BillException { consumerId: string; accountNo: string; consumerName: string; routeName: string; kind: string; message: string; /** The later month whose bill caught up on this one. */ billedWith: string | null }

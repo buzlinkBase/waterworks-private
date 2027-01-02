@@ -121,7 +121,7 @@ public class PenaltyTests
         bill.Warnings.Should().Equal("Has penalty");
 
         await s.L.BillRuns.PostAsync(run.Id, default);
-        var ledger = (await s.L.Consumers.GetAsync(s.Ana.Id, true, default)).Ledger!;
+        var ledger = (await s.L.Consumers.LedgerAsync(s.Ana.Id, new LedgerQuery(), default)).Items;
         ledger.Where(e => e.Reference == "B-00000002").Select(e => (e.Kind, e.Debit)).Should().BeEquivalentTo([("Bill", 150m), ("Penalty", 37.80m)]);
         (await s.L.Cashiering.GetDueAsync(s.Ana.Id, default)).Balance.Should().Be(565.80m);
     }

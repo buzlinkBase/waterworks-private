@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Card, Input, Modal, Select, Statistic, Tag, notification } from "antd";
+import { Card, Input, Modal, Select, Statistic, Tabs, Tag, notification } from "antd";
 import { DeleteOutlined, DownloadOutlined } from "@ant-design/icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -22,13 +22,14 @@ interface Deposit {
   id: string; consumerId: string; accountNo: string; consumerName: string; routeName: string; applicationNumber: string | null; receiptNo: string | null; description: string;
   chargedOn: string | null; amount: number; waived: number; held: number; applied: number; refunded: number; returnedOn: string | null; status: DepositStatus;
 }
-interface Report { totalHeld: number; totalNotPaid: number; rows: Deposit[] }
+interface Advance { consumerId: string; accountNo: string; consumerName: string; routeName: string; held: number; lastPaidOn: string | null; lastReceiptNo: string | null }
+interface Report { totalHeld: number; totalNotPaid: number; rows: Deposit[]; totalAdvance: number; advances: Advance[] }
 
 const STATUS: Record<DepositStatus, { label: string; color: string }> = {
   Held: { label: "Held", color: "green" }, NotPaid: { label: "Not paid", color: "red" }, Returned: { label: "Returned", color: "default" }, Waived: { label: "Waived", color: "purple" },
 };
 
-/** Whose deposit is held, how much in all, and what happened to the ones no longer held. */
+/** Whose deposit is held, how much in all, and what happened to the ones no longer held. What is paid in advance is on a tab of its own: bills use it, a deposit waits for the closing. */
 export default function DepositsPage() {
   const currency = useCurrency();
   // Always read again on opening: payments and closed accounts change it from other pages.
@@ -48,22 +49,41 @@ export default function DepositsPage() {
     const text = search.trim().toLowerCase();
     return (data?.rows ?? []).filter((r) => (!status || r.status === status) && (!text || `${r.consumerName} ${r.accountNo} ${r.applicationNumber ?? ""} ${r.receiptNo ?? ""}`.toLowerCase().includes(text)));
   }, [data, search, status]);
+  const advances = useMemo(() => {
+    const text = search.trim().toLowerCase();
+    return (data?.advances ?? []).filter((a) => !text || `${a.consumerName} ${a.accountNo} ${a.lastReceiptNo ?? ""}`.toLowerCase().includes(text));
+  }, [data, search]);
+  const [tab, setTab] = useState("deposits");
+  const onAdvances = tab === "advances";
+  const [file, name] = onAdvances ? ["advances/export", "advance-payments.xlsx"] : ["export", "deposits.xlsx"];
   const money = (v: number) => (v === 0 ? "—" : formatMoney(v, currency));
 
   return (
     <>
-      <PageHeader title="Deposits" subtitle="Money held for consumers, not income. It is used for what they still owe when the account is closed, and the rest is given back."
-        actions={<><ImportButton kinds={["consumer-deposits"]} /><PermissionGate permission="waterworks:Ledger:Export"><Button icon={<DownloadOutlined />} disabled={!data?.rows.length} onClick={() => void openFile(`${ENDPOINT}/export`, { download: "deposits.xlsx" })}>Export</Button></PermissionGate></>} />
+      <PageHeader title="Deposits" subtitle="Money held for consumers, not income. A deposit waits until the account is closed. An advance payment is used by the next bills."
+        actions={<><ImportButton kinds={["consumer-deposits"]} /><PermissionGate permission="waterworks:Ledger:Export"><Button icon={<DownloadOutlined />} disabled={!(onAdvances ? data?.advances : data?.rows)?.length} onClick={() => void openFile(`${ENDPOINT}/${file}`, { download: name })}>Export</Button></PermissionGate></>} />
       <Card>
         <div className="mb-4 flex flex-wrap gap-10">
-          <Statistic title="Held now" value={data ? formatMoney(data.totalHeld, currency) : "…"} />
-          <Statistic title="Charged but not paid" value={data ? formatMoney(data.totalNotPaid, currency) : "…"} />
+          <Statistic title="Deposits held now" value={data ? formatMoney(data.totalHeld, currency) : "…"} />
+          <Statistic title="Deposits charged but not paid" value={data ? formatMoney(data.totalNotPaid, currency) : "…"} />
+          <Statistic title="Held in advance" value={data ? formatMoney(data.totalAdvance, currency) : "…"} />
         </div>
+        {/* Counted after the search, so a name typed on one tab shows where it was found. */}
+        <Tabs activeKey={tab} onChange={setTab} items={[{ key: "deposits", label: `Deposits (${rows.length})` }, { key: "advances", label: `Advance payments (${advances.length})` }]} />
         <div className="mb-4 flex flex-wrap gap-2">
-          <Input allowClear className="w-80!" placeholder="Name, account, application or receipt" value={search} onChange={(e) => setSearch(e.target.value)} />
-          <Select allowClear className="w-44" placeholder="Any status" value={status} onChange={setStatus} options={(Object.keys(STATUS) as DepositStatus[]).map((s) => ({ value: s, label: STATUS[s].label }))} />
+          <Input allowClear className="w-80!" placeholder={onAdvances ? "Name, account or receipt" : "Name, account, application or receipt"} value={search} onChange={(e) => setSearch(e.target.value)} />
+          {!onAdvances && <Select allowClear className="w-44" placeholder="Any status" value={status} onChange={setStatus} options={(Object.keys(STATUS) as DepositStatus[]).map((s) => ({ value: s, label: STATUS[s].label }))} />}
         </div>
-        <FitTable<Deposit> rowKey="id" loading={isLoading} dataSource={rows} pagination={{ pageSize: 50, hideOnSinglePage: true }}
+        {onAdvances ? (
+          <FitTable<Advance> key="advances" rowKey="consumerId" loading={isLoading} dataSource={advances} pagination={{ pageSize: 50, hideOnSinglePage: true }}
+            locale={{ emptyText: data?.advances.length ? "Nothing matches." : "Nobody has money in advance now. What a consumer pays beyond what they owe appears here until their bills use it." }}
+            columns={[
+              { title: "Consumer", key: "c", render: (_, a) => <Link to="/consumers/$id" params={{ id: a.consumerId }}>{a.consumerName} · {a.accountNo}</Link> },
+              { title: "Route", dataIndex: "routeName" },
+              { title: "Last advance payment", key: "p", render: (_, a) => (a.lastPaidOn ? `${formatDate(a.lastPaidOn)} · Receipt ${a.lastReceiptNo}` : "—") },
+              { title: "Held in advance", dataIndex: "held", align: "right", render: money },
+            ]} />
+        ) : <FitTable<Deposit> key="deposits" rowKey="id" loading={isLoading} dataSource={rows} pagination={{ pageSize: 50, hideOnSinglePage: true }}
           locale={{ emptyText: data?.rows.length ? "Nothing matches." : "No deposits yet. A deposit appears here once a new connection that is charged one is approved. Import the ones you held before." }}
           columns={[
             { title: "Consumer", key: "c", render: (_, r) => <Link to="/consumers/$id" params={{ id: r.consumerId }}>{r.consumerName} · {r.accountNo}</Link> },
@@ -82,7 +102,7 @@ export default function DepositsPage() {
                 </>
               ),
             },
-          ]} />
+          ]} />}
       </Card>
     </>
   );

@@ -16,6 +16,7 @@ import { usePeriods } from "@/app/modules/periods/hooks/use-period-queries";
 import { ConsumerSelect } from "@/app/modules/consumers/components/consumer-select";
 import { ReportCellLink, type ReportLink } from "./report-cell-link";
 import { findReport, isMaintenanceReport } from "./report-pages.const";
+import { PlaceFilter } from "./place-filter";
 import { narrowedTo, reportSearch, widened, type ReportSearch } from "./report-search";
 import { FitTable } from "@onepunch/ui/components/fit-table/fit-table";
 
@@ -43,12 +44,13 @@ export default function ReportsPage() {
 
   const params: ReportSearch = { ...search };
   const source = Object.keys(search).length > 0 ? search : chosen;
-  const keepOrFill = (needed: boolean | undefined, ...keys: ("periodId" | "from" | "to" | "consumerId")[]) => {
+  const keepOrFill = (needed: boolean | undefined, ...keys: ("periodId" | "from" | "to" | "consumerId" | "zoneId" | "routeId")[]) => {
     for (const k of keys) { if (needed && source[k]) params[k] = source[k]; else delete params[k]; }
   };
   keepOrFill(info?.needsPeriod, "periodId");
   keepOrFill(info?.needsDates && !search.sessionId, "from", "to");
   keepOrFill(info?.needsConsumer, "consumerId");
+  keepOrFill(info?.hasPlaces, "zoneId", "routeId");
   const { periodId, consumerId } = params;
   const range = params.from && params.to ? [params.from, params.to] as const : null;
   const narrowed = narrowedTo(search);
@@ -121,6 +123,7 @@ export default function ReportsPage() {
               <DatePicker.RangePicker value={range ? [dayjs(range[0]), dayjs(range[1])] : null} onChange={(_, s) => choose(s[0] && s[1] ? { from: s[0], to: s[1] } : { from: undefined, to: undefined })} />
             </label>
           )}
+          {info?.hasPlaces && <PlaceFilter zoneId={params.zoneId} routeId={params.routeId} onChange={choose} />}
         </div>
         {narrowed.length > 0 && (
           <div className="mb-4 flex flex-wrap items-center gap-2">

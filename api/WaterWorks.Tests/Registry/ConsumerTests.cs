@@ -132,17 +132,42 @@ public class ConsumerTests
 
         var withDebt = await l.Consumers.AddOpeningBalanceAsync(consumer.Id, new OpeningBalanceRequest(new DateOnly(2026, 11, 30), 350.50m, null), default);
         withDebt.Balance.Should().Be(350.50m);
-        withDebt.Ledger!.Single().Should().Match<LedgerLine>(x => x.Kind == "Opening" && x.Debit == 350.50m && x.Description == "Opening balance");
+        withDebt.HasOpeningBalance.Should().BeTrue();
+        (await l.Consumers.LedgerAsync(consumer.Id, new LedgerQuery(), default)).Items.Single().Should().Match<LedgerLine>(x => x.Kind == "Opening" && x.Debit == 350.50m && x.Description == "Opening balance");
 
         l.Db.LedgerEntries.Add(new LedgerEntry { ConsumerId = consumer.Id, EntryDate = new DateOnly(2026, 11, 30), Kind = LedgerEntryKind.Payment, Description = "Payment", Credit = 50m });
         await l.Db.SaveChangesAsync();
-        var afterCredit = await l.Consumers.GetAsync(consumer.Id, includeLedger: true, default);
+        var afterCredit = await l.Consumers.GetAsync(consumer.Id, includeBalance: true, default);
         afterCredit.Balance.Should().Be(300.50m);
 
         (await l.Consumers.SearchAsync(All, includeBalance: true, default)).Items.Single().Balance.Should().Be(300.50m);
         (await l.Consumers.SearchAsync(All, includeBalance: false, default)).Items.Single().Balance.Should().BeNull();
-        var hidden = await l.Consumers.GetAsync(consumer.Id, includeLedger: false, default);
-        (hidden.Balance, hidden.Ledger).Should().Be((null, null));
+        var hidden = await l.Consumers.GetAsync(consumer.Id, includeBalance: false, default);
+        (hidden.Balance, hidden.HasOpeningBalance).Should().Be((null, null));
+    }
+
+    [Fact]
+    public async Task TheLedger_IsNarrowedByDateTypeAndWords_AndPaged()
+    {
+        await using var l = await Location.CreateAsync();
+        var route = await l.AddRouteAsync();
+        var (ana, ben) = (await l.AddConsumerAsync("Ana", route), await l.AddConsumerAsync("Ben", route));
+        LedgerEntry Entry(Guid who, int day, LedgerEntryKind kind, string description, string? reference = null) =>
+            new() { ConsumerId = who, EntryDate = new DateOnly(2026, 12, day), Kind = kind, Description = description, Reference = reference, Debit = 10m };
+        l.Db.LedgerEntries.AddRange(
+            Entry(ana.Id, 1, LedgerEntryKind.Bill, "Water bill November", "B-1"), Entry(ana.Id, 5, LedgerEntryKind.Payment, "Payment", "OR-7"),
+            Entry(ana.Id, 9, LedgerEntryKind.Bill, "Water bill December", "B-2"), Entry(ben.Id, 5, LedgerEntryKind.Bill, "Water bill November", "B-3"));
+        await l.Db.SaveChangesAsync();
+        async Task<IEnumerable<string?>> Found(LedgerQuery q) => (await l.Consumers.LedgerAsync(ana.Id, q, default)).Items.Select(x => x.Reference);
+
+        (await Found(new LedgerQuery())).Should().Equal("B-2", "OR-7", "B-1");
+        (await Found(new LedgerQuery(Kind: LedgerEntryKind.Bill))).Should().Equal("B-2", "B-1");
+        (await Found(new LedgerQuery(From: new DateOnly(2026, 12, 1), To: new DateOnly(2026, 12, 5)))).Should().Equal("OR-7", "B-1");
+        (await Found(new LedgerQuery(Search: "December"))).Should().Equal("B-2");
+        (await Found(new LedgerQuery(Search: "OR-7"))).Should().Equal("OR-7");
+        var second = await l.Consumers.LedgerAsync(ana.Id, new LedgerQuery(Page: 2, PageSize: 2), default);
+        (second.Total, second.Items.Single().Reference).Should().Be((3, "B-1"));
+        await l.Consumers.Invoking(c => c.LedgerAsync(Guid.NewGuid(), new LedgerQuery(), default)).Should().ThrowAsync<WaterWorks.Core.Common.NotFoundException>();
     }
 
     [Fact]
@@ -186,7 +211,7 @@ public class ConsumerTests
         var ana = await l.Consumers.CreateAsync(await NewRequestAsync(l, opening), default);
 
         ana.Balance.Should().Be(350.50m);
-        ana.Ledger!.Single().Kind.Should().Be("Opening");
+        (await l.Consumers.LedgerAsync(ana.Id, new LedgerQuery(), default)).Items.Single().Kind.Should().Be("Opening");
         ana.Meters.Single().Should().Match<MeterHistoryItem>(m => m.MeterNo == "M-1" && m.InitialReading == 125.5m && m.FromDate == new DateOnly(2026, 11, 28) && m.ToDate == null);
     }
 

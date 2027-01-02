@@ -1,4 +1,5 @@
 using WaterWorks.Core.Cashiering;
+using WaterWorks.Core.Common;
 using WaterWorks.Core.Reports;
 using WaterWorks.Domain.Entities;
 using WaterWorks.Tests.Cashiering;
@@ -213,6 +214,31 @@ public class MoreReportsTests
 
         await c.L.Cashiering.ReceiveAsync(Pay(c, 328m), default);
         (await RunAsync(c, "delinquent")).Rows.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task DelinquentConsumers_CanBeNarrowedToAZoneOrARoute()
+    {
+        var c = await CashieringTests.SetUpAsync();
+        await using var _ = c.L;
+        var routeA = await c.L.AddRouteAsync();
+        var routeB = await c.L.AddRouteAsync(route: "Route B");
+        var sameName = await c.L.AddRouteAsync(barangay: "San Jose");   // another Zone 1 and Route A, in another barangay
+        foreach (var (name, route, owed) in new[] { ("Ben Cruz", routeB, 20m), ("Cora Diaz", sameName, 3m) })
+            await c.L.Consumers.AddOpeningBalanceAsync((await c.L.AddConsumerAsync(name, route)).Id, new(new DateOnly(2026, 10, 31), owed, "Opening balance"), default);
+
+        async Task<(string Names, object? Overdue, string Subtitle)> For(Guid? zone, Guid? route)
+        {
+            var r = await RunAsync(c, "delinquent", new ReportQuery(ZoneId: zone, RouteId: route));
+            return (string.Join(", ", r.Rows.Select(row => At(r, row, "Consumer")).Order()), At(r, r.Totals!, "Total overdue"), r.Subtitle);
+        }
+
+        (await For(null, null)).Should().Be(("Ana Reyes, Ben Cruz, Cora Diaz", 123m, "As of 2026-12-18 · 3 consumers"));
+        (await For(routeA.ZoneId, null)).Should().Be(("Ana Reyes, Ben Cruz", 120m, "As of 2026-12-18 · 2 consumers · Zone 1"));
+        (await For(routeA.ZoneId, routeB.Id)).Should().Be(("Ben Cruz", 20m, "As of 2026-12-18 · 1 consumer · Zone 1 · Route B"));
+        (await For(null, sameName.Id)).Should().Be(("Cora Diaz", 3m, "As of 2026-12-18 · 1 consumer · Route A"));
+        var unknown = () => For(Guid.NewGuid(), null);
+        await unknown.Should().ThrowAsync<NotFoundException>();
     }
 
     [Fact]

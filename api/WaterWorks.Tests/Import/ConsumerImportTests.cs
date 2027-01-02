@@ -2,6 +2,7 @@ using ClosedXML.Excel;
 using Microsoft.EntityFrameworkCore;
 using WaterWorks.Core.Common;
 using WaterWorks.Core.Import;
+using WaterWorks.Core.Registry;
 using WaterWorks.Domain.Entities;
 using WaterWorks.Tests.TestSupport;
 
@@ -61,7 +62,7 @@ public class ConsumerImportTests
         consumers.Items.First().MeterNo.Should().Be("M-1");
 
         var ben = consumers.Items.Single(c => c.Name == "Ben");
-        (await l.Consumers.GetAsync(ben.Id, true, default)).Ledger!.Single().EntryDate.Should().Be(new DateOnly(2026, 10, 31));
+        (await l.Consumers.LedgerAsync(ben.Id, new LedgerQuery(), default)).Items.Single().EntryDate.Should().Be(new DateOnly(2026, 10, 31));
         (await l.Db.LedgerEntries.FirstAsync(e => e.ConsumerId == consumers.Items[0].Id)).EntryDate.Should().Be(new DateOnly(2026, 11, 30), "the file's cut-over date");
         (await l.Db.Meters.Include(m => m.Brand).SingleAsync(m => m.MeterNo == "M-2")).Brand!.Name.Should().Be("Itron");
         (await l.Db.MeterAssignments.SingleAsync(a => a.Meter.MeterNo == "M-1")).InitialReading.Should().Be(100);

@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
-import { Alert, Card, Image, Spin, Typography } from "antd";
+import { Alert, Card, Drawer, Spin, Typography } from "antd";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { BILLING_QUERY_KEY } from "@/app/modules/billing/hooks/use-billing-queries";
 import { billingApi } from "@/app/modules/billing/services/billing.api";
 import type { BillSettings } from "@/app/modules/billing/models/billing.model";
 
 const TYPING_PAUSE = 500;
+const ALT = "Sample Statement of Account with your lines marked";
 
 const toDataUrl = (blob: Blob) => new Promise<string>((resolve, reject) => {
   const reader = new FileReader();
@@ -17,6 +18,7 @@ const toDataUrl = (blob: Blob) => new Promise<string>((resolve, reject) => {
 /** A sample Statement of Account with the lines as typed, saved or not. The API draws it with the code that prints the real one. */
 export function BillPreview({ header, footer, notice }: BillSettings) {
   const typed = JSON.stringify({ header: header || null, footer: footer || null, notice: notice || null });
+  const [enlarged, setEnlarged] = useState(false);
   const [settled, setSettled] = useState(typed);
   useEffect(() => {
     const timer = setTimeout(() => setSettled(typed), TYPING_PAUSE);
@@ -37,10 +39,18 @@ export function BillPreview({ header, footer, notice }: BillSettings) {
         : (
           <Spin spinning={isFetching}>
             <div className="min-h-64 border border-solid border-gray-200 bg-white">
-              {data && <Image src={data} alt="Sample Statement of Account with your lines marked" width="100%" />}
+              {data && (
+                <button type="button" aria-label="Enlarge the sample bill" className="block w-full cursor-zoom-in border-0 bg-transparent p-0" onClick={() => setEnlarged(true)}>
+                  <img src={data} alt={ALT} className="block w-full" />
+                </button>
+              )}
             </div>
           </Spin>
         )}
+      {/* The whole screen, and scrolled: fitted to the screen's height, the page would be smaller than in the card. */}
+      <Drawer open={enlarged && !!data} title="Sample bill" placement="bottom" size="100%" onClose={() => setEnlarged(false)} classNames={{ body: "bg-(--ant-color-bg-layout)" }}>
+        <img src={data} alt={ALT} className="mx-auto block w-full max-w-[1200px] bg-white shadow-md" />
+      </Drawer>
     </Card>
   );
 }

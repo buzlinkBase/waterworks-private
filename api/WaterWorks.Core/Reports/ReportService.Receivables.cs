@@ -14,14 +14,15 @@ public sealed partial class ReportService
     /// Who owes something past its due date. What is open comes from the cashier's oldest-first rule. A charge that is not on a bill (an
     /// opening balance, a fee, a debit memo) has no due date, so it is late from the day after it was entered.
     /// </summary>
-    private async Task<ReportResult> DelinquentAsync(CancellationToken token)
+    private async Task<ReportResult> DelinquentAsync(ReportQuery q, CancellationToken token)
     {
         var today = LocalClock.Today(clock);
-        var ledger = await db.LedgerEntries.AsNoTracking()
+        var (wanted, place) = await InPlaceAsync(q, token);
+        var ledger = await db.LedgerEntries.AsNoTracking().Where(l => wanted.Any(c => c.Id == l.ConsumerId))
             .Select(l => new { l.ConsumerId, Row = new LedgerRow(l.Id, l.EntryDate, l.CreatedAt, l.Kind, l.Description, l.Reference, l.Debit, l.Credit, l.ReversesEntryId) }).ToListAsync(token);
         var dueDates = await db.Bills.AsNoTracking().Where(b => b.BillState != BillStatus.Draft && b.BillNumber != null)
             .Select(b => new { Number = b.BillNumber!, b.DueDate }).ToDictionaryAsync(b => b.Number, b => b.DueDate, token);
-        var people = await db.Consumers.AsNoTracking()
+        var people = await wanted
             .Select(c => new { c.Id, c.AccountNo, c.Name, c.Address, c.ContactNo, Zone = c.Route.Zone.Name, Route = c.Route.Name, c.ConsumerState }).ToDictionaryAsync(c => c.Id, token);
 
         var rows = new List<(int Days, decimal Amount, Guid Id, IReadOnlyList<object?> Row)>();
@@ -41,7 +42,7 @@ public sealed partial class ReportService
         }
         rows = rows.OrderByDescending(r => r.Days).ThenByDescending(r => r.Amount).ToList();
         var table = rows.Select(r => r.Row).ToList();
-        return new ReportResult("delinquent", "Delinquent consumers", $"As of {today:yyyy-MM-dd} · {table.Count} consumer{(table.Count == 1 ? "" : "s")}",
+        return new ReportResult("delinquent", "Delinquent consumers", $"As of {today:yyyy-MM-dd} · {table.Count} consumer{(table.Count == 1 ? "" : "s")}{place}",
             ["Account no.", "Consumer", "Address", "Contact no.", "Zone", "Route", "Status", "Overdue bills", "Oldest due date", "Days late", "Overdue on bills", "Other overdue", "Total overdue", "Balance"], table,
             ["Total", "", "", "", "", "", "", Sum(table, 7), null, null, Sum(table, 10), Sum(table, 11), Sum(table, 12), Sum(table, 13)])
         { Links = rows.Select(r => Opens((0, ToConsumer(r.Id)), (1, ToConsumer(r.Id)), (13, ToReport("ledger", new ReportQuery(ConsumerId: r.Id))))).ToList() };

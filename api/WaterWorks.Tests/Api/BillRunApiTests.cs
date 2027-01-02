@@ -102,7 +102,7 @@ public class BillRunApiTests : IClassFixture<ApiFactory>
 
         var consumer = await Ok(m.GetAsync($"/api/v1/consumers/{consumerId}"));
         consumer.GetProperty("balance").GetDecimal().Should().Be(423.36m);
-        consumer.GetProperty("ledger")[0].GetProperty("kind").GetString().Should().Be("Bill");
+        (await Ok(m.GetAsync($"/api/v1/consumers/{consumerId}/ledger"))).GetProperty("items")[0].GetProperty("kind").GetString().Should().Be("Bill");
 
         (await Ok(m.PostAsync($"/api/v1/billing/runs/{runId}/release", null))).GetProperty("released").GetInt32().Should().Be(1);
         (await Ok(m.GetAsync($"/api/v1/billing/runs?periodId={periodId}")))[0].GetProperty("status").GetString().Should().Be("Released");
