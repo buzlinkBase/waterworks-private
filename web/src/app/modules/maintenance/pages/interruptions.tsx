@@ -46,7 +46,7 @@ export default function Interruptions() {
             { title: "Water off", dataIndex: "startsAt", render: formatDateTime },
             { title: "Back", key: "b", render: (_, i) => (i.restoredAt ? formatDateTime(i.restoredAt) : i.status === "Cancelled" ? "—" : <span className="text-gray-500">expected {formatDateTime(i.expectedEndAt)}</span>) },
             { title: "Hours", dataIndex: "hours", align: "right", render: (v: number | null) => v ?? "—" },
-            { title: "Consumers", dataIndex: "consumersAffected", align: "right", render: (v: number) => v.toLocaleString() },
+            { title: "Consumers", dataIndex: "consumersAffected", align: "right", render: (v: number, i) => <>{v.toLocaleString()}{i.emailConsumers && <div className="text-gray-500">{i.isEmailing ? `Emailing, ${i.emailed.toLocaleString()} so far` : `${i.emailed.toLocaleString()} emailed`}</div>}</> },
             { title: "Status", dataIndex: "status", render: (v: InterruptionStatus, i) => <><Tag color={INTERRUPTION_COLOR[v]}>{v}</Tag>{i.isLate && <Tag color="red">Over time</Tag>}</> },
             {
               title: "", key: "x", render: (_, i) => (
@@ -67,7 +67,7 @@ export default function Interruptions() {
       <InterruptionModal open={editing !== null} editing={editing === "new" ? null : editing} onClose={() => setEditing(null)} />
       <RestoreModal interruption={restoring} onClose={() => setRestoring(null)} />
       <ReasonModal open={cancelling !== null} title={`Cancel ${cancelling?.interruptionNumber ?? ""}`} okText="Cancel it" loading={cancel.isPending} onClose={() => setCancelling(null)} onSave={(reason) => cancel.mutateAsync({ id: cancelling!.id, reason })}>
-        For one that did not happen. If the water did go off, record when it came back instead.
+        For one that did not happen. If the water did go off, record when it came back instead.{cancelling?.emailConsumers && " Consumers who were emailed are told it is cancelled."}
       </ReasonModal>
     </>
   );
@@ -81,7 +81,7 @@ function RestoreModal({ interruption, onClose }: { interruption: Interruption | 
     <Modal open={interruption !== null} title={`Water is back: ${interruption?.interruptionNumber ?? ""}`} okText="Save" onCancel={onClose} afterClose={() => { setAt(null); setNote(""); }} okButtonProps={{ loading: restore.isPending }}
       onOk={async () => { await restore.mutateAsync({ id: interruption!.id, body: { at: at?.toISOString() ?? null, note: note.trim() || null } }); onClose(); }}>
       <Form layout="vertical">
-        <Form.Item label="Back at" extra="Now if empty."><DatePicker className="w-full" showTime={{ format: "HH:mm" }} format="MMM D, YYYY h:mm A" value={at} onChange={setAt} disabledDate={(d) => d.isAfter(dayjs(), "day")} /></Form.Item>
+        <Form.Item label="Back at" extra={interruption?.emailConsumers ? "Now if empty. Consumers who were emailed are told the water is back." : "Now if empty."}><DatePicker className="w-full" showTime={{ format: "HH:mm" }} format="MMM D, YYYY h:mm A" value={at} onChange={setAt} disabledDate={(d) => d.isAfter(dayjs(), "day")} /></Form.Item>
         <Form.Item label="Note"><Input maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} /></Form.Item>
       </Form>
     </Modal>

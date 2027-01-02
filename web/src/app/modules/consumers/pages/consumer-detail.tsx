@@ -100,7 +100,7 @@ export default function ConsumerDetail() {
               <Descriptions.Item label="Route">{consumer.routeName}</Descriptions.Item>
               <Descriptions.Item label="Reading order">{consumer.sequence}</Descriptions.Item>
               <Descriptions.Item label="Contact">{consumer.contactNo ?? "—"}</Descriptions.Item>
-              <Descriptions.Item label="Email">{consumer.email ?? "—"}</Descriptions.Item>
+              <Descriptions.Item label="Email">{consumer.email ?? "—"}{consumer.noInterruptionEmails && <div className="text-gray-500">No emails about water interruptions</div>}</Descriptions.Item>
               <Descriptions.Item label="Care of">{consumer.careOf ?? "—"}</Descriptions.Item>
               <Descriptions.Item label="Location">
                 {consumer.latitude !== null && consumer.longitude !== null ? `${consumer.latitude}, ${consumer.longitude}` : "—"}

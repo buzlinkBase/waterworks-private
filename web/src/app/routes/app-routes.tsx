@@ -44,6 +44,7 @@ const DashboardPage = lazy(() => import("@/app/modules/dashboard/pages/dashboard
 const AnalyticsPage = lazy(() => import("@/app/modules/analytics/pages/analytics-page"));
 const ScheduledReportsPage = lazy(() => import("@/app/modules/reports/scheduled-reports"));
 const ProductionPage = lazy(() => import("@/app/modules/production/pages/production"));
+const ReportListPage = lazy(() => import("@/app/modules/reports/report-list"));
 const ReportsPage = lazy(() => import("@/app/modules/reports/reports"));
 const DisputesPage = lazy(() => import("@/app/modules/disputes/disputes"));
 const AgingPage = lazy(() => import("@/app/modules/aging/aging"));
@@ -200,14 +201,7 @@ const surchargesRoute = redirectTo("surcharges", "surcharges");
 const scheduledReportsRoute = page("reports/scheduled", ScheduledReportsPage, REPORTS_EXPORT);
 const productionRoute = page("production", ProductionPage, ["waterworks:Reading:View", "waterworks:Reading:Capture"]);
 const reportRoute = page("reports/$key", ReportsPage, REPORTS_VIEW);
-// The one page they all used to be.
-const reportsOldRoute = createRoute({
-  getParentRoute: () => layoutRoute,
-  path: "reports",
-  beforeLoad: () => {
-    throw redirect({ to: "/reports/$key", params: { key: "reading-progress" } });
-  },
-});
+const reportListRoute = page("reports", ReportListPage, REPORTS_VIEW);
 const dashboardRoute = page("dashboard", DashboardPage, "waterworks:Water Reports:View");
 const analyticsRoutes = (Object.keys(AREAS) as AnalyticsArea[]).map((area) => page(`analytics/${area}`, () => <AnalyticsPage key={area} area={area} />, REPORTS_VIEW));
 // The one page they all used to be.
@@ -295,7 +289,7 @@ const routeTree = rootRoute.addChildren([
     mapRoute, metersRoute, importOldRoute, importRoute,
     ratesRoute, rateNewRoute, rateDetailRoute, periodsRoute, periodDetailRoute, readingEntryRoute, readingReviewRoute,
     billingCycleRoute, billRunsRoute, billRunRoute, billLayoutRoute,
-    disconnectionsRoute, forDisconnectionRoute, depositsRoute, applicationsRoute, transfersRoute, approvalInboxRoute, approvalWorkflowsRoute, approvalWorkflowNewRoute, approvalWorkflowEditRoute, approvalDelegationsRoute, adjustmentsRoute, disputesRoute, agingRoute, surchargesRoute, scheduledReportsRoute, productionRoute, reportRoute, reportsOldRoute, dashboardRoute, ...analyticsRoutes, analyticsOldRoute, discountsRoute, penaltiesRoute, chargesRoute, chargesTabRoute, masterDataTabRoute, helpRoute, helpArticleRoute,
+    disconnectionsRoute, forDisconnectionRoute, depositsRoute, applicationsRoute, transfersRoute, approvalInboxRoute, approvalWorkflowsRoute, approvalWorkflowNewRoute, approvalWorkflowEditRoute, approvalDelegationsRoute, adjustmentsRoute, disputesRoute, agingRoute, surchargesRoute, scheduledReportsRoute, productionRoute, reportRoute, reportListRoute, dashboardRoute, ...analyticsRoutes, analyticsOldRoute, discountsRoute, penaltiesRoute, chargesRoute, chargesTabRoute, masterDataTabRoute, helpRoute, helpArticleRoute,
     serviceRequestsRoute, jobOrdersRoute, jobOrderRoute, myJobsRoute, schedulesRoute, assetsRoute, assetRoute, interruptionsRoute,
     counterRoute, paymentsRoute, sessionsRoute, collectionsRoute,
   ]),

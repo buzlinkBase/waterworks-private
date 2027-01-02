@@ -19,6 +19,8 @@ public sealed record ReportEmail(string To, string FromName, string Subject, str
 
 public interface IReportMailer
 {
+    /// <summary>Whether this server can send email.</summary>
+    bool IsReady => true;
     Task SendAsync(IReadOnlyList<ReportEmail> emails, CancellationToken token);
 }
 

@@ -3,9 +3,12 @@ import { useHasPermission } from "@onepunch/core/hooks/use-has-permission";
 import { ConsumerSelect } from "@/app/modules/consumers/components/consumer-select";
 import { useConsumer } from "@/app/modules/consumers/hooks/use-consumer-queries";
 import { isHalf, LocationFields, NO_COORDINATES, type Coordinates } from "@/app/modules/map/components/location-fields";
+import { AddZone } from "@/app/modules/structure/components/add-config";
+import { WithAdd } from "@/shared/components/with-add";
 import { useAssetChoices, useZoneChoices } from "../hooks/use-choices";
 import { useAssets } from "../hooks/use-maintenance-queries";
 import type { PlaceRequest } from "../models/maintenance.model";
+import { AddAsset } from "./add-maintenance";
 
 export interface Where { consumerId: string | null; assetId: string | null; zoneId: string | null; address: string; at: Coordinates }
 export const NOWHERE: Where = { consumerId: null, assetId: null, zoneId: null, address: "", at: NO_COORDINATES };
@@ -35,14 +38,14 @@ export function WhereFields({ value, onChange, consumerLabel }: Props) {
         </Form.Item>
       )}
       <Form.Item label="Asset" extra="A pump, valve or line from your asset list.">
-        <Select allowClear showSearch optionFilterProp="label" placeholder="None" value={value.assetId ?? undefined} onChange={(v) => set({ assetId: v ?? null })} options={assetChoices} />
+        <WithAdd add={<AddAsset onCreated={(assetId) => set({ assetId })} />}><Select allowClear showSearch optionFilterProp="label" placeholder="None" value={value.assetId ?? undefined} onChange={(v) => set({ assetId: v ?? null })} options={assetChoices} /></WithAdd>
       </Form.Item>
       <Form.Item label="Address or landmark" className={zones.allowed ? undefined : "sm:col-span-2"}>
         <Input maxLength={300} placeholder={asset?.address ?? consumer?.address ?? "Corner Rizal St., beside the chapel"} value={value.address} onChange={(e) => set({ address: e.target.value })} />
       </Form.Item>
       {zones.allowed && (
         <Form.Item label="Zone">
-          <Select allowClear showSearch optionFilterProp="label" placeholder={asset?.zoneName ?? consumer?.zoneName ?? "Choose the zone"} value={value.zoneId ?? undefined} onChange={(v) => set({ zoneId: v ?? null })} options={zones.options} />
+          <WithAdd add={<AddZone onCreated={(zoneId) => set({ zoneId })} />}><Select allowClear showSearch optionFilterProp="label" placeholder={asset?.zoneName ?? consumer?.zoneName ?? "Choose the zone"} value={value.zoneId ?? undefined} onChange={(v) => set({ zoneId: v ?? null })} options={zones.options} /></WithAdd>
         </Form.Item>
       )}
       <LocationFields value={value.at} onChange={(at) => set({ at })} routeId={consumer?.routeId} around={known ? [known.latitude!, known.longitude!] : null} />

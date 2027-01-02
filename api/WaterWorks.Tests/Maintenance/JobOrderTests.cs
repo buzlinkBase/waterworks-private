@@ -43,8 +43,8 @@ public class JobOrderTests
         var c = await DisconnectionTests.SetUpAsync();
         await using var l = c.L;
         l.Directory.Members.Add(new Member(Tech, "Tony Cruz", "tech@example.com", [], [MaintenanceListService.Execute]));
-        var crew = await l.Lists.SaveCrewAsync(null, new CrewRequest("Crew A", null, true, [new CrewMemberDto(Tech, "Tony Cruz", true, 100m)]), default);
-        var pipe = await l.Lists.SaveMaterialAsync(null, new MaterialRequest("PIPE", "PVC pipe 1/2", null, "m", 45.50m), default);
+        var crew = await l.Lists.SaveCrewAsync(null, new CrewRequest("Crew A", null, true, [new CrewMemberDto(null, Tech, "Tony Cruz", true, 100m)]), default);
+        var pipe = await l.AddMaterialAsync("PIPE", "PVC pipe 1/2", "m", 45.50m);
         var leak = await TypeAsync(l);
 
         var call = await l.Requests.ReportAsync(new ReportProblemRequest(leak, RequestSource.Phone, "Leak at the meter", null, ConsumerId: c.Ana.Id), default);
@@ -177,6 +177,76 @@ public class JobOrderTests
         await Refuses(() => l.Jobs.FinishAsync(job.Id, new FinishRequest("Worn part", "x", At: Start.AddHours(-2.5)), default), "*last step*");
         var done = await l.Jobs.FinishAsync(job.Id, new FinishRequest("Worn part", "x", At: Start.AddHours(-1)), default);
         (done.WorkHours, done.RepairHours, done.Job.HoldHours).Should().Be((2m, 4m, 1m));
+    }
+
+    [Fact]
+    public async Task ATechnician_IsAnEmployeeInAdmin_WhetherOrNotTheySignIn()
+    {
+        await using var l = await Location.CreateAsync();
+        var (ben, tony, gone) = (new Employee(Guid.NewGuid(), "E-1", "Ben Cruz", false, null), new Employee(Guid.NewGuid(), "E-2", "Tony Cruz", false, Tech), new Employee(Guid.NewGuid(), "E-3", "Old Hand", true, null));
+        l.Employees.People.AddRange([ben, tony, gone]);
+        l.Directory.Members.Add(new Member(Tech, "Tony", "tech@example.com", [], [MaintenanceListService.Execute]));
+        var job = await l.Jobs.CreateAsync(await AskAsync(l) with { TechnicianEmployeeId = ben.Id }, default);
+        (job.Job.Status, job.Job.TechnicianEmployeeId, job.Job.TechnicianUserId, job.Job.TechnicianName).Should().Be((JobOrderStatus.Assigned, ben.Id, null, "Ben Cruz"));
+        (await l.Jobs.CountAsync(default)).Unassigned.Should().Be(0);
+        (await l.Jobs.SearchAsync(new JobOrderQuery(Unassigned: true), default)).Total.Should().Be(0);
+        await Refuses(() => l.Jobs.AssignAsync(job.Job.Id, new AssignRequest(null, null, null, TechnicianEmployeeId: gone.Id), default), "*left the company*");
+        await Refuses(() => l.Jobs.AssignAsync(job.Job.Id, new AssignRequest(null, null, null, TechnicianEmployeeId: Guid.NewGuid()), default), "*no longer in Admin*");
+
+        // The same technician on another day needs no answer from Admin.
+        l.Employees.Refusal = "Not now";
+        (await l.Jobs.AssignAsync(job.Job.Id, new AssignRequest(null, null, new DateOnly(2026, 12, 20), TechnicianEmployeeId: ben.Id), default)).Job.TechnicianName.Should().Be("Ben Cruz");
+        l.Employees.Refusal = null;
+
+        (await l.Jobs.AssignAsync(job.Job.Id, new AssignRequest(null, null, null, TechnicianEmployeeId: tony.Id), default)).Job.TechnicianUserId.Should().Be(Tech);
+        Become(l, Tech, "tech@example.com");
+        (await l.Jobs.SearchAsync(new JobOrderQuery(Mine: true), default)).Total.Should().Be(1, "they sign in, so it is on My jobs");
+
+        var member = (await l.Jobs.AssignAsync(job.Job.Id, new AssignRequest(null, Tech, null), default)).Job;
+        (member.TechnicianEmployeeId, member.TechnicianName).Should().Be((null, "Tony"));
+        var nobody = (await l.Jobs.AssignAsync(job.Job.Id, new AssignRequest(null, null, null), default)).Job;
+        (nobody.Status, nobody.TechnicianUserId, nobody.TechnicianName, nobody.AssignedAt).Should().Be((JobOrderStatus.Ready, null, null, null));
+    }
+
+    [Fact]
+    public async Task TheReport_ShowsWhoWorked_WhatWasUsed_AndWhatTheWaterCost()
+    {
+        await using var l = await Location.CreateAsync();
+        await l.Lists.SaveRulesAsync(MaintenanceRules.Default with { WaterCost = 12.50m }, default);
+        l.Directory.Members.Add(new Member(Tech, "Tony Cruz", "tech@example.com", [], [MaintenanceListService.Execute]));
+        var crew = await l.Lists.SaveCrewAsync(null, new CrewRequest("Crew A", null, true, [new CrewMemberDto(null, Tech, "Tony Cruz", true, 100m)]), default);
+        var clamp = await l.AddMaterialAsync("CLAMP", "Repair clamp", "pc", 350m);
+        var job = await l.Jobs.CreateAsync(await AskAsync(l, cost: 2000m) with { CrewId = crew.Id }, default);
+        job.People.Should().Equal(new JobPersonDto("Tony Cruz", "Crew leader", null, null, null));
+        await l.Jobs.StartAsync(job.Job.Id, new StepRequest(), default);
+        l.Time.Advance(TimeSpan.FromHours(3));
+
+        var done = await l.Jobs.FinishAsync(job.Job.Id, new FinishRequest("Worn part", "Clamped it", WaterLost: 600m, Lines:
+        [
+            .. job.Lines.Select(x => new JobLineRequest(x.Id, x.Kind, null, null, x.Description, x.Unit, x.UnitCost, x.Planned, 1m)),
+            new JobLineRequest(null, JobLineKind.Labor, null, Tech, "Tony Cruz", null, 100m, 0m, 3m), new JobLineRequest(null, JobLineKind.Labor, null, null, "Day worker", null, 60m, 0m, 2m),
+            new JobLineRequest(null, JobLineKind.Material, clamp.Id, null, null, null, null, 0m, 2m),
+        ]), default);
+        done.People.Should().Equal(new JobPersonDto("Tony Cruz", "Crew leader", 3m, 100m, 300m), new JobPersonDto("Day worker", "Other", 2m, 60m, 120m));
+        (done.Job.ActualCost, done.WaterUnitCost, done.WaterCost).Should().Be((3120m, 12.50m, 7500m));
+        JobOrderPdf.Render(done, new DateOnly(2026, 12, 18), new BillDocumentOptions("Town", null, null)).Should().NotBeEmpty();
+
+        await l.Lists.SaveRulesAsync(MaintenanceRules.Default with { WaterCost = 20m }, default);
+        (await l.Jobs.GetAsync(job.Job.Id, default)).WaterCost.Should().Be(7500m, "a job keeps the cost of its day");
+        await Refuses(() => l.Lists.SaveRulesAsync(MaintenanceRules.Default with { WaterCost = -1m }, default), "*1 m³*");
+    }
+
+    [Fact]
+    public async Task ALeakFinishedBeforeTheCostWasSet_UsesTheCostOfNow()
+    {
+        await using var l = await Location.CreateAsync();
+        var job = await CloseAsync(l, await AskAsync(l), new FinishRequest("Worn part", "Fixed", WaterLost: 10m));
+        job.WaterCost.Should().BeNull();
+        JobOrderPdf.Render(job, new DateOnly(2026, 12, 18), new BillDocumentOptions("Town", null, null)).Should().NotBeEmpty();
+        await l.Lists.SaveRulesAsync(MaintenanceRules.Default with { WaterCost = 20m }, default);
+        (await l.Jobs.GetAsync(job.Job.Id, default)).WaterCost.Should().Be(200m);
+        var leaks = await new WaterWorks.Core.Reports.ReportService(l.Uow, l.Time).RunAsync("leaks", new WaterWorks.Core.Reports.ReportQuery(), default);
+        leaks.Totals![leaks.Columns.ToList().IndexOf("Cost of water lost")].Should().Be(200m);
     }
 
     [Fact]

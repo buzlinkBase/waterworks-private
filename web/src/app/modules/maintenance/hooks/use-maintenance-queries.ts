@@ -25,13 +25,18 @@ export const useMaintenanceCounts = (enabled = true) => useQuery({ queryKey: [..
 export const useMaintenanceRules = () => useQuery({ queryKey: [...KEY, "rules"], queryFn: maintenanceApi.rules });
 export const useProblemTypes = () => useQuery({ queryKey: [...KEY, "problem-types"], queryFn: maintenanceApi.problemTypes });
 export const useMaterials = (enabled = true) => useQuery({ queryKey: [...KEY, "materials"], queryFn: maintenanceApi.materials, enabled });
+export const useMaterialUnits = (enabled = true) => useQuery({ queryKey: [...KEY, "units"], queryFn: maintenanceApi.units, enabled });
+export const useMaterialCategories = (enabled = true) => useQuery({ queryKey: [...KEY, "material-categories"], queryFn: maintenanceApi.materialCategories, enabled });
+export const CREW_CANDIDATES_KEY = [...KEY, "crew-candidates"];
+export const useCrewCandidates = (search: string, enabled = true) => useQuery({ queryKey: [...CREW_CANDIDATES_KEY, search], queryFn: () => maintenanceApi.crewCandidates(search), enabled, placeholderData: keepPreviousData });
 export const useCrews = (enabled = true) => useQuery({ queryKey: [...KEY, "crews"], queryFn: maintenanceApi.crews, enabled });
-export const useFieldPeople = (enabled = true) => useQuery({ queryKey: [...KEY, "people"], queryFn: maintenanceApi.people, enabled });
 export const useAssets = (query: AssetQuery = {}) => useQuery({ queryKey: [...KEY, "assets", query], queryFn: () => maintenanceApi.assets(query), placeholderData: keepPreviousData });
 export const useAsset = (id: string | undefined) => useQuery({ queryKey: [...KEY, "asset", id], queryFn: () => maintenanceApi.asset(id!), enabled: !!id });
 export const usePlans = () => useQuery({ queryKey: [...KEY, "plans"], queryFn: maintenanceApi.plans });
 export const useInterruptions = (query: InterruptionQuery, enabled = true) =>
-  useQuery({ queryKey: [...KEY, "interruptions", query], queryFn: () => maintenanceApi.interruptions(query), placeholderData: keepPreviousData, enabled });
+  useQuery({ queryKey: [...KEY, "interruptions", query], queryFn: () => maintenanceApi.interruptions(query), placeholderData: keepPreviousData, enabled, refetchInterval: REFRESH });
+export const useInterruptionReach = (zoneIds: string[], enabled: boolean) =>
+  useQuery({ queryKey: [...KEY, "interruption-reach", [...zoneIds].sort()], queryFn: () => maintenanceApi.interruptionReach(zoneIds), enabled: enabled && zoneIds.length > 0, placeholderData: keepPreviousData });
 
 // ── Changing ─────────────────────────────────────────────────────────────────────────────────────
 
@@ -82,6 +87,8 @@ export const useCancelJobCharge = () => useJobStep<string>(jobApi.cancelCharge);
 export const useSaveMaintenanceRules = () => useChange((body: MaintenanceRules) => maintenanceApi.saveRules(body));
 export const useSaveProblemType = () => useChange((v: { id: string | null; body: ProblemTypeRequest }) => maintenanceApi.saveProblemType(v.id, v.body));
 export const useSaveMaterial = () => useChange((v: { id: string | null; body: MaterialRequest }) => maintenanceApi.saveMaterial(v.id, v.body));
+export const useAddUnit = () => useChange(maintenanceApi.addUnit);
+export const useAddMaterialCategory = () => useChange(maintenanceApi.addMaterialCategory);
 export const useSaveCrew = () => useChange((v: { id: string | null; body: CrewRequest }) => maintenanceApi.saveCrew(v.id, v.body));
 export const useSaveAsset = () => useChange((v: { id: string | null; body: AssetRequest }) => maintenanceApi.saveAsset(v.id, v.body));
 export const useSavePlan = () => useChange((v: { id: string | null; body: PlanRequest }) => maintenanceApi.savePlan(v.id, v.body));

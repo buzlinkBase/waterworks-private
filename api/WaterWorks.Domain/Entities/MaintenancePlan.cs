@@ -79,6 +79,20 @@ public class WaterInterruption : BaseEntity
     public int ConsumersAffected { get; set; }
     public string RecordedBy { get; set; } = string.Empty;
     public string? Notes { get; set; }
+
+    /// <summary>Whether the consumers of its zones are emailed about it.</summary>
+    public bool EmailConsumers { get; set; }
+
+    /// <summary>The location's name when it was saved: the emails are sent with nobody signed in to read it from.</summary>
+    public string? LocationName { get; set; }
+
+    /// <summary>Goes up with everything consumers should hear: announced, moved, back, cancelled.</summary>
+    [AuditIgnore]
+    public int EmailRound { get; set; }
+
+    /// <summary>The round everyone has been told of.</summary>
+    [AuditIgnore]
+    public int EmailedRound { get; set; }
     public virtual ICollection<WaterInterruptionZone> Zones { get; set; } = [];
 }
 
@@ -88,4 +102,24 @@ public class WaterInterruptionZone : BaseEntity
     public virtual WaterInterruption Interruption { get; set; } = null!;
     public Guid ZoneId { get; set; }
     public virtual Zone Zone { get; set; } = null!;
+}
+
+/// <summary>An address told about an interruption, and up to which of its changes (<see cref="WaterInterruption.EmailRound"/>).</summary>
+public class InterruptionEmail : BaseEntity
+{
+    public Guid InterruptionId { get; set; }
+    public virtual WaterInterruption Interruption { get; set; } = null!;
+
+    /// <summary>In small letters, so accounts sharing an address get one email.</summary>
+    public string Email { get; set; } = string.Empty;
+    public int Round { get; set; }
+
+    /// <summary>When the first one was handed over. Null: not yet, so there is nothing to follow up.</summary>
+    public DateTime? ToldAt { get; set; }
+
+    /// <summary>Not before this: a server is sending it now, or the last try failed.</summary>
+    public DateTime? TryAfter { get; set; }
+
+    /// <summary>Goes up with every save, so two servers never send the same one.</summary>
+    public int Version { get; set; }
 }

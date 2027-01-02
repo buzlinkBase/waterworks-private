@@ -7,10 +7,13 @@ import { WithAdd } from "@/shared/components/with-add";
 import { useCurrency } from "@/shared/hooks/use-currency";
 import { formatMoney } from "@/shared/utils/format";
 import { choices, CONDITION_LABEL, HOLD_LABEL } from "../constants/label.const";
-import { useCrewChoices, usePeopleChoices } from "../hooks/use-choices";
-import { useAssignJob, useChargeJob, useFinishJob, useHoldJob, useMaintenanceRules, useResumeJob, useStartJob, useVerifyJob } from "../hooks/use-maintenance-queries";
-import type { AssetCondition, HoldReason, JobOrderDetail } from "../models/maintenance.model";
-import { isWorking } from "../utils/job-rules";
+import { useCrewChoices } from "../hooks/use-choices";
+import { useAssignJob, useChargeJob, useCrews, useFinishJob, useHoldJob, useMaintenanceRules, useResumeJob, useStartJob, useVerifyJob } from "../hooks/use-maintenance-queries";
+import type { AssetCondition, HoldReason, JobOrderDetail, Person } from "../models/maintenance.model";
+import { hoursWorked, isWorking, suggestUse, toLines, type LineDraft } from "../utils/job-rules";
+import { AddCrew } from "./add-maintenance";
+import { JobLinesEditor } from "./job-lines-editor";
+import { PersonSelect } from "./person-select";
 
 export interface JobModalProps { detail: JobOrderDetail; open: boolean; onClose: () => void }
 
@@ -26,29 +29,26 @@ function WhenField({ label, value, onChange }: { label: string; value: dayjs.Day
 export function AssignModal({ detail: { job }, open, onClose }: JobModalProps) {
   const assign = useAssignJob();
   const [crewId, setCrewId] = useState<string | null>(null);
-  const [technicianUserId, setTechnician] = useState<string | null>(null);
+  const [technician, setTechnician] = useState<Person | null>(null);
   const [on, setOn] = useState<dayjs.Dayjs | null>(null);
   const [note, setNote] = useState("");
   const crews = useCrewChoices(crewId, open);
-  const people = usePeopleChoices(open);
-  // Someone who no longer signs in isn't in the list: show the name the job carries.
-  const options = technicianUserId && !people.some((p) => p.value === technicianUserId) && job.technicianName ? [{ value: technicianUserId, label: job.technicianName }, ...people] : people;
   useEffect(() => {
     if (!open) return;
-    setCrewId(job.crewId); setTechnician(job.technicianUserId); setOn(job.scheduledOn ? dayjs(job.scheduledOn) : null); setNote("");
+    setCrewId(job.crewId); setTechnician(job.technicianName ? { employeeId: job.technicianEmployeeId, userId: job.technicianUserId, name: job.technicianName } : null); setOn(job.scheduledOn ? dayjs(job.scheduledOn) : null); setNote("");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
-  const nobody = !crewId && !technicianUserId;
+  const nobody = !crewId && !technician;
   return (
     <Modal open={open} title={`Assign ${job.jobNumber}`} okText="Save" onCancel={onClose} okButtonProps={{ loading: assign.isPending, disabled: nobody && isWorking(job.status) }}
-      onOk={async () => { await assign.mutateAsync({ id: job.id, body: { crewId, technicianUserId, scheduledOn: on?.format("YYYY-MM-DD") ?? null, note: note.trim() || null } }); onClose(); }}>
+      onOk={async () => { await assign.mutateAsync({ id: job.id, body: { crewId, technicianEmployeeId: technician?.employeeId ?? null, technicianUserId: technician?.userId ?? null, scheduledOn: on?.format("YYYY-MM-DD") ?? null, note: note.trim() || null } }); onClose(); }}>
       <Form layout="vertical">
-        <Form.Item label="Crew"><Select allowClear showSearch optionFilterProp="label" placeholder="No crew" value={crewId ?? undefined} onChange={(v) => setCrewId(v ?? null)} options={crews} /></Form.Item>
-        <Form.Item label="Technician" extra="People who may do job orders. A crew alone is enough."><Select allowClear showSearch optionFilterProp="label" placeholder="Nobody in particular" value={technicianUserId ?? undefined} onChange={(v) => setTechnician(v ?? null)} options={options} /></Form.Item>
+        <Form.Item label="Crew"><WithAdd add={<AddCrew onCreated={setCrewId} />}><Select allowClear showSearch optionFilterProp="label" placeholder="No crew" value={crewId ?? undefined} onChange={(v) => setCrewId(v ?? null)} options={crews} /></WithAdd></Form.Item>
+        <Form.Item label="Technician" extra="An employee in Admin. A crew alone is enough. The job shows on My jobs if they sign in.">{open && <PersonSelect placeholder="Nobody in particular" value={technician} onChange={setTechnician} />}</Form.Item>
         <Form.Item label="Do it on"><DatePicker className="w-full" format="MMM D, YYYY" value={on} onChange={setOn} /></Form.Item>
         <Form.Item label="Note"><Input maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} /></Form.Item>
       </Form>
-      {nobody && !isWorking(job.status) && <Alert type="info" showIcon message="Nobody is chosen: the job goes back to Ready." />}
+      {nobody && job.status === "Assigned" && <Alert type="info" showIcon message="Nobody is chosen: the job goes back to Ready." />}
     </Modal>
   );
 }
@@ -95,6 +95,7 @@ export function HoldModal({ detail: { job }, open, onClose }: JobModalProps) {
 export function FinishModal({ detail, open, onClose }: JobModalProps) {
   const { job } = detail;
   const finish = useFinishJob();
+  const currency = useCurrency();
   const { data: rules } = useMaintenanceRules();
   const free = useFreeMeters(open && !!job.consumerId);
   const [cause, setCause] = useState("");
@@ -110,29 +111,33 @@ export function FinishModal({ detail, open, onClose }: JobModalProps) {
   const [unreadable, setUnreadable] = useState(false);
   const [why, setWhy] = useState("");
   const [faulty, setFaulty] = useState(true);
+  // Until something in it is changed, the hours follow the time it was finished.
+  const [changed, setLines] = useState<LineDraft[] | null>(null);
+  const { data: crews } = useCrews(open);
+  const lines = changed ?? suggestUse(detail, crews, hoursWorked(job, at?.toDate() ?? new Date()));
+  const used = toLines(lines, true);
   useEffect(() => {
     if (!open) return;
     // Work sent back keeps what was written the first time.
     setCause(detail.cause ?? ""); setAction(detail.actionTaken ?? ""); setLost(detail.waterLost); setPays(job.isChargeable);
-    setAt(null); setCondition(null); setSwapped(false); setMeterId(null); setNewReading(0); setOldReading(null); setUnreadable(false); setWhy(""); setFaulty(true);
+    setAt(null); setCondition(null); setSwapped(false); setMeterId(null); setNewReading(0); setOldReading(null); setUnreadable(false); setWhy(""); setFaulty(true); setLines(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
   const left = detail.tasks.filter((t) => !t.doneAt).length;
   const blocked = !!rules?.checklistRequired && left > 0;
   const hadMeter = !!detail.meterNo;
   const meterReady = !swapped || (!!meterId && newReading !== null && (!hadMeter || (unreadable ? !!why.trim() : oldReading !== null)));
-  const ready = !blocked && !!action.trim() && (job.kind !== "Corrective" || !!cause.trim()) && meterReady;
+  const ready = !blocked && used !== null && !!action.trim() && (job.kind !== "Corrective" || !!cause.trim()) && meterReady;
   return (
-    <Modal open={open} title={`Finish ${job.jobNumber}`} okText="Work is done" width={600} onCancel={onClose} maskClosable={false} okButtonProps={{ disabled: !ready, loading: finish.isPending }}
+    <Modal open={open} title={`Finish ${job.jobNumber}`} okText="Work is done" width={860} onCancel={onClose} maskClosable={false} okButtonProps={{ disabled: !ready, loading: finish.isPending }}
       onOk={async () => {
         await finish.mutateAsync({ id: job.id, body: {
           cause: cause.trim() || null, actionTaken: action.trim(), waterLost: lost, at: at?.toISOString() ?? null, isChargeable: job.consumerId ? pays : null, assetCondition: condition,
-          newMeterId: swapped ? meterId : null, newMeterReading: swapped ? (newReading ?? 0) : 0, oldReading: swapped && hadMeter && !unreadable ? oldReading : null, unreadableReason: swapped && hadMeter && unreadable ? why.trim() : null, oldMeterDefective: faulty,
+          newMeterId: swapped ? meterId : null, newMeterReading: swapped ? (newReading ?? 0) : 0, oldReading: swapped && hadMeter && !unreadable ? oldReading : null, unreadableReason: swapped && hadMeter && unreadable ? why.trim() : null, oldMeterDefective: faulty, lines: used,
         } });
         onClose();
       }}>
       {blocked && <Alert className="mb-4" type="warning" showIcon message={`${left} line${left === 1 ? "" : "s"} of the checklist ${left === 1 ? "is" : "are"} not ticked yet.`} />}
-      {detail.lines.some((l) => l.planned > 0) && job.actualCost === 0 && <Alert className="mb-4" type="info" showIcon message="No materials or hours are recorded as used yet. You can still add them until the work is checked." />}
       <Form layout="vertical">
         <Form.Item label="What caused it" required={job.kind === "Corrective"}>
           <AutoComplete className="w-full" maxLength={100} placeholder="Choose, or type another" value={cause} onChange={setCause} options={(rules?.causes ?? []).map((c) => ({ value: c }))} />
@@ -140,9 +145,12 @@ export function FinishModal({ detail, open, onClose }: JobModalProps) {
         <Form.Item label="What was done" required><Input.TextArea rows={3} maxLength={1000} value={action} onChange={(e) => setAction(e.target.value)} /></Form.Item>
         <div className="grid gap-x-3 sm:grid-cols-2">
           <WhenField label="Finished at" value={at} onChange={setAt} />
-          {job.isLeak && <Form.Item label="Water lost, estimated" extra="For the water balance and the leak report."><InputNumber className="w-full!" min={0} precision={3} suffix="m³" value={lost} onChange={setLost} /></Form.Item>}
+          {job.isLeak && <Form.Item label="Water lost, estimated" extra={rules?.waterCost && lost ? `Costs ${formatMoney(lost * rules.waterCost, currency)} to produce.` : "For the water balance and the leak report."}><InputNumber className="w-full!" min={0} precision={3} suffix="m³" value={lost} onChange={setLost} /></Form.Item>}
           {job.assetId && <Form.Item label={`Condition of ${job.assetName} now`}><Select allowClear placeholder="No change" value={condition ?? undefined} onChange={(v) => setCondition(v ?? null)} options={choices(CONDITION_LABEL)} /></Form.Item>}
         </div>
+        <Form.Item label="Materials, labor and other costs used" extra="The people the job was given to, for the hours it took. Correct them and add the materials.">
+          <JobLinesEditor value={lines} onChange={setLines} used crewId={job.crewId} />
+        </Form.Item>
         {job.consumerId && <Form.Item><Checkbox checked={pays} onChange={(e) => setPays(e.target.checked)}>The consumer pays for this repair</Checkbox></Form.Item>}
         {job.consumerId && <Form.Item><Checkbox checked={swapped} onChange={(e) => setSwapped(e.target.checked)}>{hadMeter ? `Meter ${detail.meterNo} was replaced` : "A meter was fitted"}</Checkbox></Form.Item>}
         {swapped && (

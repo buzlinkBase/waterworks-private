@@ -1,8 +1,8 @@
 import httpClient from "@onepunch/core/http/http-client";
 import { API_PREFIX, buildApiUrl } from "@/core/http/api-url.util";
 import type {
-  Asset, AssetQuery, AssetRequest, AssignRequest, ChargeRequest, Crew, CrewRequest, FieldPerson, FinishRequest, HoldRequest, Interruption, InterruptionPage, InterruptionQuery, InterruptionRequest,
-  JobLineRequest, JobOrderDetail, JobOrderPage, JobOrderQuery, JobOrderRequest, MaintenanceCounts, MaintenanceRules, Material, MaterialRequest, Plan, PlanRequest, ProblemReport, ProblemType, ProblemTypeRequest,
+  Asset, AssetQuery, AssetRequest, AssignRequest, ChargeRequest, Crew, CrewCandidates, CrewRequest, FinishRequest, HoldRequest, Interruption, InterruptionPage, InterruptionQuery, InterruptionReach, InterruptionRequest,
+  JobLineRequest, JobOrderDetail, JobOrderPage, JobOrderQuery, JobOrderRequest, MaintenanceCounts, MaintenanceRules, Material, MaterialGroup, MaterialRequest, Plan, PlanRequest, ProblemReport, ProblemType, ProblemTypeRequest,
   ServiceRequest, ServiceRequestPage, ServiceRequestQuery, SimilarProblem, SimilarQuery, StepRequest,
 } from "../models/maintenance.model";
 
@@ -56,9 +56,13 @@ export const maintenanceApi = {
   saveProblemType: (id: string | null, body: ProblemTypeRequest) => save<ProblemType>(`${MAINTENANCE}/problem-types`, id, body),
   materials: () => httpClient.getUnwrapped<Material[]>(`${MAINTENANCE}/materials`),
   saveMaterial: (id: string | null, body: MaterialRequest) => save<Material>(`${MAINTENANCE}/materials`, id, body),
+  units: () => httpClient.getUnwrapped<MaterialGroup[]>(`${MAINTENANCE}/units`),
+  addUnit: (body: Pick<MaterialGroup, "code" | "name">) => save<MaterialGroup>(`${MAINTENANCE}/units`, null, body),
+  materialCategories: () => httpClient.getUnwrapped<MaterialGroup[]>(`${MAINTENANCE}/material-categories`),
+  addMaterialCategory: (body: Pick<MaterialGroup, "code" | "name">) => save<MaterialGroup>(`${MAINTENANCE}/material-categories`, null, body),
+  crewCandidates: (search: string) => httpClient.getUnwrapped<CrewCandidates>(`${MAINTENANCE}/crew-candidates`, { params: { search: search || undefined } }),
   crews: () => httpClient.getUnwrapped<Crew[]>(`${MAINTENANCE}/crews`),
   saveCrew: (id: string | null, body: CrewRequest) => save<Crew>(`${MAINTENANCE}/crews`, id, body),
-  people: () => httpClient.getUnwrapped<FieldPerson[]>(`${MAINTENANCE}/people`),
   assets: (params: AssetQuery) => httpClient.getUnwrapped<Asset[]>(`${MAINTENANCE}/assets`, { params }),
   asset: (id: string) => httpClient.getUnwrapped<Asset>(`${MAINTENANCE}/assets/${id}`),
   saveAsset: (id: string | null, body: AssetRequest) => save<Asset>(`${MAINTENANCE}/assets`, id, body),
@@ -67,6 +71,7 @@ export const maintenanceApi = {
   runPlans: () => httpClient.postUnwrapped<number>(`${MAINTENANCE}/plans/run`),
   interruptions: (params: InterruptionQuery) => httpClient.getUnwrapped<InterruptionPage>(`${MAINTENANCE}/interruptions`, { params }),
   saveInterruption: (id: string | null, body: InterruptionRequest) => save<Interruption>(`${MAINTENANCE}/interruptions`, id, body),
+  interruptionReach: (zoneIds: string[]) => httpClient.getUnwrapped<InterruptionReach>(`${MAINTENANCE}/interruptions/email-reach?${new URLSearchParams(zoneIds.map((z) => ["zoneIds", z])).toString()}`),
   restore: (id: string, body: StepRequest) => httpClient.postUnwrapped<Interruption>(`${MAINTENANCE}/interruptions/${id}/restore`, body),
   cancelInterruption: (id: string, reason: string) => httpClient.postUnwrapped<Interruption>(`${MAINTENANCE}/interruptions/${id}/cancel`, { reason }),
   noticeUrl: (id: string) => `${MAINTENANCE}/interruptions/${id}/print`,

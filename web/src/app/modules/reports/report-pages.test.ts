@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { findReport, NOT_SCHEDULED, REPORT_SECTIONS } from "./report-pages.const";
+import { findReport, NOT_SCHEDULED, REPORT_SECTIONS, searchReports } from "./report-pages.const";
 import { hourLabel, whenLabel } from "./schedule-words";
 
 describe("the reports", () => {
@@ -8,6 +8,17 @@ describe("the reports", () => {
     expect(new Set(keys).size).toBe(keys.length);
     expect(keys).not.toContain("scheduled");
     expect(NOT_SCHEDULED.every((k) => findReport(k))).toBe(true);
+  });
+});
+
+describe("the search for a report", () => {
+  const found = (query: string) => searchReports(query, (key) => (key === "leaks" ? "Cubic meters lost" : undefined)).flatMap((s) => s.reports).map((r) => r.key);
+
+  it("looks at the name, the section and the description, in any order of words", () => {
+    expect(found("used MATERIALS")).toEqual(["materials-used"]);
+    expect(found("receivables summary")).toEqual(["receivable-summary"]);
+    expect(found("cubic")).toEqual(["leaks"]);
+    expect(found("nothing like it")).toEqual([]);
   });
 });
 

@@ -50,7 +50,7 @@ export const MAINTENANCE_ARTICLES: HelpArticle[] = [
         steps: [
           { text: "Make the job from a service request, or press New job order. Add the materials, labor and other costs you expect: together they are the estimate.", link: { label: "Job orders", to: "/job-orders" } },
           { text: "If its estimate needs approval, it waits for the approver. An emergency may start first when your settings allow it, and is listed in its own report." },
-          { text: "Assign a crew, a technician or both, and the day. Giving it to someone else later keeps the history." },
+          { text: "Assign a crew, a technician or both, and the day. The technician is chosen from the employees in Admin; the job shows on My jobs if they sign in. Giving it to someone else later keeps the history." },
           { text: "The crew starts the work, holds it when something is missing, and finishes it with what was used and found." },
           { text: "Check the work. If it is right the job closes; if not, send it back and say what is still wrong." },
         ],
@@ -71,7 +71,7 @@ export const MAINTENANCE_ARTICLES: HelpArticle[] = [
       },
       {
         heading: "Watch how it goes",
-        body: ["The Dashboard shows what is open, late and not assigned. Under Reports, Maintenance has the registers, deadlines, turnaround, costs, materials, crews, repeat repairs, leaks and more. Click a figure to see the jobs behind it."],
+        body: ["The Dashboard shows what is open, late and not assigned. Under All reports, Maintenance has the registers, deadlines, turnaround, costs, materials, crews, repeat repairs, leaks and more. Click a figure to see the jobs behind it."],
       },
     ],
     related: ["report-a-problem", "my-jobs", "setup-repairs"],
@@ -92,7 +92,7 @@ export const MAINTENANCE_ARTICLES: HelpArticle[] = [
           { text: "Open a job to see the place, who to look for, the checklist and the materials planned." },
           { text: "Press Start when you begin. Tick each line of the checklist as it is done." },
           { text: "Put it on hold if you can't go on, and say why: materials, weather, no access, a permit. Resume when you can." },
-          { text: "Press Finish and fill in the cause, what you did, the materials and hours, and how much water was lost if it was a leak." },
+          { text: "Press Finish and fill in the cause, what you did, the materials and other costs, the hours of each person (your crew and the hours worked are already filled in), and how much water was lost if it was a leak." },
         ],
         tips: [
           "You need a connection to save. If there is none, write it on the printed form and enter it later with the real time.",
@@ -117,6 +117,7 @@ export const MAINTENANCE_ARTICLES: HelpArticle[] = [
           { text: "Add each source, pump, tank, valve, hydrant and main with its zone and pin. Its page then shows its repairs, cost and schedules.", link: { label: "Assets", to: "/maintenance/assets" } },
           { text: "Change its condition as it ages. One that is out of use stays on the list with its history." },
         ],
+        tips: ["Each asset is also in Admin, under Shared Records, where its name, address, specification and manufacturer can be changed too. If you use Accounting, finance can link a fixed asset to it. Its price here is not sent."],
       },
       {
         heading: "Have the care come back",
@@ -135,7 +136,7 @@ export const MAINTENANCE_ARTICLES: HelpArticle[] = [
     title: "Announcing a water interruption",
     audience: "maintenance",
     chapter: "Maintenance",
-    summary: "Record when and where the water goes off, print the notice, and record when it is back.",
+    summary: "Record when and where the water goes off, email the consumers, print the notice, and record when it is back.",
     permission: ["waterworks:Maintenance:View"],
     paths: ["/maintenance/interruptions"],
     sections: [
@@ -143,10 +144,11 @@ export const MAINTENANCE_ARTICLES: HelpArticle[] = [
         heading: "Before, during and after",
         steps: [
           { text: "Press Announce an interruption. Give the reason, the zones, when the water goes off and when you expect it back. You can also start from the job order.", link: { label: "Water interruptions", to: "/maintenance/interruptions" } },
-          { text: "Print the notice and post it in the zones." },
+          { text: "Keep Email the consumers in these zones ticked to email the active consumers there who have an address and are set to get these emails. They are emailed again if the times or zones change, when the water is back, and if it is cancelled." },
+          { text: "Print the notice and post it in the zones, for those without an email." },
           { text: "Press The water is back when it is, with the real time. The reports count the hours and the consumers affected." },
         ],
-        tips: ["Cancel only one that did not happen.", "Notices are printed, not sent: text messages and email to consumers are not part of this yet."],
+        tips: ["Cancel only one that did not happen.", "Consumers get no such emails at first. For one who wants them, edit the consumer and untick No emails about water interruptions.", "The list shows how many addresses were emailed. That means handed over for sending, not that each one was read. Text messages are not part of this yet."],
       },
     ],
     related: ["job-orders"],
@@ -164,10 +166,10 @@ export const MAINTENANCE_ARTICLES: HelpArticle[] = [
         heading: "The lists",
         steps: [
           { text: "Check the problem types. The usual ones are there to start, with the hours to start and to finish for each priority. Change them to what you promise.", link: { label: "Problem types", to: "/master-data/problem-types" } },
-          { text: "Add the materials your crews use, with their price. A job keeps the price of its day.", link: { label: "Materials", to: "/master-data/materials" } },
-          { text: "Add the crews and their people. Choose people who sign in by name so the jobs show on their My jobs page. The hourly rate gives the labor cost.", link: { label: "Crews", to: "/master-data/crews" } },
+          { text: "Set the price of the materials your crews use, and add what is missing. They are the company's items, the same ones as in Admin and its other apps; only the price is kept here. A job keeps the price of its day.", link: { label: "Materials", to: "/master-data/materials" } },
+          { text: "Add the crews and choose their people from the employees in Admin. Someone new is added there first. Jobs show on My jobs for those who sign in with the email of their employee record. The hourly rate gives the labor cost.", link: { label: "Crews", to: "/master-data/crews" } },
         ],
-        tips: ["Materials are a price list. Stock on hand is not counted."],
+        tips: ["Set the cost to produce 1 m³ in Settings, Repairs, and every leak shows what its lost water cost, beside the cost of the work.", "Materials are a price list. Stock on hand is not counted."],
       },
       {
         heading: "The rules",

@@ -6,9 +6,9 @@ import { useCurrency } from "@/shared/hooks/use-currency";
 import { formatMoney, formatReading } from "@/shared/utils/format";
 import { LINE_LABEL } from "../constants/label.const";
 import { JOB_CREATE, JOB_EXECUTE } from "../constants/permission.const";
-import { useSaveJobLines } from "../hooks/use-maintenance-queries";
+import { useCrews, useSaveJobLines } from "../hooks/use-maintenance-queries";
 import type { JobLine, JobOrderDetail, LineKind } from "../models/maintenance.model";
-import { isPlanning, mayRecordUse, toDraft, toLines, type LineDraft } from "../utils/job-rules";
+import { isPlanning, mayRecordUse, suggestUse, toDraft, toLines, type LineDraft } from "../utils/job-rules";
 import { JobLinesEditor } from "./job-lines-editor";
 
 /** Materials, labor and other costs: the estimate while it is planned, what was used beside it once work started. */
@@ -22,10 +22,11 @@ export function JobCostsCard({ detail }: { detail: JobOrderDetail }) {
   const planning = isPlanning(job.status);
   const recording = mayRecordUse(job.status);
   const mayEdit = (planning && mayPlan) || (recording && mayWork);
+  const { data: crews } = useCrews(recording && mayWork);
   const ready = draft && toLines(draft, recording);
   const money = (v: number) => formatMoney(v, currency);
   const sum = (kind: LineKind, used: boolean) => lines.filter((l) => l.kind === kind).reduce((t, l) => t + (used ? l.usedCost : l.plannedCost), 0);
-  const edit = () => setDraft(lines.map((l) => toDraft(l, recording)));
+  const edit = () => setDraft(job.status === "Done" ? suggestUse(detail, crews, detail.workHours ?? 0) : lines.map((l) => toDraft(l, recording)));
 
   return (
     <Card title="Materials, labor and costs"
@@ -49,6 +50,8 @@ export function JobCostsCard({ detail }: { detail: JobOrderDetail }) {
             <Descriptions.Item label="Estimate">{money(job.estimatedCost)}</Descriptions.Item>
             {!planning && <Descriptions.Item label="Actual cost">{money(job.actualCost)}{job.estimatedCost > 0 && job.actualCost > job.estimatedCost && ` (${money(job.actualCost - job.estimatedCost)} over)`}</Descriptions.Item>}
             {!planning && lines.length > 0 && <Descriptions.Item label="Of which">{(Object.keys(LINE_LABEL) as LineKind[]).filter((k) => sum(k, true) > 0).map((k) => `${LINE_LABEL[k]} ${money(sum(k, true))}`).join(", ") || "—"}</Descriptions.Item>}
+            {detail.waterLost !== null && <Descriptions.Item label="Water lost">{detail.waterCost === null ? `${formatReading(detail.waterLost)} m³. Set the cost of 1 m³ in Settings, Repairs.` : `${money(detail.waterCost)} (${formatReading(detail.waterLost)} m³ at ${money(detail.waterUnitCost!)})`}</Descriptions.Item>}
+            {detail.waterCost !== null && <Descriptions.Item label="Total loss, work and water"><strong>{money(job.actualCost + detail.waterCost)}</strong></Descriptions.Item>}
             {detail.approvedCost !== null && <Descriptions.Item label="Approved up to">{money(detail.approvedCost)}</Descriptions.Item>}
           </Descriptions>
         </>

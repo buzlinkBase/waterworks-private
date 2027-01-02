@@ -39,7 +39,7 @@ import {
   SettingOutlined,
 } from "@ant-design/icons";
 import { REPORTS_EXPORT, REPORTS_VIEW } from "@/app/modules/analytics/constants/areas.const";
-import { REPORT_SECTIONS, reportPath, SCHEDULED_PATH } from "@/app/modules/reports/report-pages.const";
+import { REPORT_SECTIONS, reportPath, REPORTS_PATH, SCHEDULED_PATH } from "@/app/modules/reports/report-pages.const";
 import { APPROVE_PERMISSIONS } from "@/app/modules/approvals/models/approval.model";
 import { JOB_EXECUTE, JOB_VIEW, MAINTENANCE_VIEW, REQUEST_VIEW } from "@/app/modules/maintenance/constants/permission.const";
 import type { FeatureKey } from "@onepunch/core/constants/entitlement-keys.const";
@@ -55,8 +55,8 @@ export interface NavItem {
   label: string;
   path: string;
   icon: ReactNode;
-  /** The heading it sits under inside its group, for a group with many pages. Pages of one section are listed together. */
-  section?: string;
+  /** The page it is opened from. It is not in the side menu, but the search finds it and it can be pinned. */
+  under?: string;
   /** Shown when the user holds any of these permission codes. None: every signed-in user. */
   permission?: string[];
   /** Hidden while the company's plan doesn't include this feature. */
@@ -160,10 +160,11 @@ export const WATERWORKS_NAV: NavGroup[] = [
     label: "Reports",
     icon: createElement(BarChartOutlined),
     items: [
+      { label: "All reports", path: REPORTS_PATH, icon: createElement(BarChartOutlined), permission: [REPORTS_VIEW] },
       ...REPORT_SECTIONS.flatMap((s) =>
-        s.reports.map((r) => ({ label: r.label, path: reportPath(r.key), section: s.label, icon: createElement(FileTextOutlined), permission: [REPORTS_VIEW] })),
+        s.reports.map((r) => ({ label: r.label, path: reportPath(r.key), under: REPORTS_PATH, icon: createElement(FileTextOutlined), permission: [REPORTS_VIEW] })),
       ),
-      { label: "Scheduled reports", path: SCHEDULED_PATH, section: "By email", icon: createElement(MailOutlined), permission: [REPORTS_EXPORT] },
+      { label: "Scheduled reports", path: SCHEDULED_PATH, icon: createElement(MailOutlined), permission: [REPORTS_EXPORT] },
     ],
   },
   {

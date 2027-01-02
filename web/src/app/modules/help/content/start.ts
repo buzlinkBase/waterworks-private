@@ -31,6 +31,7 @@ export const START_ARTICLES: HelpArticle[] = [
         steps: [
           { text: "Press Ctrl+K (or Cmd+K) or click Search in the header to jump to any page, or to a consumer by name or account number." },
           { text: "Click the star in the header to pin the page you are on. Pinned pages stay at the top of the menu (up to 8)." },
+          { text: "The bell in the header shows requests waiting for your approval, decisions on yours, jobs given to you and water interruptions. Click one to open its page." },
           { text: "Click the ? icon to open the guide for the screen you are on." },
         ],
       },

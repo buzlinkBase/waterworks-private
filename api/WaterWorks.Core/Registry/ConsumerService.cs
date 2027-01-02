@@ -91,7 +91,7 @@ public sealed class ConsumerService(IUnitOfWorkService uow, INumberSeriesService
         return new ConsumerDetail(c.Id, c.AccountNo, c.Name, c.Address, c.ContactNo, c.Email, c.CareOf,
             c.ClassificationId, c.Classification.Name, zone.BarangayId, zone.Barangay.Name, zone.Id, zone.Name, route.Id, route.Name,
             c.Sequence, c.ConsumerState.ToString(), c.Latitude, c.Longitude, c.Notes, meters, balance, ledger, c.PenaltyExempt, c.FlatRateAmount, c.VatExempt,
-            await ConnectionsAsync(c, includeLedger, token));
+            await ConnectionsAsync(c, includeLedger, token), c.NoInterruptionEmails);
     }
 
     private async Task<IReadOnlyList<ConnectionItem>> ConnectionsAsync(Consumer consumer, bool includeBalance, CancellationToken token)
@@ -232,6 +232,7 @@ public sealed class ConsumerService(IUnitOfWorkService uow, INumberSeriesService
         consumer.Notes = Text.Optional(r.Notes, "Notes", 1000);
         consumer.PenaltyExempt = r.PenaltyExempt;
         consumer.VatExempt = r.VatExempt;
+        consumer.NoInterruptionEmails = r.NoInterruptionEmails ?? consumer.NoInterruptionEmails;
         if (r.FlatRateAmount is { } flat && (flat <= 0 || decimal.Round(flat, 2) != flat)) throw new RuleException("The flat rate must be more than 0, with at most two decimals. Leave it empty for a metered consumer.");
         consumer.FlatRateAmount = r.FlatRateAmount;
         consumer.ClassificationId = classification.Id;

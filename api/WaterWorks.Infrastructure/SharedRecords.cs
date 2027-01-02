@@ -20,6 +20,15 @@ public static class SharedRecordMap
             Id = c.Id, Kind = MasterRecordKind.Consumer, Code = c.AccountNo, Name = c.Name, Address = c.Address, Phone = c.ContactNo, Email = c.Email,
             IsActive = c.ConsumerState != ConsumerStatus.Closed,
         },
+        // What only Admin and Procurement keep of an item (its barcode, brand) is not known here, and never named as changed.
+        MaterialUnit u => new() { Id = u.Id, Kind = MasterRecordKind.Unit, Code = u.Code, Name = u.Name, IsActive = u.IsActive },
+        MaterialCategory c => new() { Id = c.Id, Kind = MasterRecordKind.ItemCategory, Code = c.Code, Name = c.Name, IsActive = c.IsActive },
+        Material m => new() { Id = m.Id, Kind = MasterRecordKind.Item, Code = m.Code, Name = m.Name, ParentId = m.CategoryId, UnitId = m.UnitId, IsActive = m.IsActive },
+        // Where it is on the map, its condition and its cost stay here.
+        Asset a => new()
+        {
+            Id = a.Id, Kind = MasterRecordKind.Asset, Code = a.Code, Name = a.Name, Address = a.Address, Description = a.Specification, Brand = a.Manufacturer, IsActive = a.IsActive,
+        },
         _ => null,
     };
 }

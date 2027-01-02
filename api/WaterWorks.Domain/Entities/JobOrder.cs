@@ -107,7 +107,11 @@ public class JobOrder : BaseEntity
     // Who and when
     public Guid? CrewId { get; set; }
     public virtual Crew? Crew { get; set; }
+    /// <summary>The technician in the employee list of Admin, when chosen from it.</summary>
+    public Guid? TechnicianEmployeeId { get; set; }
+    /// <summary>Who the technician signs in as. Empty for an employee who doesn't.</summary>
     public Guid? TechnicianUserId { get; set; }
+    /// <summary>Empty when there is no technician.</summary>
     public string? TechnicianName { get; set; }
     public DateOnly? ScheduledOn { get; set; }
     public DateTime? AssignedAt { get; set; }
@@ -132,6 +136,9 @@ public class JobOrder : BaseEntity
 
     /// <summary>An estimate of the water that escaped, in m³.</summary>
     public decimal? WaterLost { get; set; }
+
+    /// <summary>What producing 1 m³ cost when the work was finished. Copied, so a later change leaves the job alone. Empty when it wasn't set yet.</summary>
+    public decimal? WaterUnitCost { get; set; }
 
     // A meter replaced as part of the work
     public string? OldMeterNo { get; set; }

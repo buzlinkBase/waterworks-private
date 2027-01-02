@@ -1,4 +1,4 @@
-import type { JobLine, JobLineRequest, JobOrder, JobStatus, LineKind, Timeliness } from "../models/maintenance.model";
+import type { Crew, JobLine, JobLineRequest, JobOrder, JobOrderDetail, JobStatus, LineKind, Timeliness } from "../models/maintenance.model";
 
 const PLANNING: JobStatus[] = ["ForApproval", "Ready", "Assigned"];
 const WORKING: JobStatus[] = ["InProgress", "OnHold"];
@@ -29,6 +29,26 @@ export interface LineDraft { key: string; id: string | null; kind: LineKind; mat
 
 /** `used`: what the crew used is edited, otherwise the plan. */
 export const toDraft = (l: JobLine, used: boolean): LineDraft => ({ key: l.id, id: l.id, kind: l.kind, materialId: l.materialId, workerUserId: l.workerUserId, description: l.description, unit: l.unit, unitCost: l.unitCost, planned: l.planned, quantity: used ? l.used : l.planned });
+
+/** Hours from the start until then, without the holds. */
+export const hoursWorked = (job: Pick<JobOrder, "startedAt" | "holdHours">, until: Date) =>
+  job.startedAt ? Math.max(0, Math.round(((until.getTime() - new Date(job.startedAt).getTime()) / 3_600_000 - job.holdHours) * 100) / 100) : 0;
+
+/** What was used, to begin with: as recorded, and while no labor is, everyone the job was given to for the hours it took. */
+export function suggestUse({ job, lines }: Pick<JobOrderDetail, "job" | "lines">, crews: Crew[] | undefined, hours: number): LineDraft[] {
+  const drafts = lines.map((l) => toDraft(l, true));
+  if (!crews || drafts.some((l) => l.kind === "Labor" && !!l.quantity)) return drafts;
+  const people = (crews.find((c) => c.id === job.crewId)?.members ?? []).filter((m) => m.name && !m.hasLeft).map((m) => ({ name: m.name!, userId: m.userId, rate: m.hourlyRate }));
+  if (job.technicianName && !people.some((p) => p.name === job.technicianName)) {
+    const known = crews.flatMap((c) => c.members).find((m) => m.name === job.technicianName);
+    people.unshift({ name: job.technicianName, userId: job.technicianUserId, rate: known?.hourlyRate ?? 0 });
+  }
+  return [
+    ...drafts.map((l) => (l.kind === "Labor" ? { ...l, quantity: hours } : l)),
+    ...people.filter((p) => !drafts.some((l) => l.kind === "Labor" && l.description === p.name))
+      .map((p): LineDraft => ({ key: `who-${p.name}`, id: null, kind: "Labor", materialId: null, workerUserId: p.userId, description: p.name, unit: "hour", unitCost: p.rate, planned: 0, quantity: hours })),
+  ];
+}
 
 /** Rounded per line as the API does, so the total is what the lines add up to. */
 export const lineCost = (unitCost: number | null, quantity: number | null) => Math.round(((unitCost ?? 0) * (quantity ?? 0) + Number.EPSILON) * 100) / 100;

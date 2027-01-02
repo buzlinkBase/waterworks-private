@@ -155,6 +155,7 @@ public static class SettingKeys
     public const string MaintenanceNearbyMeters = "maintenance.nearby-meters";
     public const string MaintenanceRepeatDays = "maintenance.repeat-days";
     public const string MaintenanceCauses = "maintenance.causes";
+    public const string MaintenanceWaterCost = "maintenance.water-cost";
     public const string CatchUp = "billing.catch-up";
     public const string CatchUpPricing = "billing.catch-up-pricing";
     public const string LabelPenalty = "labels.penalty";

@@ -14,9 +14,10 @@ public sealed partial class JobOrderService
         if (job.JobState == JobOrderStatus.ForApproval) throw new RuleException("This job is waiting for approval. It can be given to someone once it is approved.");
         if (!JobTargets.Planning.Contains(job.JobState) && !JobTargets.Working.Contains(job.JobState)) throw new RuleException("This job is finished, so it can't be given to someone else.");
         var working = JobTargets.Working.Contains(job.JobState);
-        if (working && r.CrewId is null && r.TechnicianUserId is null) throw new RuleException("Work already started. Choose who continues it.");
-        var (was, had) = (job.JobState, job.CrewId is not null || job.TechnicianUserId is not null);
-        await GiveAsync(job, r.CrewId, r.TechnicianUserId, token);
+        if (working && r.CrewId is null && r.TechnicianEmployeeId is null && r.TechnicianUserId is null) throw new RuleException("Work already started. Choose who continues it.");
+        var (was, had) = (job.JobState, job.CrewId is not null || job.TechnicianName is not null);
+        var before = await AssigneesAsync(job, token);
+        await GiveAsync(job, r.CrewId, r.TechnicianEmployeeId, r.TechnicianUserId, token);
         job.ScheduledOn = r.ScheduledOn;
         if (!working) job.JobState = Waiting(job);
 
@@ -25,19 +26,49 @@ public sealed partial class JobOrderService
         var day = r.ScheduledOn is { } on ? on.ToString("MMM d, yyyy", System.Globalization.CultureInfo.InvariantCulture) : null;
         var note = string.Join(" · ", new[] { who.Length == 0 ? null : who, day, Text.Optional(r.Note, "The note", 500) }.Where(x => x is not null));
         Log(job, who.Length == 0 ? "Taken back" : had ? "Given to someone else, or moved" : "Assigned", was, note.Length == 0 ? null : note);
+        await TellAssignedAsync(job, before, token);
         await SaveAsync(token);
         return await GetAsync(id, token);
     }
 
-    private async Task GiveAsync(JobOrder job, Guid? crewId, Guid? technician, CancellationToken token)
+    /// <summary>Who signs in to do this job: its technician and its crew.</summary>
+    private async Task<HashSet<Guid>> AssigneesAsync(JobOrder job, CancellationToken token)
+    {
+        var people = job.CrewId is { } crew ? await db.CrewMembers.AsNoTracking().Where(m => m.CrewId == crew && m.UserId != null && !m.HasLeft).Select(m => m.UserId!.Value).ToListAsync(token) : [];
+        if (job.TechnicianUserId is { } technician) people.Add(technician);
+        return people.ToHashSet();
+    }
+
+    /// <summary>Tells whoever just got the job, once it may go ahead.</summary>
+    private async Task TellAssignedAsync(JobOrder job, IReadOnlySet<Guid> before, CancellationToken token)
+    {
+        if (job.JobState is JobOrderStatus.ForApproval or JobOrderStatus.Ready) return;
+        var body = string.Join(" · ", new[] { job.Description, job.Address, job.ScheduledOn?.ToString("MMM d, yyyy", System.Globalization.CultureInfo.InvariantCulture) }.Where(x => !string.IsNullOrWhiteSpace(x)));
+        foreach (var id in (await AssigneesAsync(job, token)).Where(p => !before.Contains(p) && p != user.UserId))
+            Notifications.Notify.Add(db, Now, id, NotificationKind.Job, $"Job {job.JobNumber} was given to you", body, "/my-jobs");
+    }
+
+    /// <summary>Gives the job to a crew, a technician, both or nobody. A technician it already has stays as they are, so a job can be moved while Admin can't be read.</summary>
+    private async Task GiveAsync(JobOrder job, Guid? crewId, Guid? employeeId, Guid? userId, CancellationToken token)
     {
         if (crewId is { } c && c != job.CrewId && !await db.Crews.AnyAsync(x => x.Id == c && x.IsActive, token)) throw new RuleException("Choose an active crew.");
-        if (technician is null) job.TechnicianName = null;
-        else if (technician != job.TechnicianUserId)
-            job.TechnicianName = (await directory.GetAsync(token)).FirstOrDefault(m => m.UserId == technician && m.Can(MaintenanceListService.Execute))?.Name
-                ?? throw new RuleException("Choose a technician from the list. If the list is empty, assign a crew instead.");
-        (job.CrewId, job.TechnicianUserId) = (crewId, technician);
-        job.AssignedAt = crewId is null && technician is null ? null : job.AssignedAt ?? Now;
+        if (employeeId is { } e)
+        {
+            if (e != job.TechnicianEmployeeId)
+            {
+                var who = await employees.FindAsync(e, token) ?? throw new RuleException("This employee is no longer in Admin. Choose someone else.");
+                if (who.IsSeparated) throw new RuleException($"{who.Name} has left the company. Choose someone else.");
+                (job.TechnicianEmployeeId, job.TechnicianUserId, job.TechnicianName) = (who.Id, who.UserId, who.Name);
+            }
+        }
+        else if (userId is null) (job.TechnicianEmployeeId, job.TechnicianUserId, job.TechnicianName) = (null, null, null);
+        else if (userId != job.TechnicianUserId || job.TechnicianEmployeeId is not null)
+        {
+            var who = (await directory.GetAsync(token)).FirstOrDefault(m => m.UserId == userId && m.Can(MaintenanceListService.Execute)) ?? throw new RuleException("Choose a technician from the list.");
+            (job.TechnicianEmployeeId, job.TechnicianUserId, job.TechnicianName) = (null, userId, who.Name);
+        }
+        job.CrewId = crewId;
+        job.AssignedAt = crewId is null && job.TechnicianName is null ? null : job.AssignedAt ?? Now;
     }
 
     public async Task<JobOrderDetail> StartAsync(Guid id, StepRequest r, CancellationToken token)
@@ -131,7 +162,8 @@ public sealed partial class JobOrderService
         }
         // Scheduled care finds nothing wrong, most of the time.
         job.Cause = job.Kind == JobOrderKind.Corrective ? Text.Required(r.Cause, "The cause", 100) : Text.Optional(r.Cause, "The cause", 100);
-        (job.ActionTaken, job.WaterLost) = (Text.Required(r.ActionTaken, "What was done", 1000), r.WaterLost);
+        (job.ActionTaken, job.WaterLost, job.WaterUnitCost) = (Text.Required(r.ActionTaken, "What was done", 1000), r.WaterLost, rules.WaterCost);
+        if (r.Lines is { } used) await RecordLinesAsync(job, used, token);
         if (r.AssetCondition is { } condition && job.Asset is { } asset)
         {
             if (!Enum.IsDefined(condition)) throw new RuleException("Choose the condition of the asset.");

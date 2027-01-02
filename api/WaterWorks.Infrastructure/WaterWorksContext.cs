@@ -81,6 +81,8 @@ public class WaterWorksContext : DbContext, ICurrentTenantContext
 
     public DbSet<ProblemType> ProblemTypes => Set<ProblemType>();
     public DbSet<ProblemTypeTarget> ProblemTypeTargets => Set<ProblemTypeTarget>();
+    public DbSet<MaterialUnit> MaterialUnits => Set<MaterialUnit>();
+    public DbSet<MaterialCategory> MaterialCategories => Set<MaterialCategory>();
     public DbSet<Material> Materials => Set<Material>();
     public DbSet<Crew> Crews => Set<Crew>();
     public DbSet<CrewMember> CrewMembers => Set<CrewMember>();
@@ -94,6 +96,8 @@ public class WaterWorksContext : DbContext, ICurrentTenantContext
     public DbSet<MaintenancePlan> MaintenancePlans => Set<MaintenancePlan>();
     public DbSet<WaterInterruption> WaterInterruptions => Set<WaterInterruption>();
     public DbSet<WaterInterruptionZone> WaterInterruptionZones => Set<WaterInterruptionZone>();
+    public DbSet<InterruptionEmail> InterruptionEmails => Set<InterruptionEmail>();
+    public DbSet<UserNotification> UserNotifications => Set<UserNotification>();
 
     public DbSet<ApprovalWorkflow> ApprovalWorkflows => Set<ApprovalWorkflow>();
     public DbSet<ApprovalWorkflowStep> ApprovalWorkflowSteps => Set<ApprovalWorkflowStep>();

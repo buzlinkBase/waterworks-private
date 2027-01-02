@@ -25,7 +25,7 @@ public class MaintenanceReportTests
         var l = c.L;
         var leak = await JobOrderTests.TypeAsync(l);
         var crew = await l.Lists.SaveCrewAsync(null, new CrewRequest("Crew A", null, true, []), default);
-        var pipe = await l.Lists.SaveMaterialAsync(null, new MaterialRequest("PIPE", "PVC pipe", null, "m", 45.50m), default);
+        var pipe = await l.AddMaterialAsync("PIPE", "PVC pipe", "m", 45.50m);
         var call = await l.Requests.ReportAsync(new ReportProblemRequest(leak, RequestSource.Phone, "Leak", null, ConsumerId: c.Ana.Id), default);
         await l.Requests.ReportAsync(new ReportProblemRequest(leak, RequestSource.WalkIn, "Leak", "Ben", Address: "Market"), default);
 

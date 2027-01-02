@@ -313,9 +313,10 @@ public sealed partial class ReportService
     {
         var (from, to) = Dates(q);
         var jobs = (await ReportedAsync(q, from, to, token)).Where(j => j.J.ProblemType.IsLeak && j.J.JobState is not (JobOrderStatus.Cancelled or JobOrderStatus.Rejected)).ToList();
-        object?[] Figures(IReadOnlyCollection<JobRow> g) => [g.Count, g.Count(j => j.IsDone), Mean(g.Select(j => JobTargets.RepairHours(j.J))), g.Sum(j => j.J.WaterLost ?? 0m), g.Count(j => j.IsDone && j.J.WaterLost is null), g.Sum(j => j.J.ActualCost)];
+        var each = (await MaintenanceRules.ReadAsync(db, token)).WaterCost;
+        object?[] Figures(IReadOnlyCollection<JobRow> g) => [g.Count, g.Count(j => j.IsDone), Mean(g.Select(j => JobTargets.RepairHours(j.J))), g.Sum(j => j.J.WaterLost ?? 0m), g.Count(j => j.IsDone && j.J.WaterLost is null), g.Sum(j => JobTargets.WaterCost(j.J, each) ?? 0m), g.Sum(j => j.J.ActualCost)];
         var groups = jobs.GroupBy(j => (Month: new DateOnly(j.ReportedOn.Year, j.ReportedOn.Month, 1), j.Barangay, j.Zone)).OrderBy(g => g.Key.Month).ThenBy(g => g.Key.Barangay).ThenBy(g => g.Key.Zone).ToList();
-        return new ReportResult("leaks", "Leaks and water lost", $"{Span(from, to)}{NarrowedTo(q)}", ["Month", "Barangay", "Zone", "Leaks", "Repaired", "Average hours to finish", "Water lost (m³)", "No estimate given", "Cost"],
+        return new ReportResult("leaks", "Leaks and water lost", $"{Span(from, to)}{NarrowedTo(q)}", ["Month", "Barangay", "Zone", "Leaks", "Repaired", "Average hours to finish", "Water lost (m³)", "No estimate given", "Cost of water lost", "Cost of repairs"],
             groups.Select(g => (IReadOnlyList<object?>)[g.Key.Month.ToString("yyyy-MM"), g.Key.Barangay, g.Key.Zone, .. Figures(g.ToList())]).ToList(), ["Total", "", "", .. Figures(jobs)])
         {
             Links = groups.Select(g =>

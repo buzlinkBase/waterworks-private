@@ -40,6 +40,7 @@ const schema = z.object({
   notes: optionalText(1000),
   penaltyExempt: z.boolean(),
   vatExempt: z.boolean(),
+  noInterruptionEmails: z.boolean(),
   flatRateAmount: z.number().positive("More than 0").nullable().optional(),
   meterNo: optionalText(50),
   brandId: z.string().nullable().optional(),
@@ -59,17 +60,17 @@ type FormValues = z.infer<typeof schema>;
 
 const BLANK: FormValues = {
   accountNo: null, name: "", classificationId: "", routeId: "", sequence: null,
-  address: null, contactNo: null, email: null, careOf: null, latitude: null, longitude: null, notes: null, penaltyExempt: false, vatExempt: false, flatRateAmount: null,
+  address: null, contactNo: null, email: null, careOf: null, latitude: null, longitude: null, notes: null, penaltyExempt: false, vatExempt: false, noInterruptionEmails: true, flatRateAmount: null,
   meterNo: null, brandId: null, meterSize: null, lastReading: null, lastReadingDate: null, balance: null, balanceDate: null,
 };
 
 const valuesOf = (c: ConsumerDetail): FormValues => ({
   accountNo: c.accountNo, name: c.name, classificationId: c.classificationId, routeId: c.routeId, sequence: c.sequence,
-  address: c.address, contactNo: c.contactNo, email: c.email, careOf: c.careOf, latitude: c.latitude, longitude: c.longitude, notes: c.notes, penaltyExempt: c.penaltyExempt, vatExempt: c.vatExempt, flatRateAmount: c.flatRateAmount,
+  address: c.address, contactNo: c.contactNo, email: c.email, careOf: c.careOf, latitude: c.latitude, longitude: c.longitude, notes: c.notes, penaltyExempt: c.penaltyExempt, vatExempt: c.vatExempt, noInterruptionEmails: c.noInterruptionEmails, flatRateAmount: c.flatRateAmount,
 });
 
 /** What is the owner's carries over. The address, route and class are each connection's own. */
-const connectionOfValues = (c: ConsumerDetail): FormValues => ({ ...BLANK, name: c.name, contactNo: c.contactNo, email: c.email, careOf: c.careOf });
+const connectionOfValues = (c: ConsumerDetail): FormValues => ({ ...BLANK, name: c.name, contactNo: c.contactNo, email: c.email, careOf: c.careOf, noInterruptionEmails: c.noInterruptionEmails });
 
 export default function ConsumerForm() {
   const { id } = useParams({ strict: false }) as { id?: string };
@@ -142,6 +143,7 @@ function ConsumerFormBody({ consumer, ownerAccount }: { consumer: ConsumerDetail
       notes: values.notes || null,
       penaltyExempt: values.penaltyExempt,
       vatExempt: values.vatExempt,
+      noInterruptionEmails: values.noInterruptionEmails,
       flatRateAmount: values.flatRateAmount ?? null,
       opening: !consumer && (values.meterNo || values.balance)
         ? {
@@ -189,6 +191,9 @@ function ConsumerFormBody({ consumer, ownerAccount }: { consumer: ConsumerDetail
           <FormSection title="Contact" description="How to reach them, and who receives the bill.">
             <div className="sm:col-span-3"><TextField control={control} name="contactNo" label="Contact number" maxLength={50} /></div>
             <div className="sm:col-span-3"><TextField control={control} name="email" label="Email" maxLength={200} /></div>
+            <div className="sm:col-span-6">
+              <CheckboxField control={control} name="noInterruptionEmails" text="No emails about water interruptions" description="Untick for a consumer who wants them." />
+            </div>
             <div className="sm:col-span-6"><TextField control={control} name="careOf" label="Care of" maxLength={200} hint="Only if someone else receives the bill for them." /></div>
           </FormSection>
 

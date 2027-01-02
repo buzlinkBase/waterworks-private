@@ -97,6 +97,17 @@ public class DocumentTests
     }
 
     [Fact]
+    public void ThePreview_IsAPicture_ThatChangesWithTheLines_EvenWhenTheyAreEmpty()
+    {
+        var today = new DateOnly(2027, 1, 31);
+        var empty = BillPdf.RenderPreview(new BillDocumentOptions("Water Works", null, null), today);
+        var filled = BillPdf.RenderPreview(Options with { Notice = "For proof of payment email us." }, today);
+
+        foreach (var picture in new[] { empty, filled }) picture[1..4].Should().Equal("PNG"u8.ToArray());
+        filled.Should().NotEqual(empty);
+    }
+
+    [Fact]
     public void ADraftAndABillWithoutHeaderOrFooter_StillRender()
     {
         var draft = BillPdf.Render([Bill(state: "Draft", number: null)], new BillDocumentOptions("Water Works", null, null));

@@ -35,12 +35,14 @@ public sealed class BillSettingsService(IUnitOfWorkService uow) : IBillSettingsS
         return new BillSettings(profile?.BillHeader, profile?.BillFooter, string.IsNullOrWhiteSpace(notice) ? null : notice);
     }
 
+    /// <summary>The lines trimmed, empty ones as null. Too long a text is refused.</summary>
+    public static BillSettings Clean(BillSettings settings) =>
+        new(Text.Optional(settings.Header, "The header", 500), Text.Optional(settings.Footer, "The footer", 500), Text.Optional(settings.Notice, "The notice", 500));
+
     public async Task<BillSettings> SaveAsync(BillSettings settings, CancellationToken token)
     {
         var profile = await db.LocationProfiles.FirstOrDefaultAsync(token) ?? throw new RuleException("Set up this location first.");
-        profile.BillHeader = Text.Optional(settings.Header, "The header", 500);
-        profile.BillFooter = Text.Optional(settings.Footer, "The footer", 500);
-        var notice = Text.Optional(settings.Notice, "The notice", 500);
+        (profile.BillHeader, profile.BillFooter, var notice) = Clean(settings);
 
         var row = await db.LocationSettings.FirstOrDefaultAsync(s => s.Key == SettingKeys.BillNotice, token);
         if (row is null) db.LocationSettings.Add(new LocationSetting { Key = SettingKeys.BillNotice, Value = notice ?? string.Empty, Description = "The lines a statement prints under the customer's details." });

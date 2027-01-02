@@ -1,11 +1,14 @@
 import { useEffect, useState } from "react";
 import { DatePicker, Form, Input, InputNumber, Modal, Radio, Select, Switch } from "antd";
 import dayjs from "dayjs";
+import { AddZone } from "@/app/modules/structure/components/add-config";
+import { WithAdd } from "@/shared/components/with-add";
 import { choices, UNIT_LABEL } from "../constants/label.const";
 import { useAssetChoices, useCrewChoices, useProblemTypeChoices, useZoneChoices } from "../hooks/use-choices";
 import { useProblemTypes, useSavePlan } from "../hooks/use-maintenance-queries";
 import type { Plan, PlanRequest } from "../models/maintenance.model";
 import { checklistOf } from "../utils/job-rules";
+import { AddAsset, AddCrew, AddProblemType } from "./add-maintenance";
 
 type Draft = Omit<PlanRequest, "problemTypeId" | "checklist" | "nextDueOn"> & { problemTypeId: string | null; checklist: string | null; nextDueOn: string | null };
 const BLANK: Draft = { name: "", description: null, problemTypeId: null, assetId: null, zoneId: null, crewId: null, every: 1, unit: "Months", fromCompletion: false, nextDueOn: null, leadDays: 3, checklist: null, estimatedCost: 0, isActive: true };
@@ -38,9 +41,9 @@ export function PlanFormModal({ open, editing, onClose }: { open: boolean; editi
       <Form layout="vertical">
         <div className="grid gap-x-3 sm:grid-cols-2">
           <Form.Item label="Name" required><Input maxLength={200} placeholder="Monthly flushing, Zone 2" value={draft.name} onChange={(e) => set({ name: e.target.value })} /></Form.Item>
-          <Form.Item label="Type of work" required><Select showSearch optionFilterProp="label" value={draft.problemTypeId ?? undefined} onChange={(v: string) => set({ problemTypeId: v })} options={typeChoices} /></Form.Item>
-          <Form.Item label="Asset" extra="Choose the asset, or the zone it is for."><Select allowClear showSearch optionFilterProp="label" value={draft.assetId ?? undefined} onChange={(v) => set({ assetId: v ?? null })} options={assets} /></Form.Item>
-          <Form.Item label="Zone"><Select allowClear showSearch optionFilterProp="label" value={draft.zoneId ?? undefined} onChange={(v) => set({ zoneId: v ?? null })} options={zones.options} /></Form.Item>
+          <Form.Item label="Type of work" required><WithAdd add={<AddProblemType onCreated={(problemTypeId) => set({ problemTypeId })} />}><Select showSearch optionFilterProp="label" value={draft.problemTypeId ?? undefined} onChange={(v: string) => set({ problemTypeId: v })} options={typeChoices} /></WithAdd></Form.Item>
+          <Form.Item label="Asset" extra="Choose the asset, or the zone it is for."><WithAdd add={<AddAsset onCreated={(assetId) => set({ assetId })} />}><Select allowClear showSearch optionFilterProp="label" value={draft.assetId ?? undefined} onChange={(v) => set({ assetId: v ?? null })} options={assets} /></WithAdd></Form.Item>
+          <Form.Item label="Zone"><WithAdd add={<AddZone onCreated={(zoneId) => set({ zoneId })} />}><Select allowClear showSearch optionFilterProp="label" value={draft.zoneId ?? undefined} onChange={(v) => set({ zoneId: v ?? null })} options={zones.options} /></WithAdd></Form.Item>
           <Form.Item label="Comes back every">
             <div className="flex gap-2">
               <InputNumber className="w-24!" aria-label="How many" min={1} max={365} precision={0} value={draft.every} onChange={(v) => set({ every: v ?? 1 })} />
@@ -54,7 +57,7 @@ export function PlanFormModal({ open, editing, onClose }: { open: boolean; editi
         </Form.Item>
         <div className="grid gap-x-3 sm:grid-cols-3">
           <Form.Item label="Make the job" extra="Days before it is due."><InputNumber className="w-full!" min={0} max={90} precision={0} suffix="days ahead" value={draft.leadDays} onChange={(v) => set({ leadDays: v ?? 0 })} /></Form.Item>
-          <Form.Item label="Crew"><Select allowClear showSearch optionFilterProp="label" placeholder="Assign later" value={draft.crewId ?? undefined} onChange={(v) => set({ crewId: v ?? null })} options={crews} /></Form.Item>
+          <Form.Item label="Crew"><WithAdd add={<AddCrew onCreated={(crewId) => set({ crewId })} />}><Select allowClear showSearch optionFilterProp="label" placeholder="Assign later" value={draft.crewId ?? undefined} onChange={(v) => set({ crewId: v ?? null })} options={crews} /></WithAdd></Form.Item>
           <Form.Item label="Estimated cost"><InputNumber className="w-full!" min={0} precision={2} value={draft.estimatedCost} onChange={(v) => set({ estimatedCost: v ?? 0 })} /></Form.Item>
         </div>
         <Form.Item label="What has to be done" extra="The name, if empty."><Input.TextArea rows={2} maxLength={1000} value={draft.description ?? ""} onChange={(e) => set({ description: e.target.value })} /></Form.Item>

@@ -213,6 +213,7 @@ export const SETUP_ARTICLES: HelpArticle[] = [
         heading: "Set the lines",
         steps: [
           { text: "Write the header (under the location's name), the notice (under the customer's details) and the footer of the statement.", link: { label: "Bill layout", to: "/settings/bill-layout" } },
+          { text: "The preview shows a sample statement with your lines marked in yellow. It changes as you type, before you save. The yellow never prints." },
           { text: "The location's name, address and tax numbers come from your company details in the Admin app and are never copied here." },
         ],
       },

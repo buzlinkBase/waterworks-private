@@ -32,12 +32,14 @@ export interface ConsumerDetail {
   barangayId: string; barangayName: string; zoneId: string; zoneName: string; routeId: string; routeName: string;
   sequence: number; state: ConsumerState; latitude: number | null; longitude: number | null; notes: string | null;
   meters: MeterHistoryItem[]; balance: number | null; ledger: LedgerLine[] | null; penaltyExempt: boolean; vatExempt: boolean; flatRateAmount: number | null;
+  /** No emails about water interruptions. On by default. */
+  noInterruptionEmails: boolean;
   connections: ConnectionItem[];
 }
 
 export interface ConsumerRequest {
   accountNo: string | null; name: string; address: string | null; contactNo: string | null; email: string | null; careOf: string | null;
-  classificationId: string; routeId: string; sequence: number | null; latitude: number | null; longitude: number | null; notes: string | null; penaltyExempt: boolean; vatExempt: boolean; flatRateAmount?: number | null;
+  classificationId: string; routeId: string; sequence: number | null; latitude: number | null; longitude: number | null; notes: string | null; penaltyExempt: boolean; vatExempt: boolean; flatRateAmount?: number | null; noInterruptionEmails?: boolean;
   opening?: OpeningEntryRequest | null;
   /** Only when adding: an account of the same owner, to link the new one to. */
   connectionOfId?: string | null;

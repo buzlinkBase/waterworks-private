@@ -32,6 +32,9 @@ export function MaintenanceSettings() {
           <Form.Item label="Someone else checks the work" tooltip="Whoever recorded the work as done can't be the one to check it."><Switch checked={rules.separateVerifier} onChange={(separateVerifier) => set({ separateVerifier })} /></Form.Item>
           <Form.Item label="Causes to choose from" extra="Type one and press Enter. The crew may also type another."><Select mode="tags" open={false} suffixIcon={null} value={rules.causes} onChange={(causes: string[]) => set({ causes })} /></Form.Item>
         </Card>
+        <Card size="small" title="Water lost">
+          <Form.Item label="Cost to produce 1 m³" extra="Values the water a leak lost, on the job, its printed report and the leak report. Empty: shown in m³ only."><InputNumber className="w-60!" min={0} precision={2} value={rules.waterCost} onChange={(waterCost) => set({ waterCost })} /></Form.Item>
+        </Card>
         <Card size="small" title="Deadlines" extra="The hours are set per problem type, in Master data.">
           <Form.Item label="Time on hold doesn't count" tooltip="The time to finish moves by as long as the job was on hold."><Switch checked={rules.holdPauses} onChange={(holdPauses) => set({ holdPauses })} /></Form.Item>
           <Form.Item label="Mark a job nearly late"><InputNumber className="w-60!" min={0} max={720} precision={0} suffix="hours before" value={rules.soonHours} onChange={(v) => set({ soonHours: v ?? 0 })} /></Form.Item>

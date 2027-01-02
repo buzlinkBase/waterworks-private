@@ -98,6 +98,11 @@ public static class ServiceRegistrations
 
         // Staff permission codes come from Tenant Service (the token no longer lists them), then feed
         // [RequirePermission]. Same as HRIS.
+        services.AddHttpClient<WaterWorks.Core.Maintenance.IEmployeeDirectory, Providers.TenantServiceEmployeeDirectory>(c =>
+        {
+            c.BaseAddress = new Uri(config["ApiServices:TenantService"]!.TrimEnd('/') + "/");
+            c.Timeout = TimeSpan.FromSeconds(10);
+        });
         services.AddTenantServicePermissionLookup(config["ApiServices:TenantService"], config["ApiServices:TenantServiceApiKey"]);
 
         // Everything needs a signed-in user unless it says [AllowAnonymous].

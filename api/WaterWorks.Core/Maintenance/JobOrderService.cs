@@ -47,7 +47,7 @@ public interface IJobOrderService
 /// leaves a line in its timeline. Planning is in this file, the crew's steps in Work, the end of it in Closing.
 /// </summary>
 public sealed partial class JobOrderService(
-    IUnitOfWorkService uow, INumberSeriesService numbers, IReceivablesService receivables, ICurrentUser user, TimeProvider clock, IApprovalEngine approvals, IMemberDirectory directory) : IJobOrderService
+    IUnitOfWorkService uow, INumberSeriesService numbers, IReceivablesService receivables, ICurrentUser user, TimeProvider clock, IApprovalEngine approvals, IMemberDirectory directory, IEmployeeDirectory employees) : IJobOrderService
 {
     private readonly WaterWorksContext db = uow.Context;
     private const int MaxPageSize = 200, MaxLines = 100;
@@ -74,12 +74,13 @@ public sealed partial class JobOrderService(
         db.JobOrders.Add(job);
         AddTasks(job, r.Checklist is null ? type.Checklist : MaintenanceRules.Checklist(r.Checklist));
         await PlanLinesAsync(job, r.Lines ?? [], token);
-        if (r.CrewId is not null || r.TechnicianUserId is not null) await GiveAsync(job, r.CrewId, r.TechnicianUserId, token);
+        await GiveAsync(job, r.CrewId, r.TechnicianEmployeeId, r.TechnicianUserId, token);
         job.ScheduledOn = r.ScheduledOn;
         job.JobState = Waiting(job);
         Log(job, "Made", null, requests.Count > 0 ? $"For {string.Join(", ", requests.Select(x => x.RequestNumber))}" : null);
         foreach (var x in requests) Link(x, job);
         await SettleApprovalAsync(job, token);
+        await TellAssignedAsync(job, new HashSet<Guid>(), token);
         await SaveAsync(token);
         return await GetAsync(job.Id, token);
     }
@@ -209,14 +210,14 @@ public sealed partial class JobOrderService(
     {
         if (!Enum.IsDefined(r.Kind)) throw new RuleException("Choose whether a line is material, labor or another cost.");
         if (decimal.Round(r.Planned, 3) != r.Planned || r.Planned > 1_000_000m || r.Used > 1_000_000m) throw new RuleException("A quantity can be at most 1,000,000, with at most three decimals.");
-        var material = r is { Kind: JobLineKind.Material, MaterialId: { } m } ? await db.Materials.AsNoTracking().FirstOrDefaultAsync(x => x.Id == m, token) ?? throw new RuleException("Choose the material from the list.") : null;
+        var material = r is { Kind: JobLineKind.Material, MaterialId: { } m } ? await db.Materials.AsNoTracking().Include(x => x.Unit).FirstOrDefaultAsync(x => x.Id == m, token) ?? throw new RuleException("Choose the material from the list.") : null;
         var description = material is not null && Text.Clean(r.Description) is null ? material.Name : Text.Required(r.Description, r.Kind == JobLineKind.Labor ? "Who worked" : "What the line is for", 200);
         var cost = r.UnitCost ?? before?.UnitCost ?? material?.UnitCost ?? throw new RuleException($"{description}: enter the cost.");
         if (cost < 0 || decimal.Round(cost, 2) != cost || cost > 100_000_000m) throw new RuleException($"{description}: the cost must be 0 or more, with at most two decimals.");
         return new JobOrderLine
         {
             Id = Guid.CreateVersion7(), JobOrderId = job.Id, Kind = r.Kind, MaterialId = material?.Id, WorkerUserId = r.Kind == JobLineKind.Labor ? r.WorkerUserId : null, Description = description, UnitCost = cost,
-            Unit = r.Kind == JobLineKind.Labor ? "hour" : Text.Optional(r.Unit, "The unit", 20) ?? material?.Unit ?? "",
+            Unit = r.Kind == JobLineKind.Labor ? "hour" : Text.Optional(r.Unit, "The unit", 20) ?? material?.Unit.Code ?? "",
         };
     }
 
@@ -227,7 +228,7 @@ public sealed partial class JobOrderService(
     // ── Approval ───────────────────────────────────────────────────────────────────────────────────
 
     /// <summary>Where a job that may go ahead stands: with someone, or waiting for someone.</summary>
-    private static JobOrderStatus Waiting(JobOrder job) => job.CrewId is not null || job.TechnicianUserId is not null ? JobOrderStatus.Assigned : JobOrderStatus.Ready;
+    private static JobOrderStatus Waiting(JobOrder job) => job.CrewId is not null || job.TechnicianName is not null ? JobOrderStatus.Assigned : JobOrderStatus.Ready;
 
     /// <summary>After any change of the plan: sends it for approval, lets it go ahead, or asks again because the cost went up.</summary>
     private async Task SettleApprovalAsync(JobOrder job, CancellationToken token)
@@ -261,6 +262,7 @@ public sealed partial class JobOrderService(
             (job.ApprovedCost, job.DecidedBy, job.DecidedAt) = (job.EstimatedCost, Me, Now);
             job.JobState = Waiting(job);
             Log(job, "Approved", JobOrderStatus.ForApproval, Text.Clean(note));
+            await TellAssignedAsync(job, new HashSet<Guid>(), token);
         }
         await SaveAsync(token);
         return await GetAsync(id, token);
@@ -377,7 +379,7 @@ public sealed partial class JobOrderService(
         if (query.AssetId is { } asset) q = q.Where(j => j.AssetId == asset);
         if (query.ScheduledOn is { } day) q = q.Where(j => j.ScheduledOn == day);
         if (query.Late) q = q.Late(Now);
-        if (query.Unassigned) q = q.Where(j => JobTargets.Open.Contains(j.JobState) && j.CrewId == null && j.TechnicianUserId == null);
+        if (query.Unassigned) q = q.Where(j => JobTargets.Open.Contains(j.JobState) && j.CrewId == null && j.TechnicianName == null);
         if (query.Mine)
         {
             var me = user.UserId ?? Guid.Empty;
@@ -396,7 +398,7 @@ public sealed partial class JobOrderService(
     public async Task<MaintenanceCounts> CountAsync(CancellationToken token)
     {
         var now = Now;
-        var open = await db.JobOrders.AsNoTracking().Where(j => JobTargets.Open.Contains(j.JobState)).Select(j => new { j.JobState, j.Priority, Nobody = j.CrewId == null && j.TechnicianUserId == null }).ToListAsync(token);
+        var open = await db.JobOrders.AsNoTracking().Where(j => JobTargets.Open.Contains(j.JobState)).Select(j => new { j.JobState, j.Priority, Nobody = j.CrewId == null && j.TechnicianName == null }).ToListAsync(token);
         int Of(JobOrderStatus s) => open.Count(j => j.JobState == s);
         return new MaintenanceCounts(await db.ServiceRequests.CountAsync(r => r.RequestState == ServiceRequestStatus.Open, token), open.Count, await db.JobOrders.AsNoTracking().Late(now).CountAsync(token),
             open.Count(j => j.Priority == MaintenancePriority.Emergency), open.Count(j => j.Nobody && j.JobState != JobOrderStatus.Done), Of(JobOrderStatus.OnHold), Of(JobOrderStatus.Done), Of(JobOrderStatus.ForApproval),
@@ -412,7 +414,7 @@ public sealed partial class JobOrderService(
             j.Id, j.JobNumber, j.Kind, j.JobState, j.Priority, j.ProblemTypeId, j.ProblemType.Name, j.ProblemType.IsLeak, j.Description,
             j.ConsumerId, j.Consumer?.AccountNo, j.Consumer?.Name, j.AssetId, j.Asset?.Code, j.Asset?.Name, j.ZoneId, j.Zone?.Name, j.Address, j.Latitude, j.Longitude, j.ContactName, j.ContactNo,
             Times.Utc(j.ReportedAt), Times.Utc(j.ResponseDueAt), Times.Utc(JobTargets.RepairDue(j, now)), JobTargets.Response(j, now, soon), JobTargets.Repair(j, now, soon),
-            j.CrewId, j.Crew?.Name, j.TechnicianUserId, j.TechnicianName, j.ScheduledOn, Times.Utc(j.AssignedAt), Times.Utc(j.StartedAt), j.HoldReason, j.HoldNote, Times.Utc(j.HoldStartedAt), HoldHours(j, now),
+            j.CrewId, j.Crew?.Name, j.TechnicianEmployeeId, j.TechnicianUserId, j.TechnicianName, j.ScheduledOn, Times.Utc(j.AssignedAt), Times.Utc(j.StartedAt), j.HoldReason, j.HoldNote, Times.Utc(j.HoldStartedAt), HoldHours(j, now),
             Times.Utc(j.DoneAt), Times.Utc(j.VerifiedAt), j.ReworkCount, j.EstimatedCost, j.ActualCost, j.ApprovalSkipped, j.IsChargeable, j.PlanId, j.Plan?.Name, j.PlanDueOn, requests.GetValueOrDefault(j.Id), j.RequestedBy, Times.Utc(j.RequestedAt))).ToList();
     }
 
@@ -426,13 +428,24 @@ public sealed partial class JobOrderService(
         var parent = j.ParentJobId is { } p ? await db.JobOrders.AsNoTracking().Where(x => x.Id == p).Select(x => new RelatedJob(x.Id, x.JobNumber, x.JobState.ToString())).FirstOrDefaultAsync(token) : null;
         var next = await db.JobOrders.AsNoTracking().Where(x => x.ParentJobId == id).OrderBy(x => x.JobNumber).Select(x => new RelatedJob(x.Id, x.JobNumber, x.JobState.ToString())).ToListAsync(token);
         var meter = j.ConsumerId is { } c ? await db.MeterAssignments.AsNoTracking().Where(a => a.ConsumerId == c && a.ToDate == null).Select(a => a.Meter.MeterNo).FirstOrDefaultAsync(token) : null;
-        var separate = (await MaintenanceRules.ReadAsync(db, token)).SeparateVerifier;
+        var rules = await MaintenanceRules.ReadAsync(db, token);
         return new JobOrderDetail(head, JobTargets.WorkHours(j), JobTargets.RepairHours(j), j.StartedBy, j.DoneBy, j.Cause, j.ActionTaken, j.WaterLost, j.OldMeterNo, j.OldMeterReading, j.NewMeterNo, j.MeterLastCharge,
-            j.VerifiedBy, j.VerificationNote, j.ApprovedCost, j.DecidedBy, Times.Utc(j.DecidedAt), j.DecisionReason, j.JobState == JobOrderStatus.Done && !(separate && j.DoneByUserId == user.UserId), meter, parent, next,
+            j.VerifiedBy, j.VerificationNote, j.ApprovedCost, j.DecidedBy, Times.Utc(j.DecidedAt), j.DecisionReason, j.JobState == JobOrderStatus.Done && !(rules.SeparateVerifier && j.DoneByUserId == user.UserId), meter, parent, next,
             j.Tasks.OrderBy(t => t.SortOrder).Select(t => new JobTaskDto(t.Id, t.Description, Times.Utc(t.DoneAt), t.DoneBy)).ToList(),
             j.Lines.OrderBy(l => l.Kind).ThenBy(l => l.SortOrder).Select(l => new JobLineDto(l.Id, l.Kind, l.MaterialId, l.WorkerUserId, l.Description, l.Unit, l.UnitCost, l.Planned, l.Used, LineCost(l.UnitCost, l.Planned), LineCost(l.UnitCost, l.Used))).ToList(),
             j.Events.OrderByDescending(e => e.At).ThenByDescending(e => e.Id).Select(e => new JobEventDto(e.Id, Times.Utc(e.At), e.By, e.Action, e.FromState?.ToString(), e.ToState.ToString(), e.Note)).ToList(),
             await ChargesAsync(j, token),
-            j.Requests.OrderBy(r => r.ReportedAt).Select(r => new JobRequestDto(r.Id, r.RequestNumber, r.RequestState.ToString(), r.ReporterName, r.ReporterContact, Times.Utc(r.ReportedAt), r.Description)).ToList(), approval);
+            j.Requests.OrderBy(r => r.ReportedAt).Select(r => new JobRequestDto(r.Id, r.RequestNumber, r.RequestState.ToString(), r.ReporterName, r.ReporterContact, Times.Utc(r.ReportedAt), r.Description)).ToList(), approval,
+            await PeopleAsync(j, token), j.WaterUnitCost ?? rules.WaterCost, JobTargets.WaterCost(j, rules.WaterCost));
+    }
+
+    private async Task<IReadOnlyList<JobPersonDto>> PeopleAsync(JobOrder j, CancellationToken token)
+    {
+        var crew = j.CrewId is { } c ? await db.CrewMembers.AsNoTracking().Where(m => m.CrewId == c).OrderByDescending(m => m.IsLeader).ThenBy(m => m.Name).ToListAsync(token) : [];
+        string Role(string name) => name == j.TechnicianName ? "Technician" : crew.FirstOrDefault(m => m.Name == name) is not { } m ? "Other" : m.IsLeader ? "Crew leader" : "Crew";
+        var people = j.Lines.Where(l => l is { Kind: JobLineKind.Labor, Used: > 0 }).OrderBy(l => l.SortOrder).Select(l => new JobPersonDto(l.Description, Role(l.Description), l.Used, l.UnitCost, LineCost(l.UnitCost, l.Used))).ToList();
+        if (people.Count == 0) people.AddRange(crew.Where(m => !m.HasLeft && m.Name is not null).Select(m => new JobPersonDto(m.Name!, Role(m.Name!), null, null, null)));
+        if (j.TechnicianName is { } technician && people.All(p => p.Name != technician)) people.Insert(0, new JobPersonDto(technician, Role(technician), null, null, null));
+        return people;
     }
 }

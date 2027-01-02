@@ -60,6 +60,8 @@ public sealed class Location : IAsyncDisposable
     public ConsumerActivityService Activity { get; }
     public FakeUser User { get; } = new();
     public FakeDirectory Directory { get; } = new();
+    public FakeEmployees Employees { get; } = new();
+    public WaterWorks.Tests.Reports.FakeMailer Mailer { get; } = new();
     public FakeOutbox Outbox { get; } = new();
     public ApprovalEngine Engine { get; }
     public ApprovalWorkflowService Workflows { get; }
@@ -96,14 +98,21 @@ public sealed class Location : IAsyncDisposable
         Promises = new PaymentPromiseService(Uow, User, Time);
         Transfers = new WaterWorks.Core.Transfers.TransferService(Uow, Numbers, Receivables, User, Time, Engine);
         Closures = new AccountClosureService(Uow, User, Time);
-        Lists = new WaterWorks.Core.Maintenance.MaintenanceListService(Uow, Directory);
+        Lists = new WaterWorks.Core.Maintenance.MaintenanceListService(Uow, Directory, Employees);
         Assets = new WaterWorks.Core.Maintenance.AssetService(Uow);
         Requests = new WaterWorks.Core.Maintenance.ServiceRequestService(Uow, Numbers, User, Time);
-        Jobs = new WaterWorks.Core.Maintenance.JobOrderService(Uow, Numbers, Receivables, User, Time, Engine, Directory);
+        Jobs = new WaterWorks.Core.Maintenance.JobOrderService(Uow, Numbers, Receivables, User, Time, Engine, Directory, Employees);
         Plans = new WaterWorks.Core.Maintenance.MaintenancePlanService(Uow, Numbers, User, Time);
-        Interruptions = new WaterWorks.Core.Maintenance.InterruptionService(Uow, Numbers, User, Time);
+        Interruptions = new WaterWorks.Core.Maintenance.InterruptionService(Uow, Numbers, User, Time, Directory, Mailer);
         Activity = new ConsumerActivityService(Uow);
         Applications = new ApplicationService(Uow, Numbers, Consumers, Meters, Receivables, User, Time, Engine, Adjustments);
+    }
+
+    /// <summary>A material in a unit of its own code, added when it isn't there yet.</summary>
+    public async Task<WaterWorks.Core.Maintenance.MaterialDto> AddMaterialAsync(string code, string name, string unit, decimal cost)
+    {
+        var counted = (await Lists.GetUnitsAsync(default)).FirstOrDefault(u => u.Code == unit.ToUpperInvariant()) ?? await Lists.AddUnitAsync(new(unit, unit), default);
+        return await Lists.SaveMaterialAsync(null, new(code, name, null, counted.Id, cost), default);
     }
 
     public sealed class FakeUser : ICurrentUser
@@ -123,6 +132,15 @@ public sealed class Location : IAsyncDisposable
     {
         public List<Member> Members { get; } = [];
         public Task<IReadOnlyList<Member>> GetAsync(CancellationToken token) => Task.FromResult<IReadOnlyList<Member>>(Members);
+    }
+
+    public sealed class FakeEmployees : WaterWorks.Core.Maintenance.IEmployeeDirectory
+    {
+        public List<WaterWorks.Core.Maintenance.Employee> People { get; } = [];
+        public string? Refusal { get; set; }
+        public Task<IReadOnlyList<WaterWorks.Core.Maintenance.Employee>> SearchAsync(string? search, CancellationToken token) => Refusal is not null ? throw new WaterWorks.Core.Common.RuleException(Refusal)
+            : Task.FromResult<IReadOnlyList<WaterWorks.Core.Maintenance.Employee>>(People.Where(p => p.Name.Contains(search ?? "", StringComparison.OrdinalIgnoreCase)).ToList());
+        public async Task<WaterWorks.Core.Maintenance.Employee?> FindAsync(Guid id, CancellationToken token) => (await SearchAsync(null, token)).FirstOrDefault(p => p.Id == id);
     }
 
     public sealed class FakeOutbox : IApprovalOutbox

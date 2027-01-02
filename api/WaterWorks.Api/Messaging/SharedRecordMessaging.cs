@@ -2,6 +2,7 @@ using System.Text.Json;
 using BuzlinkRepository;
 using MassTransit;
 using Microsoft.EntityFrameworkCore;
+using Onepunch.Common.Lib.DTO;
 using Onepunch.MasterData.Contracts;
 using WaterWorks.Core.Shared;
 using WaterWorks.Domain.Entities;
@@ -39,12 +40,12 @@ public sealed class SharedRecordSender(IServiceScopeFactory scopes, ILogger<Shar
         using (var scope = scopes.CreateScope())
             // No current company here, so this reads across all of them; only the ids are taken.
             companies = await scope.ServiceProvider.GetRequiredService<WaterWorksContext>().LocationProfiles.AsNoTracking()
-                .Where(p => p.SetupState == LocationSetupState.Completed && p.SharedLinkedAt == null).Select(p => p.TenantId).ToListAsync(token);
+                .Where(p => p.SetupState == LocationSetupState.Completed && (p.SharedLinkedAt == null || p.ItemsLinkedAt == null || p.AssetsLinkedAt == null)).Select(p => p.TenantId).ToListAsync(token);
         foreach (var id in companies)
         {
             using var scope = scopes.CreateScope();
             scope.ServiceProvider.GetRequiredService<ITenantProvider>().SetTenantId(id);
-            await scope.ServiceProvider.GetRequiredService<ISharedRecordLink>().LinkAsync(token);
+            await scope.ServiceProvider.GetRequiredService<ISharedRecordLink>().LinkAsync(request => PublishAsync(scope.ServiceProvider, request, id, token), token);
         }
     }
 
@@ -70,11 +71,20 @@ public sealed class SharedRecordSender(IServiceScopeFactory scopes, ILogger<Shar
     }
 }
 
-/// <summary>Takes the changes made to consumers in the Admin app.</summary>
-public sealed class SharedRecordWorker(ITenantProvider tenant, ISharedRecordLink receiver, ILogger<SharedRecordWorker> logger) : IConsumer<MasterRecordChanged>
+/// <summary>Takes the changes made in the Admin app and the other products to consumers, items, assets, and the employees in the crews.</summary>
+public sealed class SharedRecordWorker(ITenantProvider tenant, ISharedRecordLink receiver, ILogger<SharedRecordWorker> logger)
+    : IConsumer<MasterRecordChanged>, IConsumer<EmployeeChanged>
 {
     public Task Consume(ConsumeContext<MasterRecordChanged> context) =>
         Enter(context, context.Message.TenantId) ? receiver.ApplyAsync(context.Message, context.CancellationToken) : Task.CompletedTask;
+
+    public Task Consume(ConsumeContext<EmployeeChanged> context)
+    {
+        var (change, e) = (context.Message, context.Message.Employee);
+        if (!Enter(context, change.TenantId)) return Task.CompletedTask;
+        var name = string.Join(' ', new[] { e.FirstName, e.MiddleName, e.LastName, e.Suffix }.Where(p => !string.IsNullOrWhiteSpace(p)));
+        return receiver.ApplyAsync(new EmployeeUpdate(e.Id, name, change.Deleted || e.IsSeparated, change.OccurredAtUtc), context.CancellationToken);
+    }
 
     // The header names the company the message is about; one that names another is refused.
     private bool Enter(ConsumeContext context, Guid tenantId)
@@ -94,7 +104,7 @@ public sealed class SharedRecordWorkerDefinition : ConsumerDefinition<SharedReco
     public SharedRecordWorkerDefinition()
     {
         EndpointName = "waterworks-shared-records-que";
-        // In the order sent: an edit names only the fields it changed.
+        // In the order sent: an item follows its unit and category, and an edit names only the fields it changed.
         ConcurrentMessageLimit = 1;
     }
 }

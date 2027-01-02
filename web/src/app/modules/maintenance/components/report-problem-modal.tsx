@@ -1,11 +1,13 @@
 import { useEffect, useState } from "react";
 import { DatePicker, Form, Input, Modal, Select } from "antd";
 import dayjs from "dayjs";
+import { WithAdd } from "@/shared/components/with-add";
 import { useSettled } from "@/shared/hooks/use-settled";
 import { choices, PRIORITIES, SOURCE_LABEL } from "../constants/label.const";
 import { useProblemTypeChoices } from "../hooks/use-choices";
 import { useProblemTypes, useReportProblem, useSimilarProblems } from "../hooks/use-maintenance-queries";
 import type { Priority, RequestSource, ServiceRequest, SimilarQuery } from "../models/maintenance.model";
+import { AddProblemType } from "./add-maintenance";
 import { SimilarList } from "./similar-list";
 import { isSomewhere, NOWHERE, toPlace, WhereFields, whereOf, type Where } from "./where-fields";
 
@@ -69,7 +71,7 @@ export function ReportProblemModal({ open, editing, start, onClose, onSaved }: P
       <Form layout="vertical">
         <div className="grid gap-x-3 sm:grid-cols-2">
           <Form.Item label="What is the problem" required>
-            <Select showSearch optionFilterProp="label" placeholder="Choose the kind of problem" value={problemTypeId ?? undefined} onChange={(v: string) => set({ problemTypeId: v })} options={typeChoices} />
+            <WithAdd add={<AddProblemType onCreated={(id) => set({ problemTypeId: id })} />}><Select showSearch optionFilterProp="label" placeholder="Choose the kind of problem" value={problemTypeId ?? undefined} onChange={(v: string) => set({ problemTypeId: v })} options={typeChoices} /></WithAdd>
           </Form.Item>
           <Form.Item label="Priority">
             <Select allowClear placeholder={type ? `Usual for this: ${type.defaultPriority}` : "Usual for the problem"} value={draft.priority ?? undefined} onChange={(v) => set({ priority: v ?? null })} options={PRIORITIES.map((p) => ({ value: p, label: p }))} />

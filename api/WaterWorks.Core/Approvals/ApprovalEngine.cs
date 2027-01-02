@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using WaterWorks.Core.Common;
+using WaterWorks.Core.Notifications;
 using WaterWorks.Core.Readings;
 using WaterWorks.Domain.Entities;
 using WaterWorks.Domain.Setup;
@@ -384,6 +385,11 @@ public sealed class ApprovalEngine(IUnitOfWorkService uow, ICurrentUser user, IM
 
     private void Queue(ApprovalInstance instance, Member to, string status, int? steps, string? note)
     {
+        var info = ApprovalTypes.Of(instance.Type);
+        var waiting = status == PendingStatus;
+        Notify.Add(db, Now, to.UserId, NotificationKind.Approval, waiting ? $"{info.Label}: needs your approval" : $"{info.Label}: {(status == "Declined" ? "rejected" : status.ToLowerInvariant())}",
+            string.Join(" · ", new[] { waiting ? $"Asked by {instance.RequestedBy}" : null, Text.Clean(note) }.Where(x => x is not null)), waiting ? "/approvals/inbox" : info.Path);
+
         if (string.IsNullOrWhiteSpace(to.Email)) return;
         outbox.Add(new ApprovalNotice(to.UserId, to.Email, to.Name, instance.Type, instance.RequestId, instance.Id, instance.RequestedBy, status,
             steps is > 1 ? instance.CurrentStep : null, steps is > 1 ? steps : null, note));

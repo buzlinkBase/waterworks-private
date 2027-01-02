@@ -46,7 +46,7 @@ public sealed partial class ReportService(IUnitOfWorkService uow, TimeProvider c
         new("unread-meters", "Readings", "Unread meters", "Meters with no approved reading this month, and why.", true, false),
         new("top-consumption", "Readings", "Highest water use", "The 50 consumers who used the most water in a month.", true, false),
         new("zero-consumption", "Readings", "Zero consumption", "Bills for a month where no water was recorded: a stopped meter, an empty house or a wrong reading.", true, false),
-        new("water-balance", "Water", "Water balance", "Water produced against water billed, by zone: the non-revenue water. It needs the month's water produced, recorded under Readings, and counts the water on bills only.", true, false),
+        new("water-balance", "Water", "Water balance", "Water produced against water billed, by zone: the non-revenue water. It needs the month's water produced, recorded under Readings, and counts the water on bills only. What crews estimate was lost in the leaks they repaired that month is shown as part of the loss, and the rest as not explained.", true, false),
         new("regulator-figures", "Water", "Figures for regulators", "Connections, water, billing, collections and receivables for a month and the year so far, to copy into the regulator's own form. It is not an official form.", true, false),
         new("proof-list", "Billing", "Proof list", "Every bill of a month on one line, drafts too, to check the bills before they are posted.", true, false),
         new("bill-summary", "Billing", "Bill summary", "Bills, consumption and amounts by zone for a month.", true, false),

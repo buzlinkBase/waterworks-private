@@ -13,6 +13,8 @@ public sealed partial class ReportService
     /// <summary>
     /// Water in, water billed and the difference, by zone. Only zones with their own meter or source can be measured by themselves; the
     /// others share one line, with what is left of the production. So the lines always add up to what the sources produced.
+    /// The water the crews estimate leaks lost is part of what was not billed: it explains some of the loss and adds nothing to it. A leak
+    /// counts in the month its repair was finished, which is when the estimate is given.
     /// </summary>
     private async Task<ReportResult> WaterBalanceAsync(ReportQuery q, CancellationToken token)
     {
@@ -31,36 +33,50 @@ public sealed partial class ReportService
         var into = logs.Where(l => l.ZoneId != null).GroupBy(l => l.ZoneId!.Value).ToDictionary(g => g.Key, g => g.Sum(l => l.Volume));
         var produced = logs.Where(l => l.Kind == WaterSourceKind.Source).Sum(l => l.Volume);
 
+        var first = new DateOnly(period.Year, period.Month, 1);
+        var last = first.AddMonths(1).AddDays(-1);
+        var (start, end) = Utc(first, last);
+        var leaks = await db.JobOrders.AsNoTracking().Where(j => j.ProblemType.IsLeak && j.DoneAt >= start && j.DoneAt < end).Select(j => new { j.ZoneId, j.WaterLost }).ToListAsync(token);
+        var lost = leaks.Where(j => j.ZoneId != null).GroupBy(j => j.ZoneId!.Value).ToDictionary(g => g.Key, g => g.Sum(j => j.WaterLost ?? 0m));
+        var allLost = leaks.Sum(j => j.WaterLost ?? 0m);
+
         var rows = new List<IReadOnlyList<object?>>();
         var links = new List<IReadOnlyDictionary<int, ReportLink>>();
-        void Link(ReportQuery? query) { var to = query is null ? null : ToReport("proof-list", query); links.Add(Opens((3, to), (6, to))); }
+        void Link(ReportQuery? query, ReportQuery? repairs)
+        {
+            var to = query is null ? null : ToReport("proof-list", query);
+            links.Add(Opens((3, to), (6, repairs is null ? null : ToReport("job-register", repairs with { From = first, To = last, ProblemType = AnyLeak, Status = Finished })), (8, to)));
+        }
         // With nothing recorded there is nothing to compare: a blank, not a loss.
         decimal? In(decimal water) => logs.Count == 0 ? null : water;
-        void Add(string barangay, string zone, decimal water, IReadOnlyList<(decimal Used, bool Metered)> of)
+        void Add(string barangay, string zone, decimal water, decimal leaked, IReadOnlyList<(decimal Used, bool Metered)> of)
         {
             var used = of.Sum(b => b.Used);
-            rows.Add([barangay, zone, In(water), used, In(water) - used, Percent(water - used, water), of.Count, of.Count(b => !b.Metered)]);
+            rows.Add([barangay, zone, In(water), used, In(water) - used, Percent(water - used, water), leaked, In(water) - used - leaked, of.Count, of.Count(b => !b.Metered)]);
         }
         foreach (var z in zones.Where(z => into.ContainsKey(z.Id)).OrderBy(z => z.Barangay).ThenBy(z => z.SortOrder).ThenBy(z => z.Name))
         {
-            Add(z.Barangay, z.Name, into[z.Id], billed[z.Id].Select(b => (b.Consumption, b.Metered)).ToList());
+            Add(z.Barangay, z.Name, into[z.Id], lost.GetValueOrDefault(z.Id), billed[z.Id].Select(b => (b.Consumption, b.Metered)).ToList());
             // Bills from before the zone was renamed carry the old name, and the proof list would leave them out.
             var sameName = billed[z.Id].All(b => b.BarangayName == z.Barangay && b.ZoneName == z.Name);
-            Link(sameName ? new ReportQuery(period.Id, Barangay: z.Barangay, Zone: z.Name, Status: PostedBills) : null);
+            Link(sameName ? new ReportQuery(period.Id, Barangay: z.Barangay, Zone: z.Name, Status: PostedBills) : null, new ReportQuery(Barangay: z.Barangay, Zone: z.Name));
         }
         var rest = billed.Where(g => !into.ContainsKey(g.Key)).SelectMany(g => g).Select(b => (b.Consumption, b.Metered)).ToList();
         var left = produced - into.Values.Sum();
-        if (rest.Count > 0 || left != 0 || rows.Count == 0)
+        var restLost = allLost - lost.Where(l => into.ContainsKey(l.Key)).Sum(l => l.Value);
+        if (rest.Count > 0 || left != 0 || restLost != 0 || rows.Count == 0)
         {
-            Add("", into.Count == 0 ? "All zones" : "Zones without a meter, and the mains", left, rest);
-            Link(into.Count == 0 ? new ReportQuery(period.Id, Status: PostedBills) : null);
+            Add("", into.Count == 0 ? "All zones" : "Zones without a meter, and the mains", left, restLost, rest);
+            Link(into.Count == 0 ? new ReportQuery(period.Id, Status: PostedBills) : null, into.Count == 0 ? new ReportQuery() : null);
         }
 
         var note = logs.Count == 0 ? " · no water produced is recorded for this month yet" : missing.Count == 0 ? "" : $" · not recorded yet: {string.Join(", ", missing)}";
+        var guesses = leaks.Count(j => j.WaterLost is null);
+        var unknown = guesses == 0 ? "" : $" · {Counted(guesses, "leak")} repaired without an estimate of the water lost";
         var total = bills.Sum(b => b.Consumption);
-        return new ReportResult("water-balance", "Water balance", $"{period.Name} · posted and released bills{note}",
-            ["Barangay", "Zone", "Water in (m³)", "Billed (m³)", "Not billed (m³)", "Not billed %", "Bills", "Bills without a meter"], rows,
-            ["Total", "", In(produced), total, In(produced) - total, Percent(produced - total, produced), bills.Count, bills.Count(b => !b.Metered)]) { Links = links };
+        return new ReportResult("water-balance", "Water balance", $"{period.Name} · posted and released bills{unknown}{note}",
+            ["Barangay", "Zone", "Water in (m³)", "Billed (m³)", "Not billed (m³)", "Not billed %", "Lost in repaired leaks (m³)", "Not explained (m³)", "Bills", "Bills without a meter"], rows,
+            ["Total", "", In(produced), total, In(produced) - total, Percent(produced - total, produced), allLost, In(produced) - total - allLost, bills.Count, bills.Count(b => !b.Metered)]) { Links = links };
     }
 
     // ── Regulator figures ──────────────────────────────────────────────────────────────────────────

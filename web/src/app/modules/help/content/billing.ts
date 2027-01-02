@@ -225,7 +225,7 @@ export const BILLING_ARTICLES: HelpArticle[] = [
         steps: [
           { text: "Choose the billing period and enter the two readings of each meter. The previous one is filled in from the last month." },
           { text: "If a meter was replaced, or there is none, enter the volume instead." },
-          { text: "Open the Water balance report to compare it with the bills.", link: { label: "Water balance", to: "/reports/water-balance" } },
+          { text: "Open the Water balance report to compare it with the bills. The water crews estimate was lost in leaks repaired that month is shown beside the loss, and the rest as not explained.", link: { label: "Water balance", to: "/reports/water-balance" } },
         ],
       },
     ],
@@ -469,7 +469,7 @@ export const BILLING_ARTICLES: HelpArticle[] = [
       {
         heading: "Find a report",
         steps: [
-          { text: "Open Reports in the side menu and pick one. They are grouped by readings, water, billing, collections, receivables and consumers; press Ctrl K and type part of a name to find it faster.", link: { label: "Reading progress", to: "/reports/reading-progress" } },
+          { text: "Open All reports, choose a section or search, and pick one. To open one you use often from the side menu, pin it with the star beside its name. Ctrl K finds a report from any page.", link: { label: "All reports", to: "/reports" } },
           { text: "Choose the billing period, the dates or the consumer, when the report asks for one." },
           { text: "Click a figure or name shown as a link to see what it is made of: a total opens the list behind it, and a list opens the consumer, the bill or the receipt. Press Back to return, or Show everything to see the whole list." },
           { text: "Use PDF to open it ready to print, or Export to Excel to work on the numbers. CSV is for loading it into another system." },

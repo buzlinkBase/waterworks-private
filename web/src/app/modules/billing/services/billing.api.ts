@@ -22,5 +22,8 @@ export const billingApi = {
   catchUpRules: () => httpClient.getUnwrapped<CatchUpRules>(`${ENDPOINT}/catch-up-rules`),
   saveCatchUpRules: (body: CatchUpRules) => httpClient.putUnwrapped<CatchUpRules>(`${ENDPOINT}/catch-up-rules`, body),
   settings: () => httpClient.getUnwrapped<BillSettings>(`${ENDPOINT}/bill-settings`),
+  /** A sample statement as a picture, with these lines on it. Nothing is saved. */
+  previewSettings: (body: BillSettings, signal?: AbortSignal) =>
+    httpClient.post<Blob>(`${ENDPOINT}/bill-settings/preview`, body, { responseType: "blob", signal, _skipErrorNotification: true } as never),
   saveSettings: (body: BillSettings) => httpClient.putUnwrapped<BillSettings>(`${ENDPOINT}/bill-settings`, body),
 };

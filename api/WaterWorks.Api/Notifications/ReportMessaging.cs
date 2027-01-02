@@ -19,6 +19,7 @@ public static class ReportMessaging
         {
             builder.Services.AddScoped<IReportMailer, RabbitReportMailer>();
             builder.Services.AddHostedService<ScheduledReportWorker>();
+            builder.Services.AddHostedService<InterruptionEmailWorker>();
         }
         else builder.Services.AddScoped<IReportMailer, NoReportMailer>();
     }
@@ -26,6 +27,7 @@ public static class ReportMessaging
 
 public sealed class NoReportMailer : IReportMailer
 {
+    public bool IsReady => false;
     public Task SendAsync(IReadOnlyList<ReportEmail> emails, CancellationToken token) => throw new RuleException("Email is not set up on this server.");
 }
 

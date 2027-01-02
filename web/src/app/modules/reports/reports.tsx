@@ -2,12 +2,12 @@ import { useEffect, useState } from "react";
 import { Alert, Card, DatePicker, Select, Table, Tag } from "antd";
 import dayjs from "dayjs";
 import { useQuery } from "@tanstack/react-query";
+import { REPORTS_ENDPOINT as ENDPOINT, useReportCatalog } from "./use-report-catalog";
 import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { DownloadOutlined, FilePdfOutlined } from "@ant-design/icons";
 import httpClient from "@onepunch/core/http/http-client";
 import { Button } from "@onepunch/ui/components/button/button";
 import { PermissionGate } from "@onepunch/ui/components/permission-gate/permission-gate";
-import { API_PREFIX, buildApiUrl } from "@/core/http/api-url.util";
 import { PageHeader } from "@/shared/components/page-header";
 import { useCurrency } from "@/shared/hooks/use-currency";
 import { formatDate, formatDateTime, formatMoney } from "@/shared/utils/format";
@@ -19,9 +19,6 @@ import { findReport, isMaintenanceReport } from "./report-pages.const";
 import { narrowedTo, reportSearch, widened, type ReportSearch } from "./report-search";
 import { FitTable } from "@onepunch/ui/components/fit-table/fit-table";
 
-const ENDPOINT = buildApiUrl(API_PREFIX.waterworks ?? "", "reports");
-
-interface Info { key: string; title: string; description: string; needsPeriod: boolean; needsDates: boolean; needsConsumer: boolean }
 type Value = string | number | null;
 /** `links`: for each row, what its cells open, by the position of the column. */
 interface Result { key: string; title: string; subtitle: string; columns: string[]; rows: Value[][]; totals: Value[] | null; links: Record<string, ReportLink>[] | null }
@@ -32,15 +29,15 @@ const MONEY = /^(Collected|Reversed amount|Amount|Charges|Total due|Balance|Wate
 const REPAIR_MONEY = /^(Estimates?|Actual cost|Cost|Average cost|Average cost each|Materials|Labor|Other|Over or under|Cost of the (repeat|work)|Price when bought|Charged|Paid|Unpaid|Already on bills)$/;
 const DATE = /^(Date|Disconnected on|Due date|Date paid|Oldest due date)$/;
 
-/** One report, named by the address. The menu lists them all; the month, dates and consumer chosen stay when moving between reports. Names and figures open what they stand for. */
+/** One report, named by the address. All reports lists them; the month, dates and consumer chosen stay when moving between reports. Names and figures open what they stand for. */
 export default function ReportsPage() {
   const currency = useCurrency();
   const { key = "" } = useParams({ strict: false }) as { key?: string };
-  const { data: catalog, error: catalogError } = useQuery({ queryKey: ["waterworks", "reports"], queryFn: () => httpClient.getUnwrapped<Info[]>(ENDPOINT) });
+  const { data: catalog, error: catalogError } = useReportCatalog();
   const { data: periods } = usePeriods();
   const navigate = useNavigate();
   const search = reportSearch(useSearch({ strict: false }) as Record<string, unknown>);
-  // What was chosen on this page. The menu's links carry nothing, so it fills those in; a link from a figure says all it means.
+  // What was chosen on this page. Links from the list carry nothing, so it fills those in; a link from a figure says all it means.
   const [chosen, setChosen] = useState<ReportSearch>({});
   const info = catalog?.find((c) => c.key === key);
 

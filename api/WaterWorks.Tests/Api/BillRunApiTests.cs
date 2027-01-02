@@ -175,7 +175,13 @@ public class BillRunApiTests : IClassFixture<ApiFactory>
         (saved.GetProperty("header").GetString(), saved.GetProperty("footer").GetString()).Should().Be(("Poblacion, Sample City", "Thank you"));
         (await Ok(m.GetAsync("/api/v1/billing/bill-settings"))).GetProperty("footer").GetString().Should().Be("Thank you");
 
+        var preview = await m.PostAsJsonAsync("/api/v1/billing/bill-settings/preview", new { header = "Not saved", footer = (string?)null });
+        (preview.StatusCode, preview.Content.Headers.ContentType!.MediaType).Should().Be((HttpStatusCode.OK, "image/png"));
+        (await Ok(m.GetAsync("/api/v1/billing/bill-settings"))).GetProperty("header").GetString().Should().Be("Poblacion, Sample City", "a preview saves nothing");
+        (await m.PostAsJsonAsync("/api/v1/billing/bill-settings/preview", new { header = new string('x', 501) })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
         var reader = _factory.ClientFor(Guid.Parse("cdcdcdcd-0000-0000-0000-00000000000d"), "waterworks:Reading:View");
+        (await reader.PostAsJsonAsync("/api/v1/billing/bill-settings/preview", new { header = "x" })).StatusCode.Should().Be(HttpStatusCode.Forbidden);
         (await reader.PutAsJsonAsync("/api/v1/billing/bill-settings", new { header = "x" })).StatusCode.Should().Be(HttpStatusCode.Forbidden);
     }
 

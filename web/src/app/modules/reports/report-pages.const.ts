@@ -2,6 +2,8 @@ export interface ReportPage {
   /** The report's key in the API, and the last part of its address. */
   key: string;
   label: string;
+  /** A smaller heading inside its section, for a section with many reports. */
+  heading?: string;
 }
 
 export interface ReportSection {
@@ -9,7 +11,7 @@ export interface ReportSection {
   reports: ReportPage[];
 }
 
-/** Every report, under the heading the menu shows it in. Same keys, groups and order as the API's catalog (ReportService.Catalog): add a report in both. */
+/** Every report, under the section the All reports page shows it in. Same keys, groups and order as the API's catalog (ReportService.Catalog): add a report in both. */
 export const REPORT_SECTIONS: ReportSection[] = [
   {
     label: "Readings",
@@ -69,27 +71,27 @@ export const REPORT_SECTIONS: ReportSection[] = [
   {
     label: "Maintenance",
     reports: [
-      { key: "job-register", label: "Job order register" },
-      { key: "open-jobs", label: "Open jobs" },
-      { key: "job-backlog", label: "Backlog by age" },
-      { key: "request-register", label: "Service request register" },
-      { key: "deadlines", label: "Deadlines met" },
-      { key: "late-jobs", label: "Late jobs" },
-      { key: "turnaround", label: "Turnaround time" },
-      { key: "jobs-by-type", label: "Jobs by problem" },
-      { key: "jobs-by-zone", label: "Jobs by zone" },
-      { key: "causes", label: "Causes found" },
-      { key: "job-costs", label: "Job costs" },
-      { key: "materials-used", label: "Materials used" },
-      { key: "crew-performance", label: "Crew and technician performance" },
-      { key: "repeat-repairs", label: "Repeat repairs" },
-      { key: "rework", label: "Work sent back" },
-      { key: "asset-history", label: "Asset repair history" },
-      { key: "preventive", label: "Preventive maintenance" },
-      { key: "leaks", label: "Leaks and water lost" },
-      { key: "interruptions", label: "Water interruptions" },
-      { key: "repair-charges", label: "Charged to consumers" },
-      { key: "unapproved-emergencies", label: "Emergencies started without approval" },
+      { key: "job-register", heading: "Jobs and requests", label: "Job order register" },
+      { key: "open-jobs", heading: "Jobs and requests", label: "Open jobs" },
+      { key: "job-backlog", heading: "Jobs and requests", label: "Backlog by age" },
+      { key: "request-register", heading: "Jobs and requests", label: "Service request register" },
+      { key: "deadlines", heading: "On time", label: "Deadlines met" },
+      { key: "late-jobs", heading: "On time", label: "Late jobs" },
+      { key: "turnaround", heading: "On time", label: "Turnaround time" },
+      { key: "jobs-by-type", heading: "What goes wrong", label: "Jobs by problem" },
+      { key: "jobs-by-zone", heading: "What goes wrong", label: "Jobs by zone" },
+      { key: "causes", heading: "What goes wrong", label: "Causes found" },
+      { key: "job-costs", heading: "Costs and people", label: "Job costs" },
+      { key: "materials-used", heading: "Costs and people", label: "Materials used" },
+      { key: "crew-performance", heading: "Costs and people", label: "Crew and technician performance" },
+      { key: "repeat-repairs", heading: "What goes wrong", label: "Repeat repairs" },
+      { key: "rework", heading: "What goes wrong", label: "Work sent back" },
+      { key: "asset-history", heading: "Assets and water", label: "Asset repair history" },
+      { key: "preventive", heading: "Assets and water", label: "Preventive maintenance" },
+      { key: "leaks", heading: "Assets and water", label: "Leaks and water lost" },
+      { key: "interruptions", heading: "Assets and water", label: "Water interruptions" },
+      { key: "repair-charges", heading: "Costs and people", label: "Charged to consumers" },
+      { key: "unapproved-emergencies", heading: "Costs and people", label: "Emergencies started without approval" },
     ],
   },
 ];
@@ -97,10 +99,22 @@ export const REPORT_SECTIONS: ReportSection[] = [
 /** Reports about one consumer: nobody is there to choose the consumer when a scheduled report is sent. */
 export const NOT_SCHEDULED = ["consumer-ledger", "ledger"];
 
+/** The page that lists them all. */
+export const REPORTS_PATH = "/reports";
+
 /** The page of the reports that email themselves. */
 export const SCHEDULED_PATH = "/reports/scheduled";
 
 export const reportPath = (key: string) => `/reports/${key}`;
+
+/** The sections with the reports whose name, description or section has every word searched for. */
+export function searchReports(query: string, describe: (key: string) => string | undefined = () => undefined): ReportSection[] {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  return REPORT_SECTIONS.map((s) => ({
+    ...s,
+    reports: s.reports.filter((r) => { const text = [s.label, r.heading, r.label, describe(r.key)].join(" ").toLowerCase(); return words.every((w) => text.includes(w)); }),
+  })).filter((s) => s.reports.length > 0);
+}
 
 export const isMaintenanceReport = (key: string) => REPORT_SECTIONS.some((s) => s.label === "Maintenance" && s.reports.some((r) => r.key === key));
 

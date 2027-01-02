@@ -36,7 +36,7 @@ export function JobActions({ detail }: { detail: JobOrderDetail }) {
   const modal = (name: Mode) => ({ detail, open: mode === name, onClose: close });
 
   const more: MenuProps["items"] = [
-    ...(mayAssign && (isPlanning(s) && s !== "ForApproval" || isWorking(s)) ? [{ key: "assign", label: job.crewId || job.technicianUserId ? "Give to someone else" : "Assign" }] : []),
+    ...(mayAssign && (isPlanning(s) && s !== "ForApproval" || isWorking(s)) ? [{ key: "assign", label: job.crewId || job.technicianName ? "Give to someone else" : "Assign" }] : []),
     ...(mayPlan && isPlanning(s) ? [{ key: "edit", label: "Change the job" }] : []),
     ...(mayWork && s === "InProgress" ? [{ key: "hold", label: "Put on hold" }] : []),
     ...(mayPlan || mayAssign || mayWork || mayVerify ? [{ key: "note", label: "Add a note" }] : []),

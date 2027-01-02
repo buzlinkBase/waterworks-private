@@ -40,14 +40,50 @@ public class ProblemTypeTarget : BaseEntity
     public int RepairHours { get; set; }
 }
 
-/// <summary>A pipe, fitting or part with its usual cost. A price list only: how many are on hand is not kept.</summary>
+/// <summary>What materials are counted in: one of the company's shared units (Admin, Shared records).</summary>
 [Audited]
-public class Material : BaseEntity
+public class MaterialUnit : BaseEntity, ISharedRecord
 {
     public string Code { get; set; } = string.Empty;
     public string Name { get; set; } = string.Empty;
-    public string? Category { get; set; }
-    public string Unit { get; set; } = "pc";
+    public bool IsActive { get; set; } = true;
+
+    [AuditIgnore]
+    public DateTime? SharedChangedAt { get; set; }
+}
+
+/// <summary>A group of materials: one of the company's shared item categories.</summary>
+[Audited]
+public class MaterialCategory : BaseEntity, ISharedRecord
+{
+    public string Code { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+    public bool IsActive { get; set; } = true;
+
+    [AuditIgnore]
+    public DateTime? SharedChangedAt { get; set; }
+}
+
+/// <summary>
+/// A pipe, fitting or part: one of the company's shared items, with what it costs on a job here. A price list only: how many
+/// are on hand is not kept.
+/// </summary>
+[Audited]
+public class Material : BaseEntity, ISharedRecord
+{
+    [AuditIgnore]
+    public DateTime? SharedChangedAt { get; set; }
+
+    public string Code { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+    public Guid? CategoryId { get; set; }
+    public virtual MaterialCategory? Category { get; set; }
+
+    /// <summary>Chosen once, as for every shared item: stock kept in another app is counted in it.</summary>
+    public Guid UnitId { get; set; }
+    public virtual MaterialUnit Unit { get; set; } = null!;
+
+    /// <summary>Kept here only. 0 until someone sets it, as for an item that came from Admin.</summary>
     public decimal UnitCost { get; set; }
     public bool IsActive { get; set; } = true;
 }
@@ -61,13 +97,25 @@ public class Crew : BaseEntity
     public virtual ICollection<CrewMember> Members { get; set; } = [];
 }
 
-/// <summary>Someone in a crew. <see cref="UserId"/> is empty for a worker who doesn't sign in.</summary>
+/// <summary>Someone in a crew: an employee of the company, or someone who signs in without being one.</summary>
 public class CrewMember : BaseEntity
 {
     public Guid CrewId { get; set; }
     public virtual Crew Crew { get; set; } = null!;
+
+    /// <summary>The employee in Admin they are. Their name follows the one there.</summary>
+    public Guid? EmployeeId { get; set; }
+
+    /// <summary>Who they sign in as, so their crew's jobs show on My jobs. Empty for a worker who doesn't sign in.</summary>
     public Guid? UserId { get; set; }
     public string Name { get; set; } = string.Empty;
+
+    /// <summary>The employee left the company: still listed, no longer offered for work.</summary>
+    public bool HasLeft { get; set; }
+
+    /// <summary>When the employee last changed in Admin, so an older message is skipped.</summary>
+    [AuditIgnore]
+    public DateTime? EmployeeChangedAt { get; set; }
     public bool IsLeader { get; set; }
 
     /// <summary>What an hour of their work costs, suggested on a job's labor lines.</summary>
@@ -94,9 +142,12 @@ public enum AssetCondition
     OutOfService = 3,
 }
 
-/// <summary>A part of the network that is looked after: a pump, a valve, a stretch of main.</summary>
+/// <summary>
+/// A part of the network that is looked after: a pump, a valve, a stretch of main. Its basic details are shared with Admin, so
+/// Accounting can link a fixed asset to it.
+/// </summary>
 [Audited]
-public class Asset : BaseEntity
+public class Asset : BaseEntity, ISharedRecord
 {
     public string Code { get; set; } = string.Empty;
     public string Name { get; set; } = string.Empty;
@@ -117,4 +168,5 @@ public class Asset : BaseEntity
     public decimal? Cost { get; set; }
     public string? Notes { get; set; }
     public bool IsActive { get; set; } = true;
+    public DateTime? SharedChangedAt { get; set; }
 }

@@ -12,9 +12,10 @@ namespace WaterWorks.Api.Controllers;
 /// <summary>What repairs work with: the rules and lists, the assets, the schedules and the water interruptions.</summary>
 [Route("api/v1/maintenance")]
 [ApiController]
-public class MaintenanceController(IMaintenanceListService lists, IAssetService assets, IMaintenancePlanService plans, IInterruptionService interruptions, IBillSettingsService settings, TimeProvider clock) : ControllerBase
+public class MaintenanceController(IMaintenanceListService lists, IAssetService assets, IMaintenancePlanService plans, IInterruptionService interruptions, IInterruptionEmailService interruptionEmails, IBillSettingsService settings, TimeProvider clock) : ControllerBase
 {
-    private const string View = "waterworks:Maintenance:View", Manage = "waterworks:Maintenance:Manage", Requests = "waterworks:Service Request:View", Jobs = "waterworks:Job Order:View";
+    private const string View = "waterworks:Maintenance:View", Manage = "waterworks:Maintenance:Manage", Requests = "waterworks:Service Request:View", Jobs = "waterworks:Job Order:View", Assign = "waterworks:Job Order:Assign";
+    private string? LocationName => User.FindFirst("tenantName")?.Value;
 
     // Whoever reports or repairs something has to choose from these.
     [HttpGet("rules"), RequirePermission(View, Requests, Jobs, "waterworks:Location Settings:View")]
@@ -41,6 +42,18 @@ public class MaintenanceController(IMaintenanceListService lists, IAssetService 
     [HttpPut("materials/{id:guid}"), RequirePermission(Manage)]
     public async Task<ActionResult<MaterialDto>> SaveMaterial(Guid id, MaterialRequest request, CancellationToken token) => Ok(await lists.SaveMaterialAsync(id, request, token));
 
+    [HttpGet("units"), RequirePermission(View, Jobs)]
+    public async Task<ActionResult<IReadOnlyList<MaterialGroupDto>>> Units(CancellationToken token) => Ok(await lists.GetUnitsAsync(token));
+
+    [HttpPost("units"), RequirePermission(Manage)]
+    public async Task<ActionResult<MaterialGroupDto>> AddUnit(MaterialGroupRequest request, CancellationToken token) => Ok(await lists.AddUnitAsync(request, token));
+
+    [HttpGet("material-categories"), RequirePermission(View, Jobs)]
+    public async Task<ActionResult<IReadOnlyList<MaterialGroupDto>>> Categories(CancellationToken token) => Ok(await lists.GetCategoriesAsync(token));
+
+    [HttpPost("material-categories"), RequirePermission(Manage)]
+    public async Task<ActionResult<MaterialGroupDto>> AddCategory(MaterialGroupRequest request, CancellationToken token) => Ok(await lists.AddCategoryAsync(request, token));
+
     [HttpGet("crews"), RequirePermission(View, Jobs)]
     public async Task<ActionResult<IReadOnlyList<CrewDto>>> Crews(CancellationToken token) => Ok(await lists.GetCrewsAsync(token));
 
@@ -50,8 +63,9 @@ public class MaintenanceController(IMaintenanceListService lists, IAssetService 
     [HttpPut("crews/{id:guid}"), RequirePermission(Manage)]
     public async Task<ActionResult<CrewDto>> SaveCrew(Guid id, CrewRequest request, CancellationToken token) => Ok(await lists.SaveCrewAsync(id, request, token));
 
-    [HttpGet("people"), RequirePermission(View, Jobs)]
-    public async Task<ActionResult<IReadOnlyList<FieldPerson>>> People(CancellationToken token) => Ok(await lists.GetPeopleAsync(token));
+    /// <summary>The company's employees in Admin, and the members who do field work, to put in a crew or give a job to.</summary>
+    [HttpGet("crew-candidates"), RequirePermission(Manage, Assign)]
+    public async Task<ActionResult<CrewCandidates>> Candidates([FromQuery] string? search, CancellationToken token) => Ok(await lists.SearchCandidatesAsync(search, token));
 
     // ── Assets ─────────────────────────────────────────────────────────────────────────────────────
 
@@ -87,11 +101,15 @@ public class MaintenanceController(IMaintenanceListService lists, IAssetService 
     [HttpGet("interruptions"), RequirePermission(View, Requests)]
     public async Task<ActionResult<PagedResult<InterruptionDto>>> Interruptions([FromQuery] InterruptionQuery query, CancellationToken token) => Ok(await interruptions.SearchAsync(query, token));
 
+    /// <summary>How many consumers of the zones an email would reach.</summary>
+    [HttpGet("interruptions/email-reach"), RequirePermission(Manage)]
+    public async Task<ActionResult<InterruptionReach>> Reach([FromQuery] Guid[] zoneIds, CancellationToken token) => Ok(await interruptionEmails.ReachAsync(zoneIds, token));
+
     [HttpPost("interruptions"), RequirePermission(Manage)]
-    public async Task<ActionResult<InterruptionDto>> AddInterruption(InterruptionRequest request, CancellationToken token) => Ok(await interruptions.SaveAsync(null, request, token));
+    public async Task<ActionResult<InterruptionDto>> AddInterruption(InterruptionRequest request, CancellationToken token) => Ok(await interruptions.SaveAsync(null, request, token, LocationName));
 
     [HttpPut("interruptions/{id:guid}"), RequirePermission(Manage)]
-    public async Task<ActionResult<InterruptionDto>> SaveInterruption(Guid id, InterruptionRequest request, CancellationToken token) => Ok(await interruptions.SaveAsync(id, request, token));
+    public async Task<ActionResult<InterruptionDto>> SaveInterruption(Guid id, InterruptionRequest request, CancellationToken token) => Ok(await interruptions.SaveAsync(id, request, token, LocationName));
 
     [HttpPost("interruptions/{id:guid}/restore"), RequirePermission(Manage)]
     public async Task<ActionResult<InterruptionDto>> Restore(Guid id, StepRequest request, CancellationToken token) => Ok(await interruptions.RestoreAsync(id, request, token));
@@ -104,7 +122,7 @@ public class MaintenanceController(IMaintenanceListService lists, IAssetService 
     public async Task<IActionResult> PrintInterruption(Guid id, CancellationToken token)
     {
         var row = await interruptions.GetAsync(id, token);
-        var name = User.FindFirst("tenantName")?.Value;
+        var name = LocationName;
         var text = await settings.GetAsync(token);
         return File(InterruptionPdf.Render(row, LocalClock.Today(clock), new BillDocumentOptions(string.IsNullOrWhiteSpace(name) ? "Water Works" : name, text.Header, text.Footer)), "application/pdf", $"{row.InterruptionNumber}.pdf");
     }

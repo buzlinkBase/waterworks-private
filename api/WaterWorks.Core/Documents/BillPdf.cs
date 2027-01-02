@@ -8,7 +8,11 @@ using WaterWorks.Domain.Entities;
 namespace WaterWorks.Core.Documents;
 
 /// <summary>What a statement needs from the location that is not on the bill itself.</summary>
-public sealed record BillDocumentOptions(string LocationName, string? Header, string? Footer, string Currency = "PHP", string? Notice = null);
+public sealed record BillDocumentOptions(string LocationName, string? Header, string? Footer, string Currency = "PHP", string? Notice = null)
+{
+    /// <summary>For the settings preview: the location's own lines are marked, and a line left empty shows where it would print.</summary>
+    public bool Guide { get; init; }
+}
 
 /// <summary>
 /// The printable Statement of Account, one A4 page each, in the order given (a run prints in route order, so the pile is
@@ -28,6 +32,33 @@ public static class BillPdf
             foreach (var bill in bills) document.Page(page => Compose(page, bill, options));
         }).GeneratePdf();
 
+    /// <summary>A sample statement as a picture, drawn by the same code as the printed one, with the location's own lines marked.</summary>
+    public static byte[] RenderPreview(BillDocumentOptions options, DateOnly today) =>
+        Document.Create(document => document.Page(page => Compose(page, Sample(today), options with { Guide = true })))
+            .GenerateImages(new ImageGenerationSettings { ImageFormat = ImageFormat.Png, RasterDpi = 144 }).First();
+
+    /// <summary>A made-up consumer billed this month, still owing last month's bill.</summary>
+    private static BillDetail Sample(DateOnly today)
+    {
+        var month = new DateOnly(today.Year, today.Month, 1);
+        var before = month.AddMonths(-1);
+        return new BillDetail(Guid.Empty, "SAMPLE", nameof(BillStatus.Posted), month.ToString("MMMM yyyy", Invariant), Guid.Empty, "000123", "Juan Dela Cruz", "Purok 1, Poblacion",
+            "Residential", "Poblacion", "Zone 1", "Route A", "M-0001", 110m, 131m, 21m, month.AddDays(4), "Sample", month.AddDays(7), month.AddDays(19), month.AddDays(24), month.AddDays(27),
+            378m, 180m, 558m, [], [new BillLineDto(BillLineKind.Water, "Water", 21m, 18m, 378m)], month, month.AddMonths(1).AddDays(-1),
+            new PreviousBillInfo(before.AddDays(7), before.AddDays(19), before, month.AddDays(-1), 100m, 110m, 10m),
+            Remarks: new BillRemarks(18.90m, month.AddDays(24), 0m, null));
+    }
+
+    /// <summary>Where the location's own lines print. Nothing when they are empty, except on the preview, which names the place.</summary>
+    private static void OwnLines(ColumnDescriptor column, string? text, string place, BillDocumentOptions options, Action<IContainer, string> print)
+    {
+        var empty = string.IsNullOrWhiteSpace(text);
+        if (!options.Guide) { if (!empty) print(column.Item(), text!); return; }
+        var marked = column.Item().Background(Colors.Yellow.Lighten3).Padding(2);
+        if (empty) marked.Text($"{place}: nothing yet. What you type prints here.").FontSize(8).Italic().FontColor(Colors.Grey.Darken2);
+        else print(marked, text!);
+    }
+
     private static string Day(DateOnly? value) => value?.ToString("dd-MMM-yy", Invariant) ?? string.Empty;
     private static string Amount(decimal value) => value.ToString("N2", Invariant);
     private static string Reading(decimal value) => value.ToString("0.###", Invariant);
@@ -42,6 +73,9 @@ public static class BillPdf
 
         if (bill.State == nameof(BillStatus.Draft))
             page.Background().AlignMiddle().AlignCenter().Rotate(-35).Text("DRAFT").FontSize(110).Bold().FontColor(Colors.Grey.Lighten3);
+
+        if (options.Guide)
+            page.Background().AlignMiddle().AlignCenter().Rotate(-35).Text("SAMPLE").FontSize(100).Bold().FontColor(Colors.Grey.Lighten3);
 
         var water = bill.Lines.Where(l => l.Kind == BillLineKind.Water).Sum(l => l.Amount);
         var surcharges = bill.Lines.Where(l => l.Kind == BillLineKind.Surcharge).ToList();
@@ -59,7 +93,7 @@ public static class BillPdf
                 row.RelativeItem().Column(c =>
                 {
                     c.Item().Text(options.LocationName).FontSize(15).Bold();
-                    if (!string.IsNullOrWhiteSpace(options.Header)) c.Item().Text(options.Header).FontSize(8);
+                    OwnLines(c, options.Header, "Under the name", options, (at, text) => at.Text(text).FontSize(8));
                 });
                 row.ConstantItem(150).AlignRight().Column(c =>
                 {
@@ -92,8 +126,7 @@ public static class BillPdf
                     c.Item().Text(text => { text.Span("CLASS:  ").FontSize(8); text.Span($"{bill.Classification} · {bill.RouteName}"); });
                 });
             });
-            if (!string.IsNullOrWhiteSpace(options.Notice))
-                column.Item().Text(options.Notice).FontSize(8);
+            OwnLines(column, options.Notice, "Under the customer's details", options, (at, text) => at.Text(text).FontSize(8));
 
             // The bill of this period.
             column.Item().Element(e => Band(e, $"CURRENT BILL DETAILS: {bill.PeriodName.ToUpperInvariant()}"));
@@ -188,7 +221,7 @@ public static class BillPdf
                     Remark("Early Payment Discount", remarks.EarlyDiscount);
                     Remark("Senior Citizen Discount", -bill.Lines.Where(l => l.Kind == BillLineKind.Discount && l.Description.Contains("senior", StringComparison.OrdinalIgnoreCase)).Sum(l => l.Amount));
                 });
-                if (!string.IsNullOrWhiteSpace(options.Footer)) c.Item().Border(0.5f).Padding(3).AlignCenter().Text(text => { text.AlignCenter(); text.Span(options.Footer).Bold(); });
+                OwnLines(c, options.Footer, "At the foot of the statement", options, (at, footer) => at.Border(0.5f).Padding(3).AlignCenter().Text(text => { text.AlignCenter(); text.Span(footer).Bold(); }));
             });
         });
     }

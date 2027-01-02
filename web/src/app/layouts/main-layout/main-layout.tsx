@@ -33,6 +33,7 @@ import { TENANT_HUB_OPTIONS } from "./tenant-hub-options";
 import { ProductGate } from "@onepunch/ui/components/product-gate/product-gate";
 import { NextStep } from "./next-step";
 import { AfterPageName } from "./header-slot";
+import { NotificationBell } from "@/app/modules/notifications/components/notification-bell";
 import { ContextHelpDrawer } from "@/app/modules/help/components/context-help-drawer";
 import { CommandPalette } from "./command-palette/command-palette";
 import { collectPalettePages } from "./command-palette/palette-search";
@@ -44,15 +45,8 @@ const LOGOUT_REVOKE_WAIT_MS = 1500;
 
 type MenuItem = Required<MenuProps>["items"][number];
 
-/** A group's pages as menu entries, under their section headings when they have them. */
-function toMenuItems(items: NavItem[]): MenuItem[] {
-  const entry = (item: NavItem) => ({ key: item.path, icon: item.icon, label: item.label });
-  const sections = [...new Set(items.map((i) => i.section))];
-  return sections.flatMap((section): MenuItem[] => {
-    const pages = items.filter((i) => i.section === section).map(entry);
-    return section ? [{ key: `section:${section}`, type: "group", label: section, children: pages }] : pages;
-  });
-}
+/** A group's pages as menu entries. Those opened from another page are left to it. */
+const toMenuItems = (items: NavItem[]): MenuItem[] => items.filter((i) => !i.under).map((i) => ({ key: i.path, icon: i.icon, label: i.label }));
 
 /** Water Works' frame: the same side menu and header as every One Punch app. */
 export function MainLayout() {
@@ -142,8 +136,10 @@ export function MainLayout() {
     if (group && !group.flat) setOpenKeys([group.label]);
   }, [group]);
 
+  const parent = current?.under ? findNavItem(current.under) : undefined;
   const crumbs = [
     ...(group && !group.flat ? [{ label: group.label }] : []),
+    ...(parent ? [{ label: parent.label, path: parent.path }] : []),
     ...(current
       ? [{ label: current.label, path: pathname === current.path ? undefined : current.path }]
       : []),
@@ -175,7 +171,7 @@ export function MainLayout() {
           mode="inline"
           inlineIndent={16}
           className="app-menu"
-          selectedKeys={[current?.path ?? pathname, `pinned:${current?.path ?? pathname}`]}
+          selectedKeys={[current?.under ?? current?.path ?? pathname, `pinned:${current?.path ?? pathname}`]}
           openKeys={openKeys}
           onOpenChange={setOpenKeys}
           items={menuItems}
@@ -198,6 +194,7 @@ export function MainLayout() {
               <QuestionCircleOutlined />
             </button>
           </Tooltip>
+          <NotificationBell />
           <AppSwitcher current="waterworks" />
           <CompanySwitcher />
           <ThemeToggle />

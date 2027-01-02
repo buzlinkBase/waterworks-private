@@ -1,11 +1,13 @@
 using System.Net;
 using System.Net.Http.Json;
 using WaterWorks.Core.Common;
+using WaterWorks.Core.Maintenance;
 using WaterWorks.Core.Production;
 using WaterWorks.Core.Reports;
 using WaterWorks.Domain.Entities;
 using WaterWorks.Tests.Api;
 using WaterWorks.Tests.Cashiering;
+using WaterWorks.Tests.Maintenance;
 using WaterWorks.Tests.TestSupport;
 
 namespace WaterWorks.Tests.Production;
@@ -119,14 +121,48 @@ public class ProductionTests
         await Service(l).RecordAsync(period, well.Id, Volume(50m), default);
         var whole = await RunAsync(l, "water-balance", period);
         whole.Subtitle.Should().EndWith("not recorded yet: Well 2, Zone 1 meter");
-        whole.Rows.Single().Should().Equal("", "All zones", 50m, 21m, 29m, 58.0m, 1, 0);
+        whole.Rows.Single().Should().Equal("", "All zones", 50m, 21m, 29m, 58.0m, 0m, 29m, 1, 0);
 
         // The zone meter measures water the well already gave: it splits the balance and adds nothing to it.
         await Service(l).RecordAsync(period, meter.Id, Volume(30m), default);
         var split = await RunAsync(l, "water-balance", period);
-        split.Rows[0].Should().Equal("Poblacion", "Zone 1", 30m, 21m, 9m, 30.0m, 1, 0);
-        split.Rows[1].Skip(2).Should().Equal(20m, 0m, 20m, 100.0m, 0, 0);
-        split.Totals!.Skip(2).Should().Equal(50m, 21m, 29m, 58.0m, 1, 0);
+        split.Rows[0].Should().Equal("Poblacion", "Zone 1", 30m, 21m, 9m, 30.0m, 0m, 9m, 1, 0);
+        split.Rows[1].Skip(2).Should().Equal(20m, 0m, 20m, 100.0m, 0m, 20m, 0, 0);
+        split.Totals!.Skip(2).Should().Equal(50m, 21m, 29m, 58.0m, 0m, 29m, 1, 0);
+    }
+
+    [Fact]
+    public async Task TheWaterBalance_ShowsWhatTheRepairedLeaksLost_AsPartOfTheLoss()
+    {
+        var c = await CashieringTests.SetUpAsync();
+        await using var l = c.L;
+        var period = l.Db.BillingPeriods.Single().Id;
+        var zone = (await l.AddRouteAsync()).ZoneId;
+        var well = await AddAsync(l, "Well 1");
+        await Service(l).RecordAsync(period, well.Id, Volume(50m), default);
+
+        await JobOrderTests.CloseAsync(l, await JobOrderTests.AskAsync(l, consumerId: c.Ana.Id), new FinishRequest("Worn part", "Fixed", WaterLost: 4m));
+        await JobOrderTests.CloseAsync(l, await JobOrderTests.AskAsync(l), new FinishRequest("Worn part", "Fixed", WaterLost: 5m)); // no zone: on the mains
+        await JobOrderTests.CloseAsync(l, await JobOrderTests.AskAsync(l), new FinishRequest("Worn part", "Fixed"));
+        await l.Jobs.CreateAsync(await JobOrderTests.AskAsync(l), default); // still leaking: nothing is known yet
+        var whole = await RunAsync(l, "water-balance", period);
+        whole.Rows.Single().Should().Equal("", "All zones", 50m, 21m, 29m, 58.0m, 9m, 20m, 1, 0);
+        whole.Subtitle.Should().Contain("1 leak repaired without an estimate");
+        var opens = whole.Links!.Single()[6];
+        (opens.Report, opens.Query!.Status).Should().Be(("job-register", "Finished"));
+        (await new ReportService(l.Uow, l.Time).RunAsync("job-register", opens.Query, default)).Rows.Should().HaveCount(3);
+
+        var meter = await AddAsync(l, "Zone 1 meter", WaterSourceKind.ZoneMeter, zone);
+        await Service(l).RecordAsync(period, meter.Id, Volume(30m), default);
+        var split = await RunAsync(l, "water-balance", period);
+        split.Rows[0].Should().Equal("Poblacion", "Zone 1", 30m, 21m, 9m, 30.0m, 4m, 5m, 1, 0);
+        split.Rows[1].Skip(2).Should().Equal(20m, 0m, 20m, 100.0m, 5m, 15m, 0, 0);
+        split.Totals!.Skip(2).Should().Equal(50m, 21m, 29m, 58.0m, 9m, 20m, 1, 0);
+
+        // Finished in December, so another month has none of it.
+        var january = (await l.Periods.CreateAsync(2027, 1, default)).Id;
+        var next = await RunAsync(l, "water-balance", january);
+        At(next, next.Totals!, "Lost in repaired leaks (m³)").Should().Be(0m);
     }
 
     [Fact]

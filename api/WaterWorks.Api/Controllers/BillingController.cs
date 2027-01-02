@@ -14,7 +14,7 @@ namespace WaterWorks.Api.Controllers;
 /// </summary>
 [Route("api/v1/billing")]
 [ApiController]
-public class BillingController(IBillRunService runs, IBillSettingsService settings) : ControllerBase
+public class BillingController(IBillRunService runs, IBillSettingsService settings, TimeProvider clock) : ControllerBase
 {
     private const string PdfType = "application/pdf";
     private const string ExcelType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
@@ -100,6 +100,10 @@ public class BillingController(IBillRunService runs, IBillSettingsService settin
     [HttpPut("bill-settings"), RequirePermission("waterworks:Location Settings:Edit")]
     public async Task<ActionResult<BillSettings>> SaveBillSettings(BillSettings request, CancellationToken token) => Ok(await settings.SaveAsync(request, token));
 
+    /// <summary>A sample statement (a picture) with these lines on it, before they are saved.</summary>
+    [HttpPost("bill-settings/preview"), RequirePermission("waterworks:Location Settings:View")]
+    public IActionResult PreviewBillSettings(BillSettings request) => File(BillPdf.RenderPreview(Options(BillSettingsService.Clean(request)), LocalClock.Today(clock)), "image/png");
+
     [HttpGet("catch-up-rules"), RequirePermission("waterworks:Location Settings:View")]
     public async Task<ActionResult<CatchUpRulesDto>> GetCatchUpRules(CancellationToken token) => Ok(await settings.GetCatchUpAsync(token));
 
@@ -107,10 +111,11 @@ public class BillingController(IBillRunService runs, IBillSettingsService settin
     public async Task<ActionResult<CatchUpRulesDto>> SaveCatchUpRules(CatchUpRulesDto request, CancellationToken token) => Ok(await settings.SaveCatchUpAsync(request, token));
 
     // The location's name is the company's, carried in the token; its header and footer lines are Water Works settings.
-    private async Task<BillDocumentOptions> OptionsAsync(CancellationToken token)
+    private async Task<BillDocumentOptions> OptionsAsync(CancellationToken token) => Options(await settings.GetAsync(token));
+
+    private BillDocumentOptions Options(BillSettings text)
     {
         var name = User.FindFirst("tenantName")?.Value;
-        var text = await settings.GetAsync(token);
         return new BillDocumentOptions(string.IsNullOrWhiteSpace(name) ? "Water Works" : name, text.Header, text.Footer, Notice: text.Notice);
     }
 }

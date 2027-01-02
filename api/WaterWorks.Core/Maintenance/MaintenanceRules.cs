@@ -17,8 +17,9 @@ namespace WaterWorks.Core.Maintenance;
 /// <param name="NearbyMeters">How close another report must be to be shown as maybe the same problem.</param>
 /// <param name="RepeatDays">A repair of the same kind at the same place within this many days counts as a repeat.</param>
 /// <param name="Causes">What the crew chooses from when it says why it happened.</param>
+/// <param name="WaterCost">What it costs to produce 1 m³, to value the water a leak lost. Null: lost water is shown in m³ only.</param>
 public sealed record MaintenanceRulesDto(
-    decimal? ApprovalFrom, bool EmergencyFirst, bool SeparateVerifier, bool ChecklistRequired, bool HoldPauses, int SoonHours, int NearbyMeters, int RepeatDays, IReadOnlyList<string> Causes);
+    decimal? ApprovalFrom, bool EmergencyFirst, bool SeparateVerifier, bool ChecklistRequired, bool HoldPauses, int SoonHours, int NearbyMeters, int RepeatDays, IReadOnlyList<string> Causes, decimal? WaterCost = null);
 
 public static class MaintenanceRules
 {
@@ -40,7 +41,8 @@ public static class MaintenanceRules
         return new MaintenanceRulesDto(from, Yes(SettingKeys.MaintenanceEmergencyFirst, Default.EmergencyFirst), Yes(SettingKeys.MaintenanceSeparateVerifier, Default.SeparateVerifier),
             Yes(SettingKeys.MaintenanceChecklistRequired, Default.ChecklistRequired), Yes(SettingKeys.MaintenanceHoldPauses, Default.HoldPauses),
             Whole(SettingKeys.MaintenanceSoonHours, Default.SoonHours), Whole(SettingKeys.MaintenanceNearbyMeters, Default.NearbyMeters), Whole(SettingKeys.MaintenanceRepeatDays, Default.RepeatDays),
-            v.TryGetValue(SettingKeys.MaintenanceCauses, out var causes) ? Lines(causes) : Default.Causes);
+            v.TryGetValue(SettingKeys.MaintenanceCauses, out var causes) ? Lines(causes) : Default.Causes,
+            decimal.TryParse(v.GetValueOrDefault(SettingKeys.MaintenanceWaterCost), NumberStyles.Number, CultureInfo.InvariantCulture, out var water) ? water : null);
     }
 
     /// <summary>Checks the rules and writes them. The caller saves.</summary>
@@ -50,6 +52,7 @@ public static class MaintenanceRules
         if (r.SoonHours is < 0 or > 720) throw new RuleException("The hours before a target must be from 0 to 720.");
         if (r.NearbyMeters is < 0 or > 5000) throw new RuleException("The distance must be from 0 to 5,000 meters.");
         if (r.RepeatDays is < 1 or > 730) throw new RuleException("The days for a repeat repair must be from 1 to 730.");
+        if (r.WaterCost is { } water && (water < 0 || water > 1_000_000m || decimal.Round(water, 2) != water)) throw new RuleException("The cost of 1 m³ must be 0 or more, with at most two decimals.");
         var causes = Lines(string.Join('\n', r.Causes ?? []));
         if (causes.Count == 0) throw new RuleException("List at least one cause.");
         if (causes.Any(c => c.Length > CauseLength)) throw new RuleException($"A cause can be at most {CauseLength} characters.");
@@ -69,6 +72,7 @@ public static class MaintenanceRules
             (SettingKeys.MaintenanceNearbyMeters, Number(r.NearbyMeters), "How close another report must be, in meters, to be shown as maybe the same problem."),
             (SettingKeys.MaintenanceRepeatDays, Number(r.RepeatDays), "A repair of the same kind at the same place within this many days is a repeat."),
             (SettingKeys.MaintenanceCauses, joined, "The causes a crew chooses from, one a line."),
+            (SettingKeys.MaintenanceWaterCost, r.WaterCost?.ToString(CultureInfo.InvariantCulture) ?? "", "What it costs to produce 1 m³, to value the water a leak lost. Empty = not valued."),
         ];
         var have = await db.LocationSettings.Where(s => s.Key.StartsWith(Prefix)).ToDictionaryAsync(s => s.Key, token);
         foreach (var (key, value, description) in rows)
@@ -123,6 +127,9 @@ public static class JobTargets
 
     /// <summary>Hours actually spent on it from start to finish, holds left out.</summary>
     public static decimal? WorkHours(JobOrder j) => j is { StartedAt: { } s, DoneAt: { } d } ? Math.Round(Math.Max(0m, (decimal)(d - s).TotalHours - j.HoldMinutes / 60m), 2) : null;
+
+    /// <summary>What the water it lost cost to produce, at the cost of its day. Null without an estimate, or while no cost is set.</summary>
+    public static decimal? WaterCost(JobOrder j, decimal? today) => j.WaterLost is { } lost && (j.WaterUnitCost ?? today) is { } each ? JobOrderService.LineCost(each, lost) : null;
 
     /// <summary>Hours from the report to the finished work, holds included: how long the consumer waited.</summary>
     public static decimal? RepairHours(JobOrder j) => j.DoneAt is { } d ? Math.Round((decimal)(d - j.ReportedAt).TotalHours, 2) : null;

@@ -25,14 +25,34 @@ public class ProblemTypeTargetConfig : IEntityTypeConfiguration<ProblemTypeTarge
     }
 }
 
+public class MaterialUnitConfig : IEntityTypeConfiguration<MaterialUnit>
+{
+    public void Configure(EntityTypeBuilder<MaterialUnit> b)
+    {
+        b.Property(x => x.Code).HasMaxLength(16);
+        b.Property(x => x.Name).HasMaxLength(100);
+        b.HasIndex(x => new { x.TenantId, x.Code }).IsUnique();
+    }
+}
+
+public class MaterialCategoryConfig : IEntityTypeConfiguration<MaterialCategory>
+{
+    public void Configure(EntityTypeBuilder<MaterialCategory> b)
+    {
+        b.Property(x => x.Code).HasMaxLength(16);
+        b.Property(x => x.Name).HasMaxLength(100);
+        b.HasIndex(x => new { x.TenantId, x.Code }).IsUnique();
+    }
+}
+
 public class MaterialConfig : IEntityTypeConfiguration<Material>
 {
     public void Configure(EntityTypeBuilder<Material> b)
     {
-        b.Property(x => x.Code).HasMaxLength(30);
+        b.Property(x => x.Code).HasMaxLength(32);
         b.Property(x => x.Name).HasMaxLength(200);
-        b.Property(x => x.Category).HasMaxLength(100);
-        b.Property(x => x.Unit).HasMaxLength(20);
+        b.HasOne(x => x.Category).WithMany().HasForeignKey(x => x.CategoryId).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne(x => x.Unit).WithMany().HasForeignKey(x => x.UnitId).OnDelete(DeleteBehavior.Restrict);
         b.Property(x => x.UnitCost).HasPrecision(18, 2);
         b.HasIndex(x => new { x.TenantId, x.Code }).IsUnique();
     }
@@ -55,6 +75,7 @@ public class CrewMemberConfig : IEntityTypeConfiguration<CrewMember>
         b.Property(x => x.HourlyRate).HasPrecision(18, 2);
         b.HasOne(x => x.Crew).WithMany(c => c.Members).HasForeignKey(x => x.CrewId).OnDelete(DeleteBehavior.Cascade);
         b.HasIndex(x => new { x.TenantId, x.UserId });
+        b.HasIndex(x => new { x.TenantId, x.EmployeeId });
     }
 }
 
@@ -108,6 +129,7 @@ public class JobOrderConfig : IEntityTypeConfiguration<JobOrder>
         b.Property(x => x.Cause).HasMaxLength(100);
         b.Property(x => x.ActionTaken).HasMaxLength(1000);
         b.Property(x => x.WaterLost).HasPrecision(12, 3);
+        b.Property(x => x.WaterUnitCost).HasPrecision(18, 2);
         b.Property(x => x.OldMeterNo).HasMaxLength(64);
         b.Property(x => x.OldMeterReading).HasPrecision(12, 3);
         b.Property(x => x.NewMeterNo).HasMaxLength(64);
@@ -239,6 +261,7 @@ public class WaterInterruptionConfig : IEntityTypeConfiguration<WaterInterruptio
         b.Property(x => x.RecordedBy).HasMaxLength(200);
         b.Property(x => x.Notes).HasMaxLength(500);
         b.HasOne(x => x.JobOrder).WithMany().HasForeignKey(x => x.JobOrderId).OnDelete(DeleteBehavior.Restrict);
+        b.Property(x => x.LocationName).HasMaxLength(200);
         b.HasIndex(x => new { x.TenantId, x.InterruptionNumber }).IsUnique();
     }
 }

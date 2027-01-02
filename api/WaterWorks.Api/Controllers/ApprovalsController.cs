@@ -14,15 +14,16 @@ public class ApprovalsController(IApprovalService approvals, IApprovalWorkflowSe
     private const string Discount = "waterworks:Discount:Approve";
     private const string Connection = "waterworks:Service Application:Approve";
     private const string Disconnection = "waterworks:Disconnection:Approve";
+    private const string JobOrder = "waterworks:Job Order:Approve";
     private const string SettingsView = "waterworks:Location Settings:View";
     private const string SettingsEdit = "waterworks:Location Settings:Edit";
 
     private bool ManagesAll => User.HasAnyPermission(SettingsEdit);
 
-    [HttpGet("inbox"), RequirePermission(Adjustment, Discount, Connection, Disconnection)]
+    [HttpGet("inbox"), RequirePermission(Adjustment, Discount, Connection, Disconnection, JobOrder)]
     public async Task<ActionResult<ApprovalInbox>> Inbox([FromQuery] bool all, CancellationToken token) => Ok(await approvals.GetInboxAsync(all, token));
 
-    [HttpPost("{type}/{requestId:guid}/reassign"), RequirePermission(Adjustment, Discount, Connection, Disconnection)]
+    [HttpPost("{type}/{requestId:guid}/reassign"), RequirePermission(Adjustment, Discount, Connection, Disconnection, JobOrder)]
     public async Task<IActionResult> Reassign(string type, Guid requestId, ReassignRequest request, CancellationToken token)
     {
         await approvals.ReassignAsync(type, requestId, request, token);
@@ -36,7 +37,7 @@ public class ApprovalsController(IApprovalService approvals, IApprovalWorkflowSe
     public async Task<ActionResult<ApprovalRulesDto>> SaveRules(ApprovalRulesDto request, CancellationToken token) => Ok(await approvals.SaveRulesAsync(request, token));
 
     /// <summary>Members and roles a workflow or a delegation can name.</summary>
-    [HttpGet("options"), RequirePermission(SettingsView, Adjustment, Discount, Connection, Disconnection)]
+    [HttpGet("options"), RequirePermission(SettingsView, Adjustment, Discount, Connection, Disconnection, JobOrder)]
     public async Task<ActionResult<ApprovalOptions>> Options(CancellationToken token) => Ok(await workflows.GetOptionsAsync(token));
 
     [HttpGet("workflows"), RequirePermission(SettingsView)]

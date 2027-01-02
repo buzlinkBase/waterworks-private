@@ -47,8 +47,8 @@ public class SharedConsumerTests
         l.Db.SharedChanges.RemoveRange(await l.Db.SharedChanges.ToListAsync());
         await l.Db.SaveChangesAsync();
         var link = new SharedRecordLink(l.Uow, l.Time);
-        await link.LinkAsync(default);
-        await link.LinkAsync(default);
+        await link.LinkAsync(_ => Task.CompletedTask, default);
+        await link.LinkAsync(_ => Task.CompletedTask, default);
         (await NotedAsync(l)).Should().ContainSingle().Which.Replay.Should().BeTrue();
     }
 }

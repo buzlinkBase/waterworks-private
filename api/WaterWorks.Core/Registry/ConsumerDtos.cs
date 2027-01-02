@@ -39,7 +39,7 @@ public sealed record ConsumerDetail(
     Guid BarangayId, string BarangayName, Guid ZoneId, string ZoneName, Guid RouteId, string RouteName,
     int Sequence, string State, decimal? Latitude, decimal? Longitude, string? Notes,
     IReadOnlyList<MeterHistoryItem> Meters, decimal? Balance, IReadOnlyList<LedgerLine>? Ledger, bool PenaltyExempt = false, decimal? FlatRateAmount = null, bool VatExempt = false,
-    IReadOnlyList<ConnectionItem>? Connections = null);
+    IReadOnlyList<ConnectionItem>? Connections = null, bool NoInterruptionEmails = false);
 
 public sealed record ConsumerRequest(
     string? AccountNo, string? Name, string? Address, string? ContactNo, string? Email, string? CareOf,
@@ -49,7 +49,9 @@ public sealed record ConsumerRequest(
     /// <summary>Only read when creating: an account of the same owner, to link the new one to.</summary>
     Guid? ConnectionOfId = null,
     /// <summary>Puts the consumer right after this one of the same route, in place of a <see cref="Sequence"/>.</summary>
-    Guid? AfterConsumerId = null);
+    Guid? AfterConsumerId = null,
+    /// <summary>No emails about water interruptions. Null: as it is.</summary>
+    bool? NoInterruptionEmails = null);
 
 public sealed record OpeningEntryRequest(
     string? MeterNo, Guid? BrandId, string? MeterSize, decimal? LastReading, DateOnly? LastReadingDate, decimal? Balance, DateOnly? BalanceDate);

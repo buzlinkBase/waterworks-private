@@ -75,9 +75,10 @@ describe("the menu's step-by-step order", () => {
     expect(nextGuidedStep("/home", () => true)).toBeUndefined();
   });
 
-  it("lists every report as a page of its own, under a heading", () => {
+  it("keeps the reports out of the side menu, but finds each as a page of its own", () => {
     const reports = WATERWORKS_NAV.find((g) => g.label === "Reports")!.items;
-    expect(reports.every((r) => r.path.startsWith("/reports/") && !!r.section)).toBe(true);
+    expect(reports.filter((r) => !r.under).map((r) => r.label)).toEqual(["All reports", "Scheduled reports"]);
+    expect(WATERWORKS_NAV.flatMap((g) => g.items).filter((i) => i.under).every((i) => findNavItem(i.under!)?.path === i.under)).toBe(true);
     expect(findNavItem("/reports/consumer-ledger")?.label).toBe("Consumer ledger");
     expect(findNavItem("/reports/ledger")?.label).toBe("Ledger");
   });

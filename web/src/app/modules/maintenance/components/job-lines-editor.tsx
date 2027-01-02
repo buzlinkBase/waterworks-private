@@ -2,11 +2,13 @@ import { AutoComplete, Input, InputNumber, Select } from "antd";
 import { DeleteOutlined, PlusOutlined } from "@ant-design/icons";
 import { Button } from "@onepunch/ui/components/button/button";
 import { IconAction } from "@onepunch/ui/components/icon-action/icon-action";
+import { WithAdd } from "@/shared/components/with-add";
 import { useCurrency } from "@/shared/hooks/use-currency";
 import { formatMoney, formatReading } from "@/shared/utils/format";
 import { LINE_LABEL } from "../constants/label.const";
 import { useCrews, useMaterials } from "../hooks/use-maintenance-queries";
-import type { LineKind } from "../models/maintenance.model";
+import type { LineKind, Material } from "../models/maintenance.model";
+import { AddMaterial } from "./add-maintenance";
 import { lineCost, totalOf, type LineDraft } from "../utils/job-rules";
 
 let made = 0;
@@ -30,15 +32,17 @@ export function JobLinesEditor({ value, onChange, used = false, crewId }: Props)
   const { data: crews } = useCrews();
   const change = (key: string, part: Partial<LineDraft>) => onChange(value.map((l) => (l.key === key ? { ...l, ...part } : l)));
   const crew = crews?.find((c) => c.id === crewId);
-  const workers = (crew ? [crew] : (crews ?? [])).flatMap((c) => c.members).filter((m, i, all) => m.name && all.findIndex((x) => x.name === m.name) === i);
-  const missing = crew?.members.filter((m) => m.name && !value.some((l) => l.kind === "Labor" && l.description === m.name)) ?? [];
+  const workers = (crew ? [crew] : (crews ?? [])).flatMap((c) => c.members).filter((m, i, all) => m.name && !m.hasLeft && all.findIndex((x) => x.name === m.name) === i);
+  const missing = crew?.members.filter((m) => m.name && !m.hasLeft && !value.some((l) => l.kind === "Labor" && l.description === m.name)) ?? [];
+
+  const take = (key: string, m: Material) => change(key, { materialId: m.id, description: m.name, unit: m.unit, unitCost: m.unitCost });
 
   const item = (l: LineDraft) => {
     if (l.id && used) return <span>{l.description}</span>;
     if (l.kind === "Material")
-      return <Select className="w-full" showSearch optionFilterProp="label" placeholder="Choose the material" value={l.materialId ?? undefined}
+      return <WithAdd add={<AddMaterial onCreated={(m) => take(l.key, m)} />}><Select className="w-full" showSearch optionFilterProp="label" placeholder="Choose the material" value={l.materialId ?? undefined}
         options={(materials ?? []).filter((m) => m.isActive || m.id === l.materialId).map((m) => ({ value: m.id, label: `${m.name} (${m.code})` }))}
-        onChange={(id: string) => { const m = materials!.find((x) => x.id === id)!; change(l.key, { materialId: id, description: m.name, unit: m.unit, unitCost: m.unitCost }); }} />;
+        onChange={(id: string) => take(l.key, materials!.find((x) => x.id === id)!)} /></WithAdd>;
     if (l.kind === "Labor")
       return <AutoComplete className="w-full" placeholder="Who works" value={l.description} options={workers.map((w) => ({ value: w.name! }))}
         onChange={(name: string) => {
@@ -68,7 +72,7 @@ export function JobLinesEditor({ value, onChange, used = false, crewId }: Props)
         <Button size="small" icon={<PlusOutlined />} onClick={() => onChange([...value, blank("Material")])}>Material</Button>
         <Button size="small" icon={<PlusOutlined />} onClick={() => onChange([...value, blank("Labor")])}>Labor</Button>
         <Button size="small" icon={<PlusOutlined />} onClick={() => onChange([...value, blank("Other")])}>Other cost</Button>
-        {missing.length > 1 && <Button size="small" type="link" onClick={() => onChange([...value, ...missing.map((m) => blank("Labor", { description: m.name!, workerUserId: m.userId, unitCost: m.hourlyRate }))])}>Add everyone in {crew!.name}</Button>}
+        {missing.length > 0 && <Button size="small" type="link" onClick={() => onChange([...value, ...missing.map((m) => blank("Labor", { description: m.name!, workerUserId: m.userId, unitCost: m.hourlyRate }))])}>Add everyone in {crew!.name}</Button>}
         <strong className="ml-auto tabular-nums">{used ? "Used" : "Estimate"}: {formatMoney(totalOf(value), currency)}</strong>
       </div>
     </div>

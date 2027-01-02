@@ -18,6 +18,9 @@ const noHours = (): Hours => ({ Emergency: { response: null, repair: null }, Hig
 const wrong = ({ response, repair }: Hours[Priority]) => (response === null) !== (repair === null) || (response !== null && repair !== null && repair < response);
 interface Draft { code: string; name: string; defaultPriority: Priority; isLeak: boolean; checklist: string; sortOrder: number; isActive: boolean; hours: Hours }
 
+/** A new one goes last in the lists. */
+export const nextSortOrder = (types: ProblemType[] | undefined) => Math.max(0, ...(types ?? []).map((t) => t.sortOrder)) + 1;
+
 /** The kinds of problem people report, with how soon each has to be started and finished. */
 export function ProblemTypeTab() {
   const { data, isLoading } = useProblemTypes();
@@ -35,12 +38,12 @@ export function ProblemTypeTab() {
           { title: "Status", dataIndex: "isActive", render: (v: boolean) => <ActiveTag active={v} /> },
           { title: "", key: "x", render: (_, t) => <PermissionGate permission={MAINTENANCE_MANAGE}><IconAction title="Edit" icon={<EditOutlined />} write onClick={() => setEditing(t)} /></PermissionGate> },
         ]} />
-      <ProblemTypeModal editing={editing} nextOrder={Math.max(0, ...(data ?? []).map((t) => t.sortOrder)) + 1} onClose={() => setEditing(null)} />
+      <ProblemTypeModal editing={editing} nextOrder={nextSortOrder(data)} onClose={() => setEditing(null)} />
     </>
   );
 }
 
-function ProblemTypeModal({ editing, nextOrder, onClose }: { editing: ProblemType | "new" | null; nextOrder: number; onClose: () => void }) {
+export function ProblemTypeModal({ editing, nextOrder, onClose, onSaved }: { editing: ProblemType | "new" | null; nextOrder: number; onClose: () => void; onSaved?: (type: ProblemType) => void }) {
   const save = useSaveProblemType();
   const [draft, setDraft] = useState<Draft | null>(null);
   const row = editing === "new" ? null : editing;
@@ -58,10 +61,11 @@ function ProblemTypeModal({ editing, nextOrder, onClose }: { editing: ProblemTyp
     <Modal open={editing !== null} title={row ? `Edit ${row.name}` : "Add problem type"} okText="Save" width={600} maskClosable={false} onCancel={onClose} okButtonProps={{ disabled: !ready, loading: save.isPending }}
       onOk={async () => {
         const { hours, checklist, ...rest } = draft!;
-        await save.mutateAsync({ id: row?.id ?? null, body: {
+        const saved = await save.mutateAsync({ id: row?.id ?? null, body: {
           ...rest, code: rest.code.trim(), name: rest.name.trim(), checklist: checklistOf(checklist),
           targets: PRIORITIES.filter((p) => hours[p].response !== null).map((p) => ({ priority: p, responseHours: hours[p].response!, repairHours: hours[p].repair! })),
         } });
+        onSaved?.(saved);
         onClose();
       }}>
       {draft && (

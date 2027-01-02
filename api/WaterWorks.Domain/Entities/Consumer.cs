@@ -53,6 +53,9 @@ public class Consumer : BaseEntity, ISharedRecord
     /// <summary>Never charged the location's VAT (<see cref="Surcharge.IsVat"/>). Everyone else is.</summary>
     public bool VatExempt { get; set; }
 
+    /// <summary>No emails about water interruptions. On until the office turns it off for a consumer who wants them.</summary>
+    public bool NoInterruptionEmails { get; set; } = true;
+
     /// <summary>A consumer without a meter pays this fixed amount every month instead of a metered water charge. Null: metered.</summary>
     public decimal? FlatRateAmount { get; set; }
 

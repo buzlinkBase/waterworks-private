@@ -1,6 +1,7 @@
 namespace Onepunch.MasterData.Contracts;
 
-// The setup records every One Punch product shares: clients, suppliers, water consumers, units, item categories and items.
+// The setup records every One Punch product shares: clients, suppliers, water consumers, units, item categories, items and
+// assets.
 // Tenant Service keeps the list (edited in the Admin app); each product keeps its own record with the same Id and its own
 // further fields. This file is copied as it is into every product that takes part: change all copies together.
 // MassTransit routes by the full type name, so nothing here may be renamed or moved to another namespace.
@@ -14,6 +15,8 @@ public enum MasterRecordKind
     Unit = 4,
     ItemCategory = 5,
     Item = 6,
+    /// <summary>A pump, tank or main Water Works looks after. Accounting may link a fixed asset to it; its cost is never sent.</summary>
+    Asset = 7,
 }
 
 /// <summary>The basic fields of a shared record. What a kind doesn't have stays null.</summary>
